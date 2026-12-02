@@ -2,7 +2,7 @@
 //! identifiers, image, tracks, year and Wikipedia summary, one request each, as plain functions.
 //! Each takes what the previous one found and returns `None` when given `None`, so callers chain
 //! them as PHP's pipelines do. Every answer, a missing one included, is remembered in the
-//! encyclopedia store ([`try_remember`]), whose Rust entries PHP doesn't read (see
+//! encyclopedia store ([`try_remember`]), whose entries PHP and Rust share (see
 //! [`crate::cache`]).
 
 use std::future::Future;
