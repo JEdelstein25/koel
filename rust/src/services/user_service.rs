@@ -1,6 +1,6 @@
 //! Port of app/Services/UserService.php: creating users, updating another user, and what a user
-//! changes on their own account: their profile and their preferences. Deleting a user is #183's,
-//! and SSO the SSO tasks'.
+//! changes on their own account: their profile and their preferences, and the users SSO signs in.
+//! Deleting a user is #183's.
 
 use std::fmt;
 
@@ -8,10 +8,11 @@ use laravel::db;
 use laravel::model::update;
 use serde_json::Value;
 
+use crate::config::koel::Koel;
 use crate::media::image::{ImageStorage, ImageWritingConfig};
 use crate::models::{Organization, Role, User};
 use crate::repositories::users;
-use crate::services::{email_change_service, license, security_notice_service, token_manager};
+use crate::services::{email_change_service, license, organization_service, security_notice_service, token_manager};
 
 /// `UserCreateData`. A blank password is no password, as in PHP.
 pub struct UserCreateData {
@@ -44,7 +45,76 @@ impl std::error::Error for UserProspectUpdateDenied {}
 /// Creates a user in the organization with the role, and makes them its owner when it has none
 /// (PHP's `createUser`, with the organization `OrganizationService::getCurrentOrganization()`
 /// gives). The `creating` hook gives them a public ID and a Subsonic API key.
-pub async fn create_user(data: UserCreateData, mut organization: Organization) -> laravel::Result<User> {
+pub async fn create_user(data: UserCreateData, organization: Organization) -> laravel::Result<User> {
+    insert_user(data, organization, None).await
+}
+
+/// `SsoUser`: the account an SSO provider (`Google`, `OpenID Connect` or `Reverse Proxy`) signed
+/// in.
+pub struct SsoUser {
+    pub provider: String,
+    pub id: String,
+    pub email: String,
+    pub name: String,
+    /// An http(s) URL or image data.
+    pub avatar: Option<String>,
+}
+
+/// `createOrUpdateUserFromSso`: the user with this SSO account, or else with its email, now
+/// linked to the account (an invited user accepts the invitation under the provider's name, and an
+/// avatar the user didn't upload becomes the provider's); without one, a new user in the default
+/// organization with `SSO_DEFAULT_ROLE`.
+///
+/// # Errors
+///
+/// Fails when the role isn't available in this edition, the avatar can't be stored, or the
+/// database fails.
+pub async fn create_or_update_user_from_sso(sso: SsoUser) -> laravel::Result<User> {
+    if let Some(mut user) = users::find_one_by_sso(&sso.provider, &sso.id, &sso.email).await? {
+        let avatar = if user.has_custom_avatar() {
+            user.avatar.clone()
+        } else {
+            sso.avatar
+        };
+
+        if user.is_prospect() {
+            update!(user {
+                name: sso.name,
+                invitation_token: None::<String>,
+                invitation_accepted_at: Some(crate::models::now()),
+                avatar: avatar,
+                sso_id: Some(sso.id),
+                sso_provider: Some(sso.provider),
+            })
+            .await?;
+        } else {
+            update!(user {
+                avatar: avatar,
+                sso_id: Some(sso.id),
+                sso_provider: Some(sso.provider),
+            })
+            .await?;
+        }
+
+        return Ok(user);
+    }
+
+    let role = laravel::config().section::<Koel>().sso_default_role.parse()?;
+    let data = UserCreateData {
+        name: sso.name.clone(),
+        email: sso.email.clone(),
+        password: None,
+        role,
+    };
+
+    insert_user(data, organization_service::current_organization(None).await?, Some(sso)).await
+}
+
+async fn insert_user(
+    data: UserCreateData,
+    mut organization: Organization,
+    sso: Option<SsoUser>,
+) -> laravel::Result<User> {
     data.role.assert_available(license::edition().await?)?;
 
     let mut create = User::create()
@@ -53,6 +123,12 @@ pub async fn create_user(data: UserCreateData, mut organization: Organization) -
         .organization_id(organization.id.clone());
     if let Some(password) = data.password.filter(|password| !password.is_empty()) {
         create = create.password(password);
+    }
+    if let Some(sso) = sso {
+        if let Some(avatar) = sso.avatar.filter(|avatar| !avatar.is_empty()) {
+            create = create.avatar(maybe_store_avatar(&avatar).await?);
+        }
+        create = create.sso_id(sso.id).sso_provider(sso.provider);
     }
     let user = create.await?;
 

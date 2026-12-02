@@ -504,3 +504,60 @@ pub(crate) fn base64_decode_strict(text: &str) -> Option<Vec<u8>> {
 
     Some(bytes)
 }
+
+/// `filter_var($value, FILTER_VALIDATE_EMAIL)` without flags: PHP's regex in
+/// ext/filter/logical_filters.c, ASCII only. Its lookaheads become length checks: at most 320
+/// bytes, fewer than 255 characters in all and 65 in the local part (a quoted or escaped character
+/// counting once), and domain labels under 64 characters.
+pub(crate) fn filter_validate_email(value: &str) -> bool {
+    use std::sync::LazyLock;
+
+    use regex::Regex;
+
+    static LOCAL: LazyLock<Regex> = LazyLock::new(|| {
+        let word = r#"(?:[\x21\x23-\x27\x2A\x2B\x2D\x2F-\x39\x3D\x3F\x5E-\x7E]+|"(?:[\x01-\x08\x0B\x0C\x0E-\x1F\x21\x23-\x5B\x5D-\x7F]|\\[\x00-\x7F])*")"#;
+        Regex::new(&format!(r"(?i-u)^{word}(?:\.{word})*$")).unwrap()
+    });
+    static DOMAIN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i-u)^(?:(?:xn--)?[a-z0-9]+(?:-+[a-z0-9]+)*\.)+(?:[a-z][a-z0-9]*|xn--[a-z0-9]+)(?:-+[a-z0-9]+)*$")
+            .unwrap()
+    });
+    static IPV4_LITERAL: LazyLock<Regex> = LazyLock::new(|| {
+        let octet = r"(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])";
+        Regex::new(&format!(r"^{octet}(?:\.{octet}){{3}}$")).unwrap()
+    });
+
+    fn units(text: &str) -> usize {
+        let mut count = 0;
+        let mut chars = text.chars();
+        while let Some(char) = chars.next() {
+            match char {
+                '"' => continue,
+                '\\' => {
+                    chars.next();
+                }
+                _ => {}
+            }
+            count += 1;
+        }
+        count
+    }
+
+    if value.len() > 320 {
+        return false;
+    }
+    let Some((local, domain)) = value.rsplit_once('@') else {
+        return false;
+    };
+    if units(value) >= 255 || units(local) >= 65 || !LOCAL.is_match(local) {
+        return false;
+    }
+
+    match domain.strip_prefix('[').and_then(|literal| literal.strip_suffix(']')) {
+        Some(literal) => match literal.get(..5).filter(|prefix| prefix.eq_ignore_ascii_case("IPv6:")) {
+            Some(_) => literal[5..].parse::<std::net::Ipv6Addr>().is_ok(),
+            None => IPV4_LITERAL.is_match(literal),
+        },
+        None => domain.split('.').all(|label| label.len() < 64) && DOMAIN.is_match(domain),
+    }
+}

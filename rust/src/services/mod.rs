@@ -27,6 +27,7 @@ pub mod playlist_folder_service;
 pub mod playlist_service;
 pub mod podcast_feed;
 pub mod podcast_service;
+pub mod proxy_auth_service;
 pub mod queue_service;
 pub mod radio_service;
 pub mod rating_service;
