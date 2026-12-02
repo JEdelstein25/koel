@@ -127,6 +127,12 @@ pub fn public_path() -> PathBuf {
     public_directory(&laravel::config().app.base_path)
 }
 
+/// PHP's `storage_path()`: the repository's `storage` directory, which the PHP app's logs share,
+/// next to [`public_path`]'s `public` (not Laravel Rust's `rust/storage`).
+pub fn storage_path() -> PathBuf {
+    laravel::config().app.base_path.join("../storage")
+}
+
 /// The public directory of an app based in `base_path`; see [`public_path`].
 pub fn public_directory(base_path: &Path) -> PathBuf {
     // `join("..")`, not `parent()`: the base path may be relative, such as `.`...

@@ -2,6 +2,7 @@
 
 pub mod album_service;
 pub mod integrations;
+pub mod library_manager;
 pub mod library_statistics_service;
 pub mod library_summary_service;
 pub mod license;

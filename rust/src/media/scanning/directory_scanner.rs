@@ -1,14 +1,23 @@
-//! A sequential port of `App\Services\Scanners\DirectoryScanner`: gathers a directory's media files
-//! and hands each to the [`IndividualFileHandler`]. Parallel workers, scan records and the cleanup
-//! after a scan are #112's.
+//! Port of `App\Services\Scanners\DirectoryScanner` and its scan strategies: gathers a
+//! directory's media files, scans them, records the results in `scanned_files`, and announces the
+//! scan with [`MediaScanCompleted`].
+//!
+//! With `jobs` above 1, up to that many files have their tags read at once on blocking threads,
+//! while one writer applies the results to the database in the order the files were gathered, so
+//! the rows a scan writes don't depend on `jobs` (section #4's decision; PHP runs `koel:scan:chunk`
+//! processes instead, whose albums depend on which song lands first). The paths stay in memory:
+//! PHP writes them to a file only for its worker processes.
 
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use regex::Regex;
 
+use super::completion::MediaScanCompleted;
 use super::configuration::ScanConfiguration;
 use super::file_handler::IndividualFileHandler;
+use super::recorder::{self, ScanRecorder, ScanSummary};
 use super::result::ScanResult;
 use super::tags::FileScanner;
 use crate::config::koel::Koel;
@@ -23,48 +32,108 @@ static MEDIA_FILE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(r"(?i)\.({})$", extensions.join("|"))).expect("the extension pattern is valid")
 });
 
-/// How many files a scan wrote, skipped and couldn't read.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ScanSummary {
-    pub success_count: usize,
-    pub skipped_count: usize,
-    pub error_count: usize,
+/// What a scan reports while it runs, as PHP's `ScanEvent`s.
+#[derive(Debug)]
+pub enum ScanProgress<'a> {
+    /// The files are gathered: this many will be scanned.
+    PathsGathered(usize),
+    /// A file is scanned.
+    Scanned(&'a ScanResult),
 }
 
-impl ScanSummary {
-    fn record(&mut self, result: &ScanResult) {
-        if result.is_success() {
-            self.success_count += 1;
-        } else if result.is_skipped() {
-            self.skipped_count += 1;
-        } else {
-            self.error_count += 1;
-        }
-    }
-}
-
-/// Scans every media file under `directory`, one after another, calling `on_result` with each
-/// file's result.
+/// Scans every media file under `directory` with up to `jobs` files read at once, calling
+/// `on_progress` along the way, then dispatches [`MediaScanCompleted`]. The scan's
+/// `scanned_files` rows are deleted at the end, whether it succeeds or not.
 ///
 /// # Errors
 ///
-/// Fails when the directory can't be read.
+/// Fails when the directory can't be read, or the database fails.
 pub async fn scan(
     directory: &Path,
     config: &ScanConfiguration,
-    mut on_result: impl FnMut(&ScanResult),
+    jobs: usize,
+    mut on_progress: impl FnMut(ScanProgress<'_>),
 ) -> laravel::Result<ScanSummary> {
-    let paths = gather_files(directory)?;
+    let mut recorder = recorder::start_scan().await?;
+    let scan_id = recorder.scan_id().to_owned();
+
+    let outcome = async {
+        let paths = gather_files(directory)?;
+        on_progress(ScanProgress::PathsGathered(paths.len()));
+
+        laravel::search::without_syncing(async || {
+            scan_paths(&paths, config, jobs, &mut recorder, &mut on_progress).await
+        })
+        .await?;
+
+        let summary = recorder.finish().await?;
+        // PHP's ScanIndexer reindexes the scanned songs here when its search driver keeps an
+        // index. Rust's engine searches the tables themselves (config/search.rs), so there's none.
+        MediaScanCompleted {
+            summary: summary.clone(),
+        }
+        .dispatch()
+        .await?;
+
+        Ok(summary)
+    }
+    .await;
+
+    recorder::delete_scanned_files(&scan_id).await?;
+
+    outcome
+}
+
+async fn scan_paths(
+    paths: &[PathBuf],
+    config: &ScanConfiguration,
+    jobs: usize,
+    recorder: &mut ScanRecorder,
+    on_progress: &mut impl FnMut(ScanProgress<'_>),
+) -> laravel::Result<()> {
     let mut handler = IndividualFileHandler::new(FileScanner::from_config());
-    let mut summary = ScanSummary::default();
+    let mut in_flight = VecDeque::new();
+    // A file reached twice, such as through two links, is handled again only after its first
+    // write, as a sequential scan would.
+    let mut seen = HashSet::new();
 
     for path in paths {
-        let result = handler.handle(&path.to_string_lossy(), config).await;
-        summary.record(&result);
-        on_result(&result);
+        let path = path.to_string_lossy().into_owned();
+        let prepared = if seen.insert(path.clone()) {
+            Some(handler.prepare(&path, config).await)
+        } else {
+            None
+        };
+        in_flight.push_back((path, prepared));
+
+        while in_flight.len() >= jobs.max(1) {
+            let (path, prepared) = in_flight.pop_front().expect("the queue isn't empty");
+            finish(&mut handler, &path, prepared, config, recorder, on_progress).await?;
+        }
     }
 
-    Ok(summary)
+    while let Some((path, prepared)) = in_flight.pop_front() {
+        finish(&mut handler, &path, prepared, config, recorder, on_progress).await?;
+    }
+
+    Ok(())
+}
+
+async fn finish(
+    handler: &mut IndividualFileHandler,
+    path: &str,
+    prepared: Option<super::file_handler::Prepared>,
+    config: &ScanConfiguration,
+    recorder: &mut ScanRecorder,
+    on_progress: &mut impl FnMut(ScanProgress<'_>),
+) -> laravel::Result<()> {
+    let result = match prepared {
+        Some(prepared) => handler.finish(prepared, config).await,
+        None => handler.handle(path, config).await,
+    };
+    on_progress(ScanProgress::Scanned(&result));
+
+    recorder.record(result).await
 }
 
 /// `Scanner::gatherFiles`: the files under `directory` with an extension koel accepts, following

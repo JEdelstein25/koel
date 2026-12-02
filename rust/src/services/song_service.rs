@@ -260,10 +260,19 @@ impl SongService {
             song = Song::find_or_fail(song.id.clone()).await?;
         }
 
+        // Only while the album has no year in the database, not just in the cached record
+        // (section #4's rule for scans).
         if album.year.is_none_or(|year| year == 0)
             && let Some(year) = song.year.filter(|year| *year != 0)
         {
-            update!(album { year: Some(year) }).await?;
+            update!(Album::query().filter(
+                Album::id.eq(album.id.clone()) & (Album::year.is_null() | Album::year.eq(0))
+            ) {
+                year: Some(year),
+                updated: Some(crate::models::now()),
+            })
+            .await?;
+            album = Album::find_or_fail(album.id.clone()).await?;
             self.refresh_album(&album_name, &album);
         }
 

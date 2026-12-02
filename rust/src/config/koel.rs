@@ -60,8 +60,9 @@ pub struct Koel {
     pub backup_on_delete: bool,
     #[env("SYNC_LOG_LEVEL", default = "error")]
     pub sync_log_level: String,
-    #[env("SCAN_LOG_MAX_FILES", default = 30)]
-    pub scan_log_max_files: u32,
+    /// How many scan logs to keep; 0 keeps them all.
+    #[env(with = scan_log_max_files)]
+    pub scan_log_max_files: usize,
     /// The role SSO gives new users: `admin`, `manager`, `user`, or `guest`.
     #[env(with = sso_default_role)]
     pub sso_default_role: String,
@@ -234,6 +235,22 @@ fn image_storage_prefix(env: &Env) -> Option<String> {
 
 fn ffmpeg_path(env: &Env) -> Option<PathBuf> {
     env.get("FFMPEG_PATH").or_else(crate::helpers::find_ffmpeg_path)
+}
+
+/// `SCAN_LOG_MAX_FILES` as `WriteScanLog` reads it with `FILTER_VALIDATE_INT` and a minimum of
+/// 0: anything else, such as an empty value, a word or a negative number, keeps 30.
+fn scan_log_max_files(env: &Env) -> Option<usize> {
+    let value = env.get::<String>("SCAN_LOG_MAX_FILES").unwrap_or_default();
+    let digits = value.trim().strip_prefix('+').unwrap_or(value.trim());
+    let octal_looking = digits.len() > 1 && digits.starts_with('0');
+
+    Some(
+        digits
+            .parse()
+            .ok()
+            .filter(|_| !octal_looking && digits.bytes().all(|byte| byte.is_ascii_digit()))
+            .unwrap_or(30),
+    )
 }
 
 fn transcode_timeout(env: &Env) -> Option<u64> {
