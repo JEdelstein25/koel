@@ -1,0 +1,680 @@
+{
+    "key": "base64:u8YGkMzKYSb8m3KxJ2Ag8Gv5hm1cJ8QxnLZ0zVsJ0yI=",
+    "old_key": "base64:1JyB7CxJvUMbBm6w7zSikWJuCMO3yTjm6c5nYSJtX1g=",
+    "cases": [
+        {
+            "name": "encrypt/community/defaults",
+            "input": {
+                "theme": "classic",
+                "layout": "full",
+                "preview": false,
+                "edition": "community"
+            },
+            "payload": "eyJpdiI6IlhVTTEwS2pxcjFERFVIei9xaDVQOGc9PSIsInZhbHVlIjoiK2x5MGoyejlrb3RIcWh2RjFXSThTUT09IiwibWFjIjoiZTJmODRmNmI1M2MxZWE4YWRkYjAzMjk3NGQ5MzVmYjgyODBjZWMyNjRmYmUyYWNiMGQ0MWE3ZTkzMDI2MDQ5MCIsInRhZyI6IiJ9",
+            "plaintext": "a:0:{}",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "encrypt/plus/defaults",
+            "input": {
+                "theme": "classic",
+                "layout": "full",
+                "preview": false,
+                "edition": "plus"
+            },
+            "payload": "eyJpdiI6Ing1dkV6Q1g2SkxFVGRMa2pZSi9jREE9PSIsInZhbHVlIjoiSGRWS0thanZZcGI1RXoxeUhRTFQ2Zz09IiwibWFjIjoiY2FkZTI3MTFmNTdjNjlkZTJjZTliMTg2NDFjYzk5MGY1NDBmMGUzN2RjY2QzMjIwODAxNjY5MzE0MmRhNzY5NyIsInRhZyI6IiJ9",
+            "plaintext": "a:0:{}",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "encrypt/community/compact",
+            "input": {
+                "theme": "classic",
+                "layout": "compact",
+                "preview": false,
+                "edition": "community"
+            },
+            "payload": "eyJpdiI6InFsNERrbkppUUFuY0tpNlllemtMZUE9PSIsInZhbHVlIjoiWWNwODlCRGcrSXgySnBOWVhiUUx4aktXd3RsZ3lBdVkvbmJIWGpKS0NpZndYZmlKdDNJVUQ4UW93RkVsclcrYSIsIm1hYyI6ImY0NzQ0ZDNhNjU3ZmEzZjdmZDcyNGI4Njc0YTEzOTRmNTlmYjg4MmVmY2EzZjU3NDQ3ODlkZGVkOGM3ZmU5NGQiLCJ0YWciOiIifQ==",
+            "plaintext": "a:1:{s:6:\"layout\";s:7:\"compact\";}",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "compact",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "compact",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "encrypt/plus/compact",
+            "input": {
+                "theme": "classic",
+                "layout": "compact",
+                "preview": false,
+                "edition": "plus"
+            },
+            "payload": "eyJpdiI6InRCYldLQUNiZGFzSWFzcFp6M0tSYUE9PSIsInZhbHVlIjoiUXRjVzdRcHBMZVc5aEFiQ0tlOU1VSGNMQk1Hakt5VnFYYXNRZDA3OGF1ckxBRW9ZZTJxTjF3U21LaVdITVRqKyIsIm1hYyI6IjAzNWYwOTAxODQxODI5NWJkMDQ2YTIwZWU3NTQzOGVhNTFmYmVkN2U5NzMwNmE1MDE2ZjQyZDA4MWUzYjkyNDgiLCJ0YWciOiIifQ==",
+            "plaintext": "a:1:{s:6:\"layout\";s:7:\"compact\";}",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "compact",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "compact",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "encrypt/community/theme",
+            "input": {
+                "theme": "cat",
+                "layout": "full",
+                "preview": false,
+                "edition": "community"
+            },
+            "payload": "eyJpdiI6InZlL0ZZZFkxTXZhZ2E4RlhIUDlCVlE9PSIsInZhbHVlIjoiRW9zUXhuUHNPZW1KUk85bWowTzRZdz09IiwibWFjIjoiMDYzN2Q0YzA2YjkwN2JhMGUzNGZjZjk5MjQ5ZDJiYjJlOTM4OGEyNWQ3MDM4MWQ4NzZlYjczNWU3ZjMyYjg1NSIsInRhZyI6IiJ9",
+            "plaintext": "a:0:{}",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "encrypt/plus/theme",
+            "input": {
+                "theme": "cat",
+                "layout": "full",
+                "preview": false,
+                "edition": "plus"
+            },
+            "payload": "eyJpdiI6InpWUUFNbG5Hb0hxOStCV3Z1Ym1aTGc9PSIsInZhbHVlIjoiZWxmR0ZoN3ZlY1AweGpSL3pNOTVZUjhZOGsycVBuK25RVnpqOURweEdabz0iLCJtYWMiOiI4ZTI5N2UwZTQ3MTBmOGRmYWQ5YjQ0NjRlZDAxMzFjMjBmMDQ5OTQ2Y2JjODY5YzUzZDY1OTE3NTJiNjdhODdiIiwidGFnIjoiIn0=",
+            "plaintext": "a:1:{s:5:\"theme\";s:3:\"cat\";}",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "cat",
+                    "layout": "full",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "encrypt/community/preview",
+            "input": {
+                "theme": "classic",
+                "layout": "full",
+                "preview": true,
+                "edition": "community"
+            },
+            "payload": "eyJpdiI6IlFXUFNMbXBZbWR2MEVERS9lazNlTmc9PSIsInZhbHVlIjoiZVpNbXl4cHkrLzBKOG04L0V1VW93dz09IiwibWFjIjoiYzYxZjU1ZGYxODZhZmVkZTY1MmFhMjU4MDlkZThiYTcyNjIwYzZmN2ZmMWVkOWE1ZjYxMGFmNDM4YWFjYjZlNCIsInRhZyI6IiJ9",
+            "plaintext": "a:0:{}",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "encrypt/plus/preview",
+            "input": {
+                "theme": "classic",
+                "layout": "full",
+                "preview": true,
+                "edition": "plus"
+            },
+            "payload": "eyJpdiI6IlhTWnQ0OHJWUFAwcks4TjNXVGhuL0E9PSIsInZhbHVlIjoiU2EyUHBzTzQrRlQrVVN4U28yUTdwY0ViMjZJUzVUUjROaWZBcEdvRThMdz0iLCJtYWMiOiIxZWQ1Yjc3NGUwNjVkYmYzY2JlMGY2YTlkNDgxY2JkNjg4MDNjZTQ2MGFlODc3NDg4MGVlYTIwOGRjNDExMzE4IiwidGFnIjoiIn0=",
+            "plaintext": "a:1:{s:7:\"preview\";b:1;}",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": true
+                }
+            }
+        },
+        {
+            "name": "encrypt/community/everything",
+            "input": {
+                "theme": "cat",
+                "layout": "compact",
+                "preview": true,
+                "edition": "community"
+            },
+            "payload": "eyJpdiI6ImtVaFF3QkNZMFFjUzZNQ011S0gzbkE9PSIsInZhbHVlIjoiUDR3dXZER1VYWDFIT3FYOHU4QzN2S2hoY1h4UW9ldisySjcybS9sVTFrRlQ1UEt5K2RQYmtNQVk3RFg4Y28xaCIsIm1hYyI6ImU4OWQ1NDQwMWZkM2M4YzYxZDI4ZmM0Nzc5MjRhZWRhMTVjYzUyNmU5M2ZhNmE1NWU4NTkwODc5MzY0NDBhOTkiLCJ0YWciOiIifQ==",
+            "plaintext": "a:1:{s:6:\"layout\";s:7:\"compact\";}",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "compact",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "compact",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "encrypt/plus/everything",
+            "input": {
+                "theme": "cat",
+                "layout": "compact",
+                "preview": true,
+                "edition": "plus"
+            },
+            "payload": "eyJpdiI6IndzdWViUmtTaHhyOUdZV3h6NWFQUnc9PSIsInZhbHVlIjoiTTl6MmxEblR2cmxiRmhtWnROVlE2em9BalRpU2h2d2hZNU13WEZ0UHlOdDZyZFVETlBOcU55R08xV2ZrUGE2VVBFK0t2SHdZVmVyVXgvbW5YeUg2SkVZZGZZT3B5TWo3VWNKZ2ZEV2czakE9IiwibWFjIjoiODk3OGMzNTkxMmY3ZDVlZDc2ZjMzMWZkZjZlNzhjMjJkZTRkMDA0ZGJhNmMyZDk2Y2IwOWYzZWJmNmRmNDEzZCIsInRhZyI6IiJ9",
+            "plaintext": "a:3:{s:6:\"layout\";s:7:\"compact\";s:7:\"preview\";b:1;s:5:\"theme\";s:3:\"cat\";}",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "compact",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "cat",
+                    "layout": "compact",
+                    "preview": true
+                }
+            }
+        },
+        {
+            "name": "encrypt/community/non-ASCII theme",
+            "input": {
+                "theme": "ねこ \"quoted\";",
+                "layout": "compact",
+                "preview": true,
+                "edition": "community"
+            },
+            "payload": "eyJpdiI6ImZlT0FvU3oxazdlSFJZSWRKb1pBdXc9PSIsInZhbHVlIjoiNUFyUVp3cTBkMjBPdFdRbDU0T25GZUdoSnZJSXBSOXdzZlJINjRtQklsYWpWZVppRXU1bXFpZDY3cjhKSW5INCIsIm1hYyI6IjRiOTRlNmFlNDEyODQ1MmMyN2FmNTE3NjE4Y2MzMmJkYmU1YTk0NWM4NTlhOWUzODBmOTg0YzdjNWJiM2IxMTUiLCJ0YWciOiIifQ==",
+            "plaintext": "a:1:{s:6:\"layout\";s:7:\"compact\";}",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "compact",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "compact",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "encrypt/plus/non-ASCII theme",
+            "input": {
+                "theme": "ねこ \"quoted\";",
+                "layout": "compact",
+                "preview": true,
+                "edition": "plus"
+            },
+            "payload": "eyJpdiI6InZqbVZyb1BodEkzSmVJNWZZNVM5RWc9PSIsInZhbHVlIjoiaUIrVTBFRC9WQzVrSFVROTM4QWI3SmV6T1ppeDFwNEY0ZFJVTnVWTEJNSEI2TElGUlB1VEhOOG5PeVZGbUZHdjlES3NHUklTTU82YllRVnl1Nm1RZkJSYlVJSG8wdE8vV2UzdDNydk9YR3NiV3pXdWdWWkxCcjhkSnIxV1A0ZDAiLCJtYWMiOiI5NThkNzdkNzMxNTU4YTY0M2YzYzAzMDI4ZDE3YTNlYWQxYmViM2Y3ZGJlMDFiYTJjZGNiOTJjMzQwZmU0ZDA1IiwidGFnIjoiIn0=",
+            "plaintext": "a:3:{s:6:\"layout\";s:7:\"compact\";s:7:\"preview\";b:1;s:5:\"theme\";s:16:\"ねこ \"quoted\";\";}",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "compact",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "ねこ \"quoted\";",
+                    "layout": "compact",
+                    "preview": true
+                }
+            }
+        },
+        {
+            "name": "encrypt/community/32 characters",
+            "input": {
+                "theme": "éééééééééééééééééééééééééééééééé",
+                "layout": "full",
+                "preview": false,
+                "edition": "community"
+            },
+            "payload": "eyJpdiI6IjZ1NWpobjEzUVFQdVZrMTk0bmx5SXc9PSIsInZhbHVlIjoiUDNMaXhkaTI1cVhWSkpZRHFZSHJVZz09IiwibWFjIjoiMWMwMGQxMTE2NmU1OTI1MzVkN2M2MmY4YjYwNzhhMDNhOGZjMmZjNzExZWM1OGU2NWNlOWM1OTM5NTUxZTVlYiIsInRhZyI6IiJ9",
+            "plaintext": "a:0:{}",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "encrypt/plus/32 characters",
+            "input": {
+                "theme": "éééééééééééééééééééééééééééééééé",
+                "layout": "full",
+                "preview": false,
+                "edition": "plus"
+            },
+            "payload": "eyJpdiI6IlgrTnRnWXBENWlXNDlJZTRWWmw5ZFE9PSIsInZhbHVlIjoiWG5NTmxxbjIrcFIxUzdZNGU4cXAwOFZQU3pnR2d5alRMamtMUGFIOGlSdVFsdmFUM01sY3U3S3VuM1c5RDM1VU90dWFPWjhtM1B3ejFmREFCUlNacnp2S3NkNC9RU2NYdzA2MFNyN1AzUlVyTDFLZThhSnFHRlBWODFvcEJ2Y0wiLCJtYWMiOiI5NGZmZTliOWFhY2I1ZWFiNjNkODNlOGU1NzFmMzEzMjhiZTFkNWU0YjRhNjlkYzgyOGQ5YjExMWNlZWFlMDI2IiwidGFnIjoiIn0=",
+            "plaintext": "a:1:{s:5:\"theme\";s:64:\"éééééééééééééééééééééééééééééééé\";}",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "éééééééééééééééééééééééééééééééé",
+                    "layout": "full",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "raw/unsorted with defaults",
+            "payload": "eyJpdiI6IkJRdVJsdURwRHNFMUVBbUp6My93ZUE9PSIsInZhbHVlIjoiSjFxSVVORXNjN256Q3ZwT2k2NzA0K21kSjNrUzZRUThFbW5RK21jQzVac1F3aHRhdlNYWlB0eUpYS2tYR3lLQVdVTWY1b0lRS0JWNW1JazBZYUo3NVBNTDlGYm1PaTVaWVA2bDAwYUlITHM9IiwibWFjIjoiYTA4NGU3YjA2NjQ1ZWI3MDk5MmE0OWVkMWM4MDFhZDRmM2Q1NWI5NmZjZTkxM2Y1NzBlOGQ3OWU2ZDg3Y2I4ZSIsInRhZyI6IiJ9",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "cat",
+                    "layout": "full",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "raw/integer theme",
+            "payload": "eyJpdiI6ImE2M1hibTJtQm9IWmRwZWJCbzRCRUE9PSIsInZhbHVlIjoiNkoxeFFVNVAvWkluQVRxSWlSWEE2VmoyeHRyMFdVSmNQMVhYMTdOY1RMOHdEME8zUmlZRWpERFJydW44SkNYMEZqd1ZvTVR3d1l6Z1Bhc3hicm9oNVE9PSIsIm1hYyI6ImI0OGRlMTE0ZTY2MWYyNWFhYTg3MGJmM2U3ZDQ5MmExZDA2ZTE1M2QwNDQwOGJlMmMxZjg4NDUyMmE4ODUwNWMiLCJ0YWciOiIifQ==",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "compact",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "7",
+                    "layout": "compact",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "raw/bool theme",
+            "payload": "eyJpdiI6InhrbWJjdHZWNFVoWmtkTmIzcDhnWnc9PSIsInZhbHVlIjoiM3BHbG5JejA3M1pRZ3EyMS95YlpDdUlMaFFUZit4bTNYbnI5dDZWQzM5OD0iLCJtYWMiOiJlYWM2ZWJjZTIwNTBjYjE3NDAxMzA0NzM0ZWI1OWY3MDc1ODg0NjkxMWI4ZmJmM2IxODBhN2YxYWQ0NWZkODNlIiwidGFnIjoiIn0=",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "1",
+                    "layout": "full",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "raw/string preview",
+            "payload": "eyJpdiI6IktXUzdHYmVIWm0xUFkxSm55bnZFN0E9PSIsInZhbHVlIjoiVDNWTk5oTDdjMnVEaVQ5Y2pPQi8yZGJrVTlZZENJN1l5TlJ5YUQ2UGZOYz0iLCJtYWMiOiI3MjJlZTA5N2IyMjg1ZDg4ODQ5NWY2YjI5OTZhMjYxYjQ2OTZlMzY5NTAxNTY1MjQ0NDJmN2QyZTI3ZmI1ZjhjIiwidGFnIjoiIn0=",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": true
+                }
+            }
+        },
+        {
+            "name": "raw/zero string preview",
+            "payload": "eyJpdiI6InYweUo0ZXM4dWZpT3p5QXBHYS83Z0E9PSIsInZhbHVlIjoiOGdHZitrSEs4VlFKQ0FuM0VQcFRuZ1N6bW45QzltK2MrS1pEVnlySy9zUT0iLCJtYWMiOiI3YTQ4NTRjMTQ1MWU0Y2EzNzJiZGY0NmI2OTFkOTVjMTZlMGQ5ZjEzMzAyZmQ3MTQ1ZGJkNzBmNmYyNzhlMmY2IiwidGFnIjoiIn0=",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "raw/integer preview",
+            "payload": "eyJpdiI6IlBEWGJNaFVIUHZMektXUWRMTmFTUHc9PSIsInZhbHVlIjoidE9OU0RrRU1PSUJDdTM2TVJnUXJmWjJRVUtjWDdYWVUvNWlrb1dCenArUT0iLCJtYWMiOiI1YTY5NWNkMDNmMDU0NWRkNDk0ODA3ZDljOGI2Y2NhNWIxYzI4ZDVkMmEwNjdmOWNhMTk4OTIwNTVmZDIzYmE3IiwidGFnIjoiIn0=",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": true
+                }
+            }
+        },
+        {
+            "name": "raw/float preview",
+            "payload": "eyJpdiI6IjFFTkpRWVFJcjlsdEFLc2M3dkU5Nnc9PSIsInZhbHVlIjoiZ1Z5c1lLNDY4RTFUQ0NMUVRQV1NPNWllajZhOWgvaTRiTWJRL2J5K3N5WT0iLCJtYWMiOiJlMTQwOTEyOGEyZWEzMWQ2NGZhYjRiNDg5M2VjM2FjMjk1MmM5OWFkYWUzNmNjYWVjNGYzZDRjMjE0ODNiMzU3IiwidGFnIjoiIn0=",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": true
+                }
+            }
+        },
+        {
+            "name": "raw/null theme",
+            "payload": "eyJpdiI6InQ1ejZJQS8yQUJ0QmFBMzFTRFhUSVE9PSIsInZhbHVlIjoicXl0LzVocVV3YlAxMGsxdnQ1Ync0K05YYnA0SFphS2thNVZISjZnWjBRY3RtRXJlWmFRakhsSjZQMkdsRG55NCIsIm1hYyI6IjQwNmYyNWMwMTM1ZDMyNTg4ODI1Mjc2YjA2N2I3ODU2M2JmZWQ1NjFiZjBlNmM3NTFkMzRjMTZlMDRhMjMzNzIiLCJ0YWciOiIifQ==",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "raw/array preview",
+            "payload": "eyJpdiI6IktMNEVrdStlR08yQ042SjdoYVNHUWc9PSIsInZhbHVlIjoiU2JqTmZpLzdwNTVBUGNsVTJ2M1FmeFB3d2hXK3ExVkwyak5hcmxXUkUzbEsySHZuUWZwbFVrWGR0RVBwWEVkcXVHYXg0ZFpKUDRWTHZ0RGNLTFFwVXc9PSIsIm1hYyI6IjdiOTY1ZGQwM2ZiYmEyM2QwMmEwOTM4ZjVmNGUzZWE1NzBkMWFiZDk1YTY4NzFkOWMxYjRkZTFkZDFkOTFjMWMiLCJ0YWciOiIifQ==",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "raw/unknown layout",
+            "payload": "eyJpdiI6Ii9wdzNTZy9lV1JXQU84LzBaWGJHQkE9PSIsInZhbHVlIjoiNUsyODVZeU81SUNRRTViNzREQ28xZ3NTWXlsQkc2bUVlNkNyNzEydnBkcz0iLCJtYWMiOiI0NjIxODg2M2I4N2YwMjBiZDYwZGNjMTI4NjI3NzdiZDk3MTc0ZjhlZDlkMDZjNThhMDM5ZDQ1MjljZjhkNDM2IiwidGFnIjoiIn0=",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "tiny",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "tiny",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "raw/extra and integer keys",
+            "payload": "eyJpdiI6ImI5UzhNTkEvazZoL245TnFWemhNTlE9PSIsInZhbHVlIjoibDlWRDNwSkRLcmFLRUZjWFRvQ1hCQ3hCaE1kR0RSY1J4SlJTRUI2Y1pWbnZuR3ZPRTZleDNFRzlBcitBaWcxSlFQMTBVaUwxc3VYSmVmQWljYzdpdm8vRXBzUXJkd3lKL1d3RTlvMTJ6dFk9IiwibWFjIjoiNTgzOTY2MDE5NmJkNWUzOTAwODQwN2UyNzdmMTU5YzUzMGFkODRmN2JiZDUxNmM0NjgxNTUwNzcwNjQ2ZjU5YiIsInRhZyI6IiJ9",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "compact",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "compact",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "raw/empty array",
+            "payload": "eyJpdiI6IlRYdFl3NW5uOUZOMzAraFhIOXAyMnc9PSIsInZhbHVlIjoid3E2N29qdFdDZCs1MGdqalJrYldTdz09IiwibWFjIjoiYzlkZjZkZWNjZTM4YjI4YzNjYzY4MDFhZWM3YjgwNmY3MGRiOWNkMDU1YjBkYTEzZjljN2E2MjZkYWM3OTUzNCIsInRhZyI6IiJ9",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "raw/list",
+            "payload": "eyJpdiI6InBtTTlabng5ZEcyZUZkTE1KTXRPT0E9PSIsInZhbHVlIjoiYm1IMGFyWHdqV1dMUDJrNTkwSlpUdEZOcjIyZnVtZWlmT2pncVFGQThBbnVXNWpOdGpZRGtVTEpBQmZsdFpXdiIsIm1hYyI6Ijk3NmU4ODU5NTc4MzljYTc1YTgxYjc1YTUyNmI1NzFlMzI4MTU3YTEyNjIxZDU4NTMzZTQ1NzU4Mzk5ZGFiOTAiLCJ0YWciOiIifQ==",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "raw/string",
+            "payload": "eyJpdiI6ImdCejZhVDRaTW1TdGR3bWNPWUV0UVE9PSIsInZhbHVlIjoiRkFSUm15QTBQTE9VY3Z6bXRsRjI2UT09IiwibWFjIjoiZmM1YThhMjMyZmNiYjc1MDNjMTc1OWE1NWE3ZjAwNzIxYmQzZGE3YWMwOGM2Zjk1YTNjNzI1NmM0NDgzNDc4OCIsInRhZyI6IiJ9",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "raw/integer",
+            "payload": "eyJpdiI6IjFCMTJMNlU5MmxDQ2JLZkZyUWdXYlE9PSIsInZhbHVlIjoiNEp1Y3dsYWVLVGpGY2F6bHU0d1RVQT09IiwibWFjIjoiNDU5ZTBjNTRlNzEzNGExNjYwYjZlNzM0OTU1MmZjYmI2ZDA5ZjFhZTFmZGNjM2RjN2UxMjc0NDMwNGViMmE0MCIsInRhZyI6IiJ9",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "raw/null",
+            "payload": "eyJpdiI6IndHRTJtU1RvKzRySDVRTWhIZHc1T3c9PSIsInZhbHVlIjoickVjRjJqcEpDSVBRYzJzcWp5UWQ5Zz09IiwibWFjIjoiNTY1MzI3YWQxYWM5YWJjNzJjMzFkODVkYTc2YmI0MTI4YjZjYzAwOGY2MTNlMDgzNDI4MDgxYjZhNjBlNmMxOSIsInRhZyI6IiJ9",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "raw/trailing bytes",
+            "payload": "eyJpdiI6ImdOZURjMkxGQ2wyeTNGNUFiUEI0Vmc9PSIsInZhbHVlIjoicGFNRU45K3FyWjJNanVXdHdOWVpjUUloeGhJWldUVG55a3VMd050cE5nSnJrUFZaa0MyK1FucnI3eVJmeEdsQSIsIm1hYyI6Ijg5MDk1MjhjNjI2NjNhYzYwNzBjOWQyN2VjYWNjNWQ3ODRjZDU4YWEzMzYyOGMzMjRjYzBhMjk4MmVmMGM3ZWMiLCJ0YWciOiIifQ==",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "raw/not serialized",
+            "payload": "eyJpdiI6Ii9mVmFrOXRod1VhWGdNV2k4ZGQ1VkE9PSIsInZhbHVlIjoibHd5TGpVbnYzUlRWNUgxZWpJbjFWQT09IiwibWFjIjoiZmNmZGRhMjQ3ZTBmNmM5ZWEwY2VkYzQ0OGZkZGJjNGM1NWZjYmM4OTJhMzIwNDBiNDU3NDQzNjc5MWU1NGRhOCIsInRhZyI6IiJ9",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "previous key",
+            "payload": "eyJpdiI6IkZWY1ZKUXpjVnk0eVZlR2pobVJ6Nmc9PSIsInZhbHVlIjoiUVlsdnpZU3dnQ09qVU04MkxLZUdYdUFjSVFvSjgvMXZweWdFb3FXQnVpS2FUQk52N1hidFNsVFpiQ3FCLzJPd01tWnViY3o2L3RZa1U5QWRXSDh6VHRucldYalVjdlpCZWJEdzVIRFlycUk9IiwibWFjIjoiZjk1Yzc0YjliMTkyOTg2NDM4NDFlOTg1ZTI1NmE5NTIxYzMxZWU5ZjQwYmM2NzEwODkxNzM0ZjU4Yzc5YjY4YyIsInRhZyI6IiJ9",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "compact",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "cat",
+                    "layout": "compact",
+                    "preview": true
+                }
+            }
+        },
+        {
+            "name": "garbage/'foo'",
+            "payload": "foo",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "garbage/''",
+            "payload": "",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                }
+            }
+        },
+        {
+            "name": "garbage/'eyJpdiI6IiJ9'",
+            "payload": "eyJpdiI6IiJ9",
+            "read": {
+                "community": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                },
+                "plus": {
+                    "theme": "classic",
+                    "layout": "full",
+                    "preview": false
+                }
+            }
+        }
+    ]
+}

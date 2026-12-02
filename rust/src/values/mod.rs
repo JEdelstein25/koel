@@ -3,6 +3,7 @@
 mod album_information;
 mod artist_information;
 mod branding;
+pub mod embed;
 mod episode_metadata;
 mod genre_summary;
 mod library_statistic;

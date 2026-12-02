@@ -3,10 +3,11 @@ use laravel::prelude::*;
 
 use crate::http::auth::ApiToken;
 use crate::http::handlers::{
-    albums, artist_events, artists, broadcasting, genres, hidden_songs, interactions, lastfm, library_statistics,
-    listenbrainz, media_browser, playlist_folders, profile, ratings, scrobble, song_waveform, themes, youtube,
+    albums, artist_events, artists, broadcasting, embed, genres, hidden_songs, interactions, lastfm,
+    library_statistics, listenbrainz, media_browser, playlist_folders, profile, ratings, scrobble, song_waveform,
+    themes, youtube,
 };
-use crate::http::middleware::requires_plus;
+use crate::http::middleware::{embeds_enabled, embeds_throttle, requires_plus};
 use crate::http::proxy::php_unless_song_uuid;
 
 /// The API routes Rust serves. Every other `/api` request goes to PHP through the front door
@@ -72,6 +73,14 @@ pub fn routes(route: &mut Router) {
             "/playlist-folders/{playlistFolder}/playlists",
             playlist_folders::remove_playlists,
         );
+    });
+
+    // Public, as in PHP; its other methods go to PHP (`app::http::proxy`). PHP's middleware priority
+    // runs the throttle first, so even the 404 of disabled embeds counts and has its headers.
+    route.middleware(embeds_throttle()).group(|route| {
+        route.middleware(embeds_enabled).group(|route| {
+            route.post("/embed-options", embed::encrypt_options);
+        });
     });
 
     // PHP's `{song}` routes match only UUIDs; PHP answers the rest, before authentication.

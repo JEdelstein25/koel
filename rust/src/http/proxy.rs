@@ -54,7 +54,7 @@ struct ClientMethod(Method);
 /// instead of falling back, so the other methods are sent to PHP here, which answers them as
 /// before: CORS preflights, PHP's 404 for a `GET` of a path it has only other routes on, and its
 /// own 405s. A `GET` route answers `HEAD` too.
-const SERVED_BY_RUST: [(&str, &[Method]); 43] = [
+const SERVED_BY_RUST: [(&str, &[Method]); 44] = [
     ("/api/me", &[Method::GET]),
     ("/api/me/library-statistics", &[Method::GET]),
     ("/api/browse/folders", &[Method::GET]),
@@ -105,6 +105,7 @@ const SERVED_BY_RUST: [(&str, &[Method]); 43] = [
     ("/rest/{endpoint}", &[Method::GET, Method::POST]),
     ("/api/broadcasting/auth", &[Method::POST]),
     ("/api/songs/{song}/waveform", &[Method::GET]),
+    ("/api/embed-options", &[Method::POST]),
 ];
 
 const METHODS: [Method; 6] = [

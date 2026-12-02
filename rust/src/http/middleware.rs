@@ -78,6 +78,20 @@ pub fn embeds_throttle() -> Throttle {
     Throttle::per_minute(60).bucket("embeds")
 }
 
+/// PHP's `embeds.enabled` (`EnsureEmbedsEnabled`): with `EMBED_ENABLED` off, the embed routes
+/// answer 404, koel's 404 page for a browser.
+#[middleware]
+pub async fn embeds_enabled(request: Request, next: Next) -> laravel::Result<Response> {
+    if !laravel::config().section::<Koel>().embed_enabled {
+        if !errors::expects_json(&request) {
+            return Ok(errors::not_found_page(""));
+        }
+        return Err(laravel::abort(404));
+    }
+
+    Ok(next.run(request).await)
+}
+
 /// The proxies `TRUSTED_PROXIES` names, as the PHP app reads it: a comma-separated list of
 /// addresses and networks, `*` or `**` for every proxy, and `PRIVATE_SUBNETS` for private networks.
 /// Entries that aren't addresses or networks trust nothing, as in PHP.

@@ -131,6 +131,47 @@ def issued_by_other(path: str, how=play_url, auth: str | None = "admin") -> list
     return [Case(path, auth=auth, on="other", expect=200, save={"url": how})]
 
 
+# ------------------------------------------------------------------------------------------------ embed options
+
+def sealed(res) -> str | None:
+    """The serialize() inside a response's `encrypted`, as PHP's decrypt() opens it with APP_KEY (MAC first), or
+    None when it doesn't open."""
+    import base64
+    import json
+    try:
+        payload = json.loads(base64.b64decode(res.json()["encrypted"]))
+        key = base64.b64decode(read_env_value(LEGACY / ".env", "APP_KEY").removeprefix("base64:"))
+        mac = hmac.new(key, (payload["iv"] + payload["value"]).encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(mac, payload["mac"]):
+            return None
+        out = subprocess.run(["openssl", "enc", "-d", "-aes-256-cbc", "-K", key.hex(),
+                              "-iv", base64.b64decode(payload["iv"]).hex()],
+                             input=base64.b64decode(payload["value"]), capture_output=True, check=True)
+        return out.stdout.decode()
+    except Exception:  # noqa: BLE001 - any failure means the payload doesn't open
+        return None
+
+
+def same_sealed_options(a, b) -> list[str]:
+    """POST api/embed-options: each side's payload opens with APP_KEY to the same serialized options (the IVs
+    differ, so the payloads themselves never match)."""
+    opened = {side: sealed(res) for side, res in (("A", a), ("B", b))}
+    problems = [f"{side}'s payload doesn't open" for side, value in opened.items() if value is None]
+    if not problems and opened["A"] != opened["B"]:
+        problems.append(f"A sealed {opened['A']!r}, B {opened['B']!r}")
+    return problems
+
+
+EMBED_OPTIONS = "/api/embed-options"
+
+
+def embed_options(name: str, **kwargs) -> Case:
+    if kwargs.get("expect", 200) == 200:
+        kwargs.setdefault("check", same_sealed_options)
+    return Case(EMBED_OPTIONS, method="POST", auth=kwargs.pop("auth", None), ignore=["encrypted"],
+                ignore_headers=RUST_FRAMEWORK_HEADERS, name=f"embed options/{name}", **kwargs)
+
+
 SONG_PLAY_URL = "/api/songs/{{song.file.full}}/play-url"
 EMBED = "/api/embeds/{{embed.song}}/{{embed.options}}"
 EMBED_PREVIEW = "/api/embeds/{{embed.song}}/{{embed.preview_options}}"
@@ -275,6 +316,36 @@ CASES = [
     Case(WAVEFORM.format("{{song.file.full}}"), auth=None, env=NO_DEBUG, expect=401, name="waveform/guest"),
     Case(WAVEFORM.format("{{song.file.full}}"), method="POST", env=NO_DEBUG, expect=405,
          name="waveform/other methods/POST"),
+
+    # ---------------------------------------------------------------- embed options (#43)
+    # Community seals only the layout; Plus also the theme and preview. Defaults are left out of the payload.
+    embed_options("everything", json={"theme": "cat", "layout": "compact", "preview": True}),
+    embed_options("defaults", json={"theme": "classic", "layout": "full", "preview": False}),
+    embed_options("theme only", json={"theme": "cat", "layout": "full"}),
+    embed_options("non-ASCII theme", json={"theme": "ねこ \"q\";", "layout": "compact", "preview": 1}),
+    embed_options("32 characters", json={"theme": "é" * 32, "layout": "full", "preview": "1"}),
+    embed_options("padded", json={"theme": "  cat  ", "layout": "compact", "preview": "0"}),
+    embed_options("form body", form={"theme": "cat", "layout": "compact", "preview": "1"}),
+    embed_options("as a user", auth="alice", json={"theme": "cat", "layout": "compact", "preview": True}),
+    embed_options("nothing", json={}, expect=422),
+    embed_options("33 characters", json={"theme": "x" * 33, "layout": "full"}, expect=422),
+    embed_options("number theme", json={"theme": 5, "layout": "full"}, expect=422),
+    embed_options("array theme", json={"theme": ["cat"], "layout": "full"}, expect=422),
+    embed_options("blank theme", json={"theme": " ", "layout": "full"}, expect=422),
+    embed_options("unknown layout", json={"theme": "cat", "layout": "tiny"}, expect=422),
+    embed_options("yes preview", json={"theme": "cat", "layout": "full", "preview": "yes"}, expect=422),
+    embed_options("true text preview", json={"theme": "cat", "layout": "full", "preview": "true"}, expect=422),
+    embed_options("2 preview", json={"theme": "cat", "layout": "full", "preview": 2}, expect=422),
+    embed_options("null preview", json={"theme": "cat", "layout": "full", "preview": None}, expect=422),
+    embed_options("empty form preview", form={"theme": "cat", "layout": "full", "preview": ""}, expect=422),
+    embed_options("disabled", json={"theme": "cat", "layout": "full"}, env={"EMBED_ENABLED": "false", **NO_DEBUG}, expect=404),
+    embed_options("disabled in a browser", json={"theme": "cat", "layout": "full"}, headers={"Accept": "text/html"},
+                  env={"EMBED_ENABLED": "false", **NO_DEBUG}, expect=404),
+    # The other methods stay in PHP: its 404 for a GET, its 405, and its CORS preflight.
+    Case(EMBED_OPTIONS, auth=None, expect=404, env=NO_DEBUG, name="embed options/other methods/GET"),
+    Case(EMBED_OPTIONS, method="PUT", auth=None, expect=405, env=NO_DEBUG, name="embed options/other methods/PUT"),
+    Case(EMBED_OPTIONS, method="OPTIONS", auth=None, name="embed options/other methods/preflight",
+         headers={"Origin": "http://example.com", "Access-Control-Request-Method": "POST"}),
 
     # ---------------------------------------------------------------- redirects
     # A song on S3 redirects to a presigned URL (versitygw's endpoint; nothing is fetched). Plus only: Community
