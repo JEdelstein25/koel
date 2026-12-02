@@ -517,7 +517,10 @@ async fn stream_the_original_outside_preview_mode(app: Application) -> laravel::
     assert_eq!(response.text(), String::from_utf8_lossy(&std::fs::read(BLANK)?));
 
     // A changed signature is refused.
-    streamed(&app, &format!("{}0", &url[..url.len() - 1])).await.assert_forbidden();
+    let (unchanged, last) = url.split_at(url.len() - 1);
+    let tampered = format!("{unchanged}{}", if last == "0" { "1" } else { "0" });
+    assert_ne!(tampered, url);
+    streamed(&app, &tampered).await.assert_forbidden();
 
     Ok(())
 }
