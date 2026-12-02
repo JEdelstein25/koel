@@ -193,6 +193,7 @@ $albums = [];
 // Generated songs live under the media path (the files don't exist), so the media browser has nested
 // folders: parity/<artist>/<album>. alice's songs are in her uploads folder, which only she can browse.
 $mediaPath = rtrim(Setting::get('media_path'), '/');
+$m['media_path'] = $mediaPath;
 $browser = app(MediaBrowser::class);
 
 foreach ($catalog as [$key, $owner, $artistName, $albumName, $year, $track, $public, $genre, $title]) {

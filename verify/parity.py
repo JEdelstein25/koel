@@ -942,8 +942,13 @@ def apply_plant(spec: str, res: Response, env: Environment | None, after_request
         res.body = json.dumps(data).encode()
     elif kind == "body":
         res.body = res.body + b" "
+    elif kind == "re":
+        # re:PATTERN=REPLACEMENT (the first = splits), on the decoded body, such as a window.KOEL key removed
+        pattern, _, replacement = arg.partition("=")
+        res.body = re.sub(pattern.encode(), replacement.encode(), res.decoded_body())
+        res.headers = [(k, v) for k, v in res.headers if k != "content-encoding"]
     else:
-        raise SystemExit(f"unknown --plant kind {kind}: use header:, json:, body or sql:")
+        raise SystemExit(f"unknown --plant kind {kind}: use header:, json:, re:, body or sql:")
 
 
 # ------------------------------------------------------------------------------------------------ running
@@ -1121,7 +1126,8 @@ def main() -> int:
     p.add_argument("--only", action="append", default=[], help="glob on case names, such as 'library/songs*'")
     p.add_argument("--strict", action="store_true", help="compare every header and the raw body of every case")
     p.add_argument("--plant", action="append", default=[],
-                   help="alter side B: header:Name=value, json:path=value, body, or sql:STATEMENT (after writes)")
+                   help="alter side B: header:Name=value, json:path=value, re:PATTERN=REPLACEMENT, body, "
+                        "or sql:STATEMENT (after writes)")
     p.add_argument("--reseed", action="store_true", help="rebuild the seeded snapshot")
     p.add_argument("--no-build", action="store_true", help="skip cargo build before starting Rust")
     p.add_argument("--report", default=str(STATE / "report"), help="directory for report.json and report.html")
