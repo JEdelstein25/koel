@@ -34,7 +34,27 @@ install_storage_servers() {
     rm -f "$deb"
   fi
   mkdir -p "$s3_root/koel" "$storage_root/sftp" "$storage_root/webdav"
+  allow_s3_cors
   "$repo_root/.agents/resume"
+}
+
+# Koel's player loads audio with crossOrigin="anonymous", so a browser plays an S3 song only when the bucket
+# answers with CORS headers. versitygw keeps the rule on the bucket directory (an xattr), so it is set once
+# through the S3 API: on the running s3 service, or else on a versitygw started on the same directory for it.
+allow_s3_cors() {
+  local cors='<CORSConfiguration><CORSRule><AllowedOrigin>*</AllowedOrigin><AllowedMethod>GET</AllowedMethod><AllowedMethod>HEAD</AllowedMethod><AllowedHeader>*</AllowedHeader><ExposeHeader>Content-Length</ExposeHeader><ExposeHeader>Content-Range</ExposeHeader><ExposeHeader>Accept-Ranges</ExposeHeader><ExposeHeader>ETag</ExposeHeader><MaxAgeSeconds>3600</MaxAgeSeconds></CORSRule></CORSConfiguration>'
+  local port=9000 server=""
+  if ! curl -sf -o /dev/null "http://127.0.0.1:$port/health"; then
+    port=9099
+    versitygw --access koel --secret koel-secret --region us-east-1 --port "127.0.0.1:$port" --health /health \
+      posix "$s3_root" >/tmp/versitygw-setup.log 2>&1 &
+    server=$!
+    for _ in $(seq 50); do curl -sf -o /dev/null "http://127.0.0.1:$port/health" && break; sleep 0.2; done
+  fi
+  curl -sSf -o /dev/null -X PUT --aws-sigv4 "aws:amz:us-east-1:s3" --user koel:koel-secret \
+    -H "Content-MD5: $(printf %s "$cors" | openssl md5 -binary | base64)" -H 'Content-Type: application/xml' \
+    --data-binary "$cors" "http://127.0.0.1:$port/koel?cors"
+  if [[ -n "$server" ]]; then kill "$server"; wait "$server" 2>/dev/null || true; fi
 }
 
 # Redis and Mailpit run as orb services (.amp/services.yaml), so the packaged Redis unit stays off.
