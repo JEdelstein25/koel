@@ -208,19 +208,16 @@ pub async fn add_build_header(request: Request, next: Next) -> Response {
         return response;
     }
 
-    match build_id(&laravel::config().app.base_path).await {
+    match build_id(&crate::helpers::public_path()).await {
         Some(build) => response.with_header("x-koel-build", build),
         None => response,
     }
 }
 
 /// The ID Vite writes to the frontend's `public/build/build-id`, the same one PHP's
-/// `BuildIdentifier` returns. The frontend lives next to `rust/`, so its `public` directory is the
-/// base path's sibling. There's no ID while Vite's dev server runs (`public/hot` exists).
-async fn build_id(base_path: &Path) -> Option<String> {
-    // `join("..")`, not `parent()`: the base path may be relative, such as `.`...
-    let public = base_path.join("../public");
-
+/// `BuildIdentifier` returns, read from the repository's `public` directory. There's no ID while
+/// Vite's dev server runs (`public/hot` exists).
+async fn build_id(public: &Path) -> Option<String> {
     if tokio::fs::try_exists(public.join("hot")).await.unwrap_or(false) {
         return None;
     }
@@ -281,20 +278,19 @@ mod tests {
     #[tokio::test]
     async fn the_build_id_is_the_frontends() {
         let root = tempfile::tempdir().unwrap();
-        let base = root.path().join("rust");
-        let public = root.path().join("public");
-        std::fs::create_dir_all(&base).unwrap();
+        let public = crate::helpers::public_directory(&root.path().join("rust"));
+        std::fs::create_dir_all(root.path().join("rust")).unwrap();
         std::fs::create_dir_all(public.join("build")).unwrap();
 
-        assert_eq!(build_id(&base).await, None);
+        assert_eq!(build_id(&public).await, None);
 
         std::fs::write(public.join("build/build-id"), "  \n").unwrap();
-        assert_eq!(build_id(&base).await, None);
+        assert_eq!(build_id(&public).await, None);
 
         std::fs::write(public.join("build/build-id"), "61b52f5f215511f5\n").unwrap();
-        assert_eq!(build_id(&base).await.as_deref(), Some("61b52f5f215511f5"));
+        assert_eq!(build_id(&public).await.as_deref(), Some("61b52f5f215511f5"));
 
         std::fs::write(public.join("hot"), "http://localhost:5173").unwrap();
-        assert_eq!(build_id(&base).await, None);
+        assert_eq!(build_id(&public).await, None);
     }
 }

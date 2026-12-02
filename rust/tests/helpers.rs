@@ -71,13 +71,15 @@ fn app_with_paths_in(directory: &std::path::Path) -> Application {
 
 #[laravel::test]
 async fn image_storage_path_creates_the_image_directory_unless_told_not_to() {
-    let base = tempfile::tempdir().unwrap();
-    let images = base.path().join("public/storage/images");
+    // The app lives in `rust/`, next to the repository's public directory...
+    let root = tempfile::tempdir().unwrap();
+    let images = root.path().join("public/storage/images");
+    std::fs::create_dir_all(root.path().join("rust")).unwrap();
 
-    app_with_paths_in(base.path())
+    app_with_paths_in(&root.path().join("rust"))
         .scope(async || {
             let path = helpers::image_storage_path(Some("cover.webp"), false).unwrap().unwrap();
-            assert_eq!(path, images.join("cover.webp"));
+            assert_eq!(path, root.path().join("rust/../public/storage/images/cover.webp"));
             assert!(!images.exists());
 
             helpers::image_storage_path(Some("cover.webp"), true).unwrap();

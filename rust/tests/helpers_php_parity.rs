@@ -56,7 +56,13 @@ async fn helpers_that_read_the_configuration_match_php() {
         let case_failures = application
             .scope(async || {
                 let base = laravel::config().app.base_path.to_string_lossy().into_owned();
-                let with_base = |path: std::path::PathBuf| path.to_string_lossy().replacen(&base, "{base}", 1);
+                // PHP's public directory is in its base path; Rust's is the repository's, its base path's sibling...
+                let public = helpers::public_path().to_string_lossy().into_owned();
+                let with_base = |path: std::path::PathBuf| {
+                    path.to_string_lossy()
+                        .replacen(&public, "{base}/public", 1)
+                        .replacen(&base, "{base}", 1)
+                };
 
                 mismatches(calls, |function, args| {
                     let text = |index: usize| args[index].as_str();

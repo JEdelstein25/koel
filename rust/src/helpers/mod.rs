@@ -119,6 +119,20 @@ pub fn client_url(path: &str) -> String {
     }
 }
 
+/// PHP's `public_path()`: the repository's `public` directory, which the frontend build, stored
+/// images and the legacy app's static files share. The Rust app lives in `rust/`, so that's its
+/// base path's sibling, not Laravel Rust's `config.app.public_path`. Set `APP_BASE_PATH` to move
+/// it; when the app moves to the repository root (#11), this becomes `base_path.join("public")`.
+pub fn public_path() -> PathBuf {
+    public_directory(&laravel::config().app.base_path)
+}
+
+/// The public directory of an app based in `base_path`; see [`public_path`].
+pub fn public_directory(base_path: &Path) -> PathBuf {
+    // `join("..")`, not `parent()`: the base path may be relative, such as `.`...
+    base_path.join("../public")
+}
+
 /// The path of a stored image in the public directory, or `None` without a file name. Creates
 /// the image directory when `ensure_directory_exists` is set.
 ///
@@ -132,7 +146,7 @@ pub fn image_storage_path(file_name: Option<&str>, ensure_directory_exists: bool
 
     let config = laravel::config();
     let path = join(
-        config.app.public_path(""),
+        public_path(),
         &format!("{}/{file_name}", config.section::<Koel>().image_storage_dir),
     );
 

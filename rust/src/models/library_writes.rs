@@ -10,21 +10,38 @@
 //! also fill the names a create leaves out from the album or artist it names, as the factories
 //! need.
 //!
-//! Not here: the image files that `ModelImageObserver` deletes when a cover or image changes or
-//! its model is deleted (#108), and the thumbnail and small-cover jobs `AlbumObserver::saved`
-//! queues (#111).
+//! The image files `ModelImageObserver` deletes go when a cover or image changes, in the updating
+//! hooks, as PHP deletes them in `updating`, and when the model is deleted, in `Deleted` listeners.
+//!
+//! Not here: the thumbnail and small-cover jobs `AlbumObserver::saved` queues (#111).
 
 use laravel::event::{Dispatcher, Event};
-use laravel::model::{Changes, Draft, Hooks, Updated, update};
+use laravel::model::{Changes, Deleted, Draft, Hooks, Updated, update};
 
 use super::{Album, Artist, Folder, Genre, Song, now, song::title_or_file_name, stamp_new};
 use crate::helpers::{TestableIdentifier, Ulid, html_entity_decode, php, simple_hash, sort_title};
+use crate::media::image::{ModelImage, delete_model_image};
+
+const ALBUM_COVER: ModelImage = ModelImage {
+    column: "cover",
+    has_thumbnail: true,
+};
+const ALBUM_SMALL_COVER: ModelImage = ModelImage {
+    column: "small_cover",
+    has_thumbnail: false,
+};
+const ARTIST_IMAGE: ModelImage = ModelImage {
+    column: "image",
+    has_thumbnail: false,
+};
 
 /// Registers the rules that run after a write. [`super::writes::listen`] calls it.
 pub(super) fn listen(events: &mut Dispatcher) {
     events
         .listen_at_dispatch(album_updated)
-        .listen_at_dispatch(artist_updated);
+        .listen_at_dispatch(album_deleted)
+        .listen_at_dispatch(artist_updated)
+        .listen_at_dispatch(artist_deleted);
 }
 
 /// `SongObserver::saving`: `path_hash` follows `path`, and `title_sort` follows the title unless
@@ -101,7 +118,8 @@ impl Hooks for Song {
     }
 }
 
-/// `AlbumObserver::updating`: a new cover drops the small cover made from the old one.
+/// `AlbumObserver::updating`: a new cover drops the small cover made from the old one, and the
+/// old cover (with its thumbnail) and small cover files go.
 impl Hooks for Album {
     async fn creating(album: &mut Draft<Self>) -> laravel::Result<()> {
         stamp_new(album, Self::created, Self::updated);
@@ -121,9 +139,19 @@ impl Hooks for Album {
         if !changes.has(Self::updated) {
             self.updated = Some(now());
         }
+        let mut old_small_cover = changes
+            .has(Self::small_cover)
+            .then(|| changes.old(Self::small_cover).clone())
+            .flatten();
         if changes.has(Self::cover) {
+            let old_cover = changes.old(Self::cover).clone();
+            delete_model_image(old_cover.as_deref(), ALBUM_COVER).await;
+            if !changes.has(Self::small_cover) {
+                old_small_cover = self.small_cover.clone();
+            }
             self.small_cover = None;
         }
+        delete_model_image(old_small_cover.as_deref(), ALBUM_SMALL_COVER).await;
 
         Ok(())
     }
@@ -155,9 +183,31 @@ impl Hooks for Artist {
         if !changes.has(Self::updated) {
             self.updated = Some(now());
         }
+        // `ArtistObserver::updating`: the old image goes...
+        if changes.has(Self::image) {
+            let old_image = changes.old(Self::image).clone();
+            delete_model_image(old_image.as_deref(), ARTIST_IMAGE).await;
+        }
 
         Ok(())
     }
+}
+
+/// `AlbumObserver::deleted`: the cover, its thumbnail and the small cover go.
+async fn album_deleted(event: Event<Deleted<Album>>) -> laravel::Result<()> {
+    let (cover, small_cover) = (event.model.cover.clone(), event.model.small_cover.clone());
+    delete_model_image(cover.as_deref(), ALBUM_COVER).await;
+    delete_model_image(small_cover.as_deref(), ALBUM_SMALL_COVER).await;
+
+    Ok(())
+}
+
+/// `ArtistObserver::deleted`: the image goes.
+async fn artist_deleted(event: Event<Deleted<Artist>>) -> laravel::Result<()> {
+    let image = event.model.image.clone();
+    delete_model_image(image.as_deref(), ARTIST_IMAGE).await;
+
+    Ok(())
 }
 
 /// `ArtistObserver::updated`: a new name is copied to the artist's songs and albums.

@@ -1,7 +1,10 @@
 //! What runs after every write of a model, as PHP's model observers do: the audit trail of
 //! owen-it/laravel-auditing (config/audit.php) and the search index (Laravel Scout).
 //!
-//! Both listen to the `Created`, `Updated` and `Deleted` events of the models [`listen`]
+//! It also deletes the image files a write leaves behind, as PHP's `ModelImageObserver` does
+//! ([`Written::IMAGES`]).
+//!
+//! All three listen to the `Created`, `Updated` and `Deleted` events of the models [`listen`]
 //! registers, at dispatch, so an audit row commits or rolls back with the write, as PHP's
 //! synchronous observers do. Writes without events, such as `quietly()`, `without_events`, bulk
 //! query writes, `insert` and `upsert`, skip both, as PHP's quiet saves and query builder writes
@@ -17,6 +20,7 @@ use laravel::model::{Changes, Created, Deleted, Model, Updated, create};
 
 use super::{Album, Artist, Audit, Playlist, PlaylistFolder, Podcast, RadioStation, Setting, Song, User};
 use crate::config::koel::Koel;
+use crate::media::image::{ModelImage, delete_model_image};
 
 /// A model whose writes run koel's write hook.
 pub trait Written: Model + Send + Sync + 'static {
@@ -26,6 +30,10 @@ pub trait Written: Model + Send + Sync + 'static {
     /// The columns PHP's `$auditExclude` leaves out of the audit. The timestamps are always left
     /// out (`audit.timestamps` is `false`).
     const AUDIT_EXCLUDE: &'static [&'static str] = &[];
+
+    /// The image columns whose old file goes when a write changes them or deletes the model.
+    /// Album's and Artist's are in `library_writes`, with the rest of their observers' rules.
+    const IMAGES: &'static [ModelImage] = &[];
 
     /// koel's own index work after a write, beyond Laravel Rust's: none so far. Laravel Rust syncs
     /// each searchable model ([`search`](super::search)) after its write commits, as Scout's
@@ -57,6 +65,10 @@ impl Written for Song {
 
 impl Written for Playlist {
     const AUDITED: bool = true;
+    const IMAGES: &'static [ModelImage] = &[ModelImage {
+        column: "cover",
+        has_thumbnail: false,
+    }];
 }
 
 impl Written for PlaylistFolder {
@@ -65,6 +77,10 @@ impl Written for PlaylistFolder {
 
 impl Written for RadioStation {
     const AUDITED: bool = true;
+    const IMAGES: &'static [ModelImage] = &[ModelImage {
+        column: "logo",
+        has_thumbnail: false,
+    }];
 }
 
 impl Written for Setting {
@@ -74,6 +90,10 @@ impl Written for Setting {
 impl Written for User {
     const AUDITED: bool = true;
     const AUDIT_EXCLUDE: &'static [&'static str] = &["password", "remember_token", "invitation_token"];
+    const IMAGES: &'static [ModelImage] = &[ModelImage {
+        column: "avatar",
+        has_thumbnail: false,
+    }];
 }
 
 impl Written for Podcast {}
@@ -121,12 +141,35 @@ async fn updated<M: Written>(event: Event<Updated<M>>) -> laravel::Result<()> {
         .unzip();
     audit(&event.model, "updated", old, new).await?;
 
+    let replaced: Vec<(Option<String>, ModelImage)> = event
+        .changes
+        .iter()
+        .filter_map(|change| {
+            let image = M::IMAGES.iter().find(|image| image.column == change.column)?;
+            Some((text(&change.old), *image))
+        })
+        .collect();
+    for (file_name, image) in replaced {
+        delete_model_image(file_name.as_deref(), image).await;
+    }
+
     M::index(Write::Updated(&event.model, &event.changes)).await
 }
 
 async fn deleted<M: Written>(event: Event<Deleted<M>>) -> laravel::Result<()> {
     let model = &event.model;
     audit(model, "deleted", attributes(model), Vec::new()).await?;
+
+    let images: Vec<(Option<String>, ModelImage)> = M::IMAGES
+        .iter()
+        .map(|image| {
+            let field = M::META.columns.iter().find(|field| field.name == image.column);
+            (field.and_then(|field| text(&(field.value)(model))), *image)
+        })
+        .collect();
+    for (file_name, image) in images {
+        delete_model_image(file_name.as_deref(), image).await;
+    }
 
     M::index(Write::Deleted(model)).await
 }
@@ -211,6 +254,14 @@ fn attributes<M: Written>(model: &M) -> Vec<(&'static str, serde_json::Value)> {
         .filter(|field| auditable::<M>(field.name))
         .map(|field| (field.name, php_value(&(field.value)(model))))
         .collect()
+}
+
+/// A text column's value.
+fn text(value: &Value<'_>) -> Option<String> {
+    match php_value(value) {
+        serde_json::Value::String(text) => Some(text),
+        _ => None,
+    }
 }
 
 /// The model's key as `auditable_id` stores it: text.

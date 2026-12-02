@@ -23,6 +23,7 @@ install_system_packages() {
     php8.4-cli php8.4-sqlite3 php8.4-mysql php8.4-pgsql php8.4-gd php8.4-xml php8.4-mbstring
     php8.4-zip php8.4-curl php8.4-intl php8.4-bcmath
     mariadb-server postgresql redis-server rclone pkg-config ffmpeg libssl-dev libsqlite3-dev build-essential
+    libdav1d-dev
   )
   local missing=()
   for package in "${packages[@]}"; do
@@ -169,6 +170,20 @@ build_frontend() {
   fi
 }
 
+# Both backends store images in the repository's public/storage/images, as one checkout does after the cutover. The
+# legacy worktree has its own public directory, so its image directory links there; images it stored before move over.
+share_images() {
+  local shared="$repo_root/public/storage/images" legacy_images="$legacy_dir/public/storage/images"
+  # public/storage may be koel's storage:link to storage/app/public, which may not exist yet...
+  mkdir -p "$shared" "$(realpath -m "$legacy_dir/public/storage")"
+  [[ -L "$legacy_images" ]] && return
+  if [[ -d "$legacy_images" ]]; then
+    cp -an "$legacy_images/." "$shared/"
+    rm -rf "$legacy_images"
+  fi
+  ln -s "$shared" "$legacy_images"
+}
+
 # Real OpenSubsonic web clients for scripts/subsonic-smoke/run.sh, pinned by version and checksum. Feishin publishes
 # its web build only inside its container image, so this extracts the image layer that holds it.
 install_subsonic_clients() {
@@ -217,5 +232,6 @@ step "Legacy .env" write_legacy_env
 step "Legacy dependencies" install_legacy_dependencies
 step "Legacy database" initialize_legacy
 step "Frontend build (shared by both systems)" build_frontend
+step "Shared image directory" share_images
 step "Subsonic web clients (Feishin 1.17.0, subsonic-player 65bd39f)" install_subsonic_clients
 step "Rust build" build_rust

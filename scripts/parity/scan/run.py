@@ -136,8 +136,9 @@ class Side:
         self.images = self.dir / "images"
 
     def env(self, rust: bool = False) -> dict[str, str]:
-        # Image paths are relative to the app's public directory, as PHP's public_path() joins them.
-        public = (RUST if rust else LEGACY) / "public"
+        # Image paths are relative to the app's public directory, as PHP's public_path() joins them. Rust's is the
+        # repository's public directory, which it shares with PHP, not rust/public.
+        public = (REPO if rust else LEGACY) / "public"
         return {**os.environ, **self.db.env(rust), "APP_ENV": "local", "MEDIA_PATH": str(self.media),
                 "LARAVEL_STORAGE_PATH": str(self.dir / "storage"), "QUEUE_CONNECTION": "sync",
                 "CACHE_DRIVER": "file", "STORAGE_DRIVER": "local", "IMAGE_STORAGE_DRIVER": "local",
