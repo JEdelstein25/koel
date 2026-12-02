@@ -192,7 +192,7 @@ CASES += [
 
 # PHP keeps answering the methods Rust doesn't serve on the paths Rust serves (rust/src/http/proxy.rs's
 # SERVED_BY_RUST): a GET of a path PHP has only other routes on (its 404), other methods (its 405) and CORS
-# preflights (its 204), for the routes of #128, #129, #136 and #137.
+# preflights (its 204), for the routes of #128, #129, #136 and #137, and broadcasting auth (#67).
 PREFLIGHT = {"Origin": "http://elsewhere.test", "Access-Control-Request-Method": "POST"}
 for path, name, served in [
     ("/api/listenbrainz/token", "listenbrainz/token", {"POST", "DELETE"}),
@@ -204,6 +204,7 @@ for path, name, served in [
     ("/itunes/song/{{album.sigur}}", "itunes/song", {"GET"}),
     ("/api/settings/youtube", "youtube/settings", {"PUT"}),
     ("/api/youtube/search/song/{{song.sigur}}", "youtube/search", {"GET"}),
+    ("/api/broadcasting/auth", "broadcasting/auth", {"POST"}),
 ]:
     if "GET" not in served:
         CASES.append(Case(path, name=f"{name}/other methods/get", headers=JSON, env=NO_DEBUG))
