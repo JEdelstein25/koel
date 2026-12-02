@@ -157,8 +157,31 @@ async fn creates_and_deletes_audit_every_column_but_the_excluded_ones(app: Appli
     assert_eq!(created.old_values.as_deref(), Some("[]"));
     assert_eq!(deleted.new_values.as_deref(), Some("[]"));
 
+    // A created audit lists what PHP's create set, in its order (this one is an invitation's), and a
+    // deleted one every column.
     let new = created.decoded_new_values()?.unwrap();
-    assert_eq!(deleted.decoded_old_values()?.unwrap(), new);
+    let raw = created.new_values.as_deref().unwrap();
+    let mut keys: Vec<&str> = new.as_object().unwrap().keys().map(String::as_str).collect();
+    keys.sort_by_key(|key| raw.find(&format!("\"{key}\":")));
+    assert_eq!(
+        keys,
+        [
+            "name",
+            "email",
+            "invited_by_id",
+            "invited_at",
+            "organization_id",
+            "public_id",
+            "subsonic_api_key",
+            "subsonic_api_key_hash",
+            "id",
+        ]
+    );
+    let old = deleted.decoded_old_values()?.unwrap();
+    for (key, value) in new.as_object().unwrap() {
+        assert_eq!(&old[key], value, "{key}");
+    }
+    assert!(old.get("two_factor_secret").is_some() && old.get("deletion_requested_at").is_some());
     assert_eq!(new["id"], json!(id));
     assert_eq!(new["email"], json!("audited@koel.test"));
     assert_eq!(new["name"], json!("Audited"));
@@ -169,7 +192,7 @@ async fn creates_and_deletes_audit_every_column_but_the_excluded_ones(app: Appli
         "created_at",
         "updated_at",
     ] {
-        assert!(new.get(excluded).is_none(), "{excluded} is audited: {new}");
+        assert!(old.get(excluded).is_none(), "{excluded} is audited: {old}");
     }
 
     Ok(())

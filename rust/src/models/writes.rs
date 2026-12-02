@@ -37,6 +37,18 @@ pub trait Written: Model + Send + Sync + 'static {
     /// PHP's create sets them, then the generated key. Columns not listed follow in column order.
     const CREATED_ORDER: &'static [&'static str] = &[];
 
+    /// The only attributes a created audit of `self` lists, in order, when PHP's create sets some
+    /// columns and leaves the rest to their defaults, which its audit then leaves out. `None` lists
+    /// every auditable column, in [`CREATED_ORDER`](Self::CREATED_ORDER).
+    fn created_attributes(&self) -> Option<&'static [&'static str]> {
+        None
+    }
+
+    /// The date-time columns PHP sets to a Carbon without casting them, such as `now()` into an
+    /// uncast column. PHP's audit holds the Carbon itself, which its JSON writes as ISO 8601 in UTC
+    /// with microseconds, so a created audit and an update's new values list them so.
+    const CARBON_SET: &'static [&'static str] = &[];
+
     /// The image columns whose old file goes when a write changes them or deletes the model.
     /// Album's and Artist's are in `library_writes`, with the rest of their observers' rules.
     const IMAGES: &'static [ModelImage] = &[];
@@ -104,6 +116,44 @@ impl Written for Setting {
 impl Written for User {
     const AUDITED: bool = true;
     const AUDIT_EXCLUDE: &'static [&'static str] = &["password", "remember_token", "invitation_token"];
+    // Neither has a cast in PHP: inviting sets `now()` to one, accepting to the other.
+    const CARBON_SET: &'static [&'static str] = &["invited_at", "invitation_accepted_at"];
+
+    /// PHP creates users two ways, each setting its own columns, then the organization (the
+    /// relation's key), then UserObserver's public ID and Subsonic key: `UserInvitationService`
+    /// invites one with an invitation token, and `UserService::createUser` creates everyone else
+    /// (from the user form or SSO), with the avatar and SSO columns even when they're null.
+    fn created_attributes(&self) -> Option<&'static [&'static str]> {
+        const INVITED: &[&str] = &[
+            "name",
+            "email",
+            "invited_by_id",
+            "invited_at",
+            "organization_id",
+            "public_id",
+            "subsonic_api_key",
+            "subsonic_api_key_hash",
+            "id",
+        ];
+        const CREATED: &[&str] = &[
+            "name",
+            "email",
+            "avatar",
+            "sso_id",
+            "sso_provider",
+            "organization_id",
+            "public_id",
+            "subsonic_api_key",
+            "subsonic_api_key_hash",
+            "id",
+        ];
+
+        Some(if self.invitation_token.is_some() {
+            INVITED
+        } else {
+            CREATED
+        })
+    }
     const IMAGES: &'static [ModelImage] = &[ModelImage {
         column: "avatar",
         has_thumbnail: false,
@@ -137,12 +187,15 @@ fn on<M: Written>(events: &mut Dispatcher) {
 async fn created<M: Written>(event: Event<Created<M>>) -> laravel::Result<()> {
     let model = &event.model;
     let mut attributes = attributes(model);
-    attributes.sort_by_key(|(column, _)| {
-        M::CREATED_ORDER
-            .iter()
-            .position(|listed| listed == column)
-            .unwrap_or(usize::MAX)
-    });
+    for (column, value) in &mut attributes {
+        carbon_json::<M>(column, value);
+    }
+    let order = model.created_attributes();
+    if let Some(order) = order {
+        attributes.retain(|(column, _)| order.contains(column));
+    }
+    let order = order.unwrap_or(M::CREATED_ORDER);
+    attributes.sort_by_key(|(column, _)| order.iter().position(|listed| listed == column).unwrap_or(usize::MAX));
     audit(model, "created", Vec::new(), attributes).await?;
 
     M::index(Write::Created(model)).await
@@ -154,10 +207,9 @@ async fn updated<M: Written>(event: Event<Updated<M>>) -> laravel::Result<()> {
         .iter()
         .filter(|change| auditable::<M>(change.column))
         .map(|change| {
-            (
-                (change.column, php_value(&change.old)),
-                (change.column, php_value(&change.new)),
-            )
+            let mut new = php_value(&change.new);
+            carbon_json::<M>(change.column, &mut new);
+            ((change.column, php_value(&change.old)), (change.column, new))
         })
         .unzip();
     audit(&event.model, "updated", old, new).await?;
@@ -380,6 +432,19 @@ fn php_value(value: &Value<'_>) -> serde_json::Value {
 
 /// The text the Audit model's `json` cast stores for the attributes, in column order: PHP's
 /// `json_encode`, which writes an empty array as `[]`.
+/// Rewrites a [`Written::CARBON_SET`] column's `Y-m-d H:i:s` value as Carbon's JSON
+/// (`2026-12-02T17:00:00.000000Z`); PHP's app timezone is UTC.
+fn carbon_json<M: Written>(column: &str, value: &mut serde_json::Value) {
+    if !M::CARBON_SET.contains(&column) {
+        return;
+    }
+    if let Some(text) = value.as_str()
+        && let Some((date, time)) = text.split_once(' ')
+    {
+        *value = serde_json::Value::from(format!("{date}T{time}.000000Z"));
+    }
+}
+
 fn json_object(attributes: &[(&str, serde_json::Value)]) -> String {
     use crate::helpers::json_encode;
 

@@ -20,6 +20,17 @@ USERS = ["password", "remember_token", "two_factor_secret", "two_factor_recovery
          "deletion_requested_at", "subsonic_api_key_hash"]
 TOKENS = ["token"]
 ROWS = {"users": USERS, "personal_access_tokens": TOKENS}
+# User writes also diff their audits (#182): a created audit lists the attributes in the order PHP's create set them,
+# so the values that differ on every write are blanked inside the JSON, keeping its keys and their order, and the
+# times keep their format (PHP writes the Carbon it set as ISO 8601 with microseconds; Rust's have none).
+USER_AUDIT_SCRUB = [*(rf'(?<={key}\\":)[^,}}]+' for key in
+                      ["public_id", "subsonic_api_key", "subsonic_api_key_hash"]),
+                    *(rf'(?<={key}\\":\\")\d{{4}}-\d\d-\d\d' for key in ["invited_at", "invitation_accepted_at"]),
+                    r"(?<=<scrubbed>[ T])\d\d:\d\d:\d\d", r"(?<=<scrubbed>\.)\d{6}(?=Z)"]
+
+
+def audited(rows: dict) -> dict:
+    return {**rows, "audits": ["id", "auditable_id"]}
 LOGIN = ["token", "audio-token"]  # fresh tokens in a login response
 NEW_PASSWORD = "Parity-New-Password-2026!"
 AVATAR_PNG = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIAQMAAAD+wSzIAAAABlBMVEX///+/v7+jQ3Y5AAAADklEQVQI12P4"
@@ -452,14 +463,14 @@ CASES = [
     Case("/api/invitations", auth=None, query={"token": "unknown"}, name="get an unknown invitation", env=NO_DEBUG, expect=404, write=True),
     Case("/api/invitations", auth=None, name="get an invitation without a token", expect=422, write=True),
     Case("/api/invitations/accept", method="POST", auth=None, name="accept an invitation", expect=200, ignore=LOGIN,
-         json={"token": "{{invitation.pat}}", "name": "Pat", "password": NEW_PASSWORD}, rows=ROWS),
+         json={"token": "{{invitation.pat}}", "name": "Pat", "password": NEW_PASSWORD}, rows=audited(ROWS), scrub=USER_AUDIT_SCRUB),
     Case("/api/invitations/accept", method="POST", auth=None, name="accept an unknown invitation", env=NO_DEBUG, expect=404,
          json={"token": "unknown", "name": "Pat", "password": NEW_PASSWORD}),
     Case("/api/invitations/accept", method="POST", auth=None, name="accept an invitation with a weak password", expect=422,
          json={"token": "{{invitation.pat}}", "name": "Pat", "password": "short"}),
     Case("/api/invitations", method="POST", name="invite users", expect=200, ignore=["*.id"],
          json={"emails": ["new1@parity.test", "new2@parity.test"], "role": "user"},
-         rows={**ROWS, "model_has_roles": []}),
+         rows=audited({**ROWS, "model_has_roles": []}), scrub=USER_AUDIT_SCRUB),
     Case("/api/invitations", method="POST", auth="bob", name="invite users as a manager", env=NO_DEBUG, ignore=["*.id"],
          json={"emails": ["new1@parity.test"], "role": "admin"}, rows=ROWS),
     Case("/api/invitations", method="POST", auth="alice", name="invite users as a regular user", env=NO_DEBUG, expect=403,
@@ -480,7 +491,7 @@ CASES = [
          steps=[Case("/api/invitations", method="POST", expect=200,
                      json={"emails": ["mailed@parity.test"], "role": "user"}),
                 mail("mailed@parity.test", invite=lambda r: after(r, "invitation/accept/"))],
-         json={"token": "{{invite}}", "name": "Mailed", "password": NEW_PASSWORD}, rows=ROWS),
+         json={"token": "{{invite}}", "name": "Mailed", "password": NEW_PASSWORD}, rows=audited(ROWS), scrub=USER_AUDIT_SCRUB),
 
     # ---------------------------------------------------------------- user management (/api/users)
     Case("/api/users", name="users as admin", expect=200),
@@ -491,11 +502,11 @@ CASES = [
     Case("/api/user", name="users' alias route", expect=200),
     Case("/api/users", method="POST", name="create a user", expect=201, ignore=["id"],
          json={"name": "Frank", "email": "frank@parity.test", "password": NEW_PASSWORD, "role": "user"},
-         rows={**ROWS, "model_has_roles": []}),
+         rows=audited({**ROWS, "model_has_roles": []}), scrub=USER_AUDIT_SCRUB),
     Case("/api/users", method="POST", auth="bob", name="create an admin as a manager", env=NO_DEBUG,
          json={"name": "Frank", "email": "frank@parity.test", "password": NEW_PASSWORD, "role": "admin"}, rows=ROWS),
     Case("/api/users", method="POST", auth="bob", name="create a user as a manager", expect=201, ignore=["id"],
-         json={"name": "Frank", "email": "frank@parity.test", "password": NEW_PASSWORD, "role": "user"}, rows=ROWS),
+         json={"name": "Frank", "email": "frank@parity.test", "password": NEW_PASSWORD, "role": "user"}, rows=audited(ROWS), scrub=USER_AUDIT_SCRUB),
     Case("/api/users", method="POST", auth="alice", name="create a user as a regular user", env=NO_DEBUG, expect=403,
          json={"name": "Frank", "email": "frank@parity.test", "password": NEW_PASSWORD, "role": "user"}),
     Case("/api/users", method="POST", name="create a user with a taken email", expect=422,
@@ -503,7 +514,7 @@ CASES = [
     Case("/api/users", method="POST", name="create a user with invalid fields", env=NO_DEBUG,
          json={"name": "", "email": "bad", "password": "short", "role": "nope"}),
     Case("/api/user", method="POST", name="create a user on the alias route", expect=201, ignore=["id"],
-         json={"name": "Frank", "email": "frank@parity.test", "password": NEW_PASSWORD, "role": "user"}, rows=ROWS),
+         json={"name": "Frank", "email": "frank@parity.test", "password": NEW_PASSWORD, "role": "user"}, rows=audited(ROWS), scrub=USER_AUDIT_SCRUB),
     # The user forms take no avatar: PHP's UserStoreRequest and UserUpdateRequest leave it out of their DTOs.
     Case("/api/users", method="POST", name="create a user with an image avatar (ignored)", expect=201, ignore=["id"],
          json={"name": "Frank", "email": "frank@parity.test", "password": NEW_PASSWORD, "role": "user",
@@ -518,12 +529,12 @@ CASES = [
          json={"name": "Alice", "email": "{{user.alice.email}}", "role": "user", "avatar": None}, expect=200, rows=ROWS),
     Case("/api/users/{{user.alice.public_id}}", method="PUT", name="update a user",
          json={"name": "Alice A.", "email": "alice-a@parity.test", "role": "admin"}, expect=200,
-         rows={**ROWS, "model_has_roles": []}),
+         rows=audited({**ROWS, "model_has_roles": []}), scrub=USER_AUDIT_SCRUB),
     Case("/api/users/{{user.alice.public_id}}", method="PUT", name="give a user the manager role (Plus only)", env=NO_DEBUG,
          json={"name": "Alice", "email": "{{user.alice.email}}", "role": "manager"},
-         rows={**ROWS, "model_has_roles": []}),
+         rows=audited({**ROWS, "model_has_roles": []}), scrub=USER_AUDIT_SCRUB),
     Case("/api/users/{{user.alice.public_id}}", method="PATCH", name="update a user's password", expect=200,
-         json={"name": "Alice", "email": "{{user.alice.email}}", "password": NEW_PASSWORD, "role": "user"}, rows=ROWS),
+         json={"name": "Alice", "email": "{{user.alice.email}}", "password": NEW_PASSWORD, "role": "user"}, rows=audited(ROWS), scrub=USER_AUDIT_SCRUB),
     Case("/api/users/{{user.alice.public_id}}", method="PUT", name="update a user with a taken email", expect=422,
          json={"name": "Alice", "email": "{{user.bob.email}}", "role": "user"}),
     Case("/api/users/{{user.pat.public_id}}", method="PUT", name="update a pending invitee", env=NO_DEBUG, expect=403,
