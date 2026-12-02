@@ -68,9 +68,12 @@ OVERRIDES: dict[str, dict] = {
     "GET auth/google/redirect": {"scrub": [r"state=\w+"]},
     # Its embed_stream_url expires "now + 1 day" in seconds, so the sides differ when a second passes.
     "GET api/embeds/{embed}/{options}": {"scrub": [r"expires=\d+", r"signature=\w+"]},
-    # OIDC isn't configured, so PHP answers with its debug error page, which lists query timings and the
+    "POST api/playlists/{playlist}/collaborators/invite": {"scrub": [r'"token":"[^"]+"']},
+    # SSO isn't configured, so PHP answers these with its debug error page, which lists query timings and the
     # request headers (a proxy's X-Forwarded-* headers change it); compare the status only.
     "GET auth/oidc/redirect": {"compare": "status"},
+    "GET auth/oidc/callback": {"compare": "status"},
+    "GET auth/google/callback": {"compare": "status"},
 }
 
 
