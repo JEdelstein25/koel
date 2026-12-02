@@ -100,7 +100,9 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               "GET api/artists/random", "GET api/artists/{artist}", "GET api/artists/{artist}/albums",
               "GET api/genres", "GET api/genres/{genre}", "GET api/genres/{genre?}/songs",
               "GET api/genres/{genre?}/songs/queue",
-              "PUT api/songs/{song}/rating", "PUT api/albums/{album}/rating", "PUT api/artists/{artist}/rating"]:
+              "PUT api/songs/{song}/rating", "PUT api/albums/{album}/rating", "PUT api/artists/{artist}/rating",
+              # #157: play registration and recently played.
+              "POST api/interaction/play", "GET api/songs/recently-played"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 

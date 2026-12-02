@@ -4,6 +4,7 @@ pub mod albums;
 pub mod artists;
 pub mod broadcasting;
 pub mod genres;
+pub mod interactions;
 pub mod itunes;
 pub mod lastfm;
 pub mod library_statistics;

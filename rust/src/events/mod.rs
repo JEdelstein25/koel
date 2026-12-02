@@ -80,6 +80,14 @@ impl SongUploadDuplicated {
     }
 }
 
+/// app/Events/PlaybackStarted.php: a user started playing a song or episode (`POST
+/// api/interaction/play`). Not broadcast; #209 attaches `UpdateNowPlaying`.
+#[derive(Clone, Debug, Event)]
+pub struct PlaybackStarted {
+    pub song_id: String,
+    pub user_id: i64,
+}
+
 /// app/Events/LibraryChanged.php: songs were added or removed outside a full scan, such as by a
 /// watch record.
 #[derive(Clone, Copy, Debug, Event)]

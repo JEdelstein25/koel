@@ -86,9 +86,24 @@ CASES = [
     write("/api/interaction/play", json={"song": "{{song.sakamoto}}"}, name="interaction/play first play",
           ignore=["**.last_played_at"]),
     write("/api/interaction/play", json={"song": "{{song.bob_private}}"}, auth="alice",
-          name="interaction/play an inaccessible song"),
+          name="interaction/play an inaccessible song", env=NO_DEBUG),
     write("/api/interaction/play", json={"song": "{{episode.1}}"}, name="interaction/play an episode",
           ignore=["**.last_played_at"]),
+    # #157: what reaches Rust's play routes besides a valid song.
+    Case("/api/songs/recently-played", auth="alice", name="songs/recently-played as alice"),
+    Case("/api/songs/recently-played", auth="carol", name="songs/recently-played as carol"),
+    Case("/api/songs/recently-played", auth=None, name="songs/recently-played guest 401"),
+    Case("/api/songs/recently-played", method="POST", name="songs/recently-played POST 405"),
+    Case("/api/interaction/play", name="interaction/play GET 404"),
+    write("/api/interaction/play", form={"song": "{{song.motor}}"}, name="interaction/play form body"),
+    write("/api/interaction/play", json={"song": "{{song.sigur}}"}, auth="alice", name="interaction/play as alice"),
+    write("/api/interaction/play", json={"song": "{{song.carol}}"}, name="interaction/play another organization's song",
+          env=NO_DEBUG),
+    write("/api/interaction/play", json={"song": "{{song.motor}}"}, auth=None, name="interaction/play guest 401"),
+    *[write("/api/interaction/play", json=body, name=f"interaction/play {label} 422")
+      for label, body in [("missing", {}), ("blank", {"song": ""}), ("null", {"song": None}),
+                          ("empty list", {"song": []}), ("unknown song", {"song": "00000000-0000-0000-0000-000000000000"}),
+                          ("number", {"song": 42})]],
 
     # Hidden songs
     Case("/api/songs/hidden", name="songs/hidden"),
