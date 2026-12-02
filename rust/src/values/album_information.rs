@@ -3,6 +3,7 @@ use serde_json::{Number, Value};
 
 use super::artist_information::Text;
 use crate::helpers::php;
+use crate::pipelines::encyclopedia::AlbumTrack;
 
 /// Port of `App\Values\Album\AlbumInformation`: what the album information endpoint returns and
 /// the encyclopedia store keeps. Serializes as `{url, cover, wiki: {summary, full}, tracks:
@@ -60,15 +61,17 @@ impl AlbumInformation {
     /// The tracks of a MusicBrainz release's media: `title`, `length` in seconds, and the
     /// recording's MusicBrainz page.
     #[must_use]
-    pub fn with_musicbrainz_tracks(mut self, tracks: &[Value]) -> Self {
+    pub fn with_musicbrainz_tracks(mut self, tracks: &[AlbumTrack]) -> Self {
         self.tracks = tracks
             .iter()
             .map(|track| Track {
-                title: track["title"].as_str().map(str::to_owned),
-                length: milliseconds_to_seconds(php::int(&track["length"])),
-                url: track["recording"]["id"]
-                    .as_str()
-                    .filter(|mbid| !mbid.is_empty())
+                title: track.title.clone(),
+                length: milliseconds_to_seconds(track.length.unwrap_or_default()),
+                url: track
+                    .recording
+                    .id
+                    .as_deref()
+                    .filter(|mbid| php::truthy(mbid))
                     .map(|mbid| format!("https://musicbrainz.org/recording/{mbid}")),
             })
             .collect();

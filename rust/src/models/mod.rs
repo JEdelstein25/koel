@@ -31,6 +31,7 @@ mod encyclopedia_cache;
 mod favorite;
 mod folder;
 mod genre;
+mod has_mbid;
 mod hidden_song;
 mod interaction;
 mod json_text;

@@ -51,6 +51,24 @@ impl Album {
         !self.is_unknown()
     }
 
+    /// `is_identifiable`: the album's artist when both the album and the artist are known, so
+    /// online sources can look the album up; otherwise `None`.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the artist can't be loaded.
+    pub async fn identifiable_artist(&self) -> laravel::Result<Option<Artist>> {
+        if self.is_unknown() {
+            return Ok(None);
+        }
+        let artist = match self.artist.try_loaded() {
+            Some(artist) => artist.clone(),
+            None => self.artist().first().await?,
+        };
+
+        Ok(artist.filter(|artist| !artist.is_unknown()))
+    }
+
     /// The cover's thumbnail file: `cover.jpg` has `cover_thumb.jpg`.
     pub fn thumbnail(&self) -> Option<String> {
         let cover = self.cover.as_deref().filter(|cover| php::truthy(cover))?;
