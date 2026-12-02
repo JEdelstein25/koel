@@ -89,7 +89,33 @@ $users = [
     'bob' => $makeUser('Bob', 'bob@parity.test', Role::MANAGER, $org),
     'carol' => $makeUser('Carol', 'carol@elsewhere.test', Role::ADMIN, $otherOrg),
     'gina' => $makeUser('Gina Guest', 'gina@parity.test', Role::GUEST, $org),
+    // dave has favorites (the deletion case of #186); erin has two-factor sign-in on.
+    'dave' => $makeUser('Dave', 'dave@parity.test', Role::USER, $org),
+    'erin' => $makeUser('Erin', 'erin@parity.test', Role::USER, $org),
 ];
+
+// erin's TOTP secret and recovery codes are fixed, so the corpus can compute codes (verify/corpus/_auth.py).
+$users['erin']->two_factor_secret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+$users['erin']->two_factor_recovery_codes = ['PARI TYRE COVE RY01', 'PARI TYRE COVE RY02'];
+$users['erin']->two_factor_confirmed_at = now();
+$users['erin']->save();
+$m['totp_secret.erin'] = $users['erin']->two_factor_secret;
+$m['recovery_code.erin'] = $users['erin']->two_factor_recovery_codes[0];
+
+// pat is a pending invitation from admin, with a known token.
+$pat = $org->users()->create([
+    'name' => '',
+    'email' => 'pat@parity.test',
+    'password' => '',
+    'invited_by_id' => $admin->id,
+    'invitation_token' => 'parity-invitation-token-pat',
+    'invited_at' => now(),
+]);
+$pat->syncRoles(Role::USER);
+$m['user.pat'] = $pat->id;
+$m['user.pat.public_id'] = $pat->public_id;
+$m['user.pat.email'] = $pat->email;
+$m['invitation.pat'] = $pat->invitation_token;
 
 $subsonic = app(AuthenticationService::class);
 
@@ -275,6 +301,11 @@ Favorite::query()->create([
     'user_id' => $admin->id,
     'favoriteable_type' => 'album',
     'favoriteable_id' => $m['album.sigur'],
+]);
+Favorite::query()->create([
+    'user_id' => $users['dave']->id,
+    'favoriteable_type' => 'playable',
+    'favoriteable_id' => $m['song.sigur'],
 ]);
 Rating::query()->create([
     'user_id' => $admin->id,

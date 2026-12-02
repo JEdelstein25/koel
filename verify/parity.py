@@ -113,10 +113,24 @@ class Case:
     check: Callable[["Response", "Response"], list[str]] | None = None  # extra problems to report
     follow: str | None = None  # JSON path of a cursor: each side then fetches the page it points to (compared)
     tags: list[str] = dataclasses.field(default_factory=list)
+    # Multi-step cases. Each side first sends `steps` (Cases themselves) in order, sharing one cookie jar, then
+    # the case's own request; only that last response is compared. A step's `save` maps a name to a dotted JSON
+    # path or a function of its Response, and later steps and the case fill {{name}} with it; `json` may also be
+    # a function of those values. `expect` is the status a step must get, else the side reports the step's
+    # response instead. `on="other"` sends a request to the other side's backend on the same database, so side
+    # A's run issues on A and uses on B and side B's the reverse (cross-backend cases). `mail` makes a step read
+    # the newest message to that address from Mailpit (needs the MAIL_ENV settings); its body is the text part.
+    steps: list["Case"] = dataclasses.field(default_factory=list)
+    save: dict[str, str | Callable[["Response"], Any]] = dataclasses.field(default_factory=dict)
+    expect: int | None = None
+    on: str = "self"
+    mail: str | None = None
 
     @property
     def is_write(self) -> bool:
-        return self.write if self.write is not None else self.method.upper() not in ("GET", "HEAD", "OPTIONS")
+        if self.write is not None:
+            return self.write
+        return any(s.mail or s.is_write for s in self.steps) or self.method.upper() not in ("GET", "HEAD", "OPTIONS")
 
 
 def subsonic(endpoint: str, params: dict[str, Any] | None = None, *, user: str | None = "admin",
@@ -482,7 +496,10 @@ def fill(value: Any, manifest: dict[str, Any]) -> Any:
     return value
 
 
-def build_request(case: Case, manifest: dict[str, Any]) -> tuple[str, str, dict[str, str], bytes | None]:
+def build_request(case: Case, manifest: dict[str, Any],
+                  cookies: dict[str, str] | None = None) -> tuple[str, str, dict[str, str], bytes | None]:
+    if callable(case.json):
+        case = dataclasses.replace(case, json=case.json(manifest))
     path = fill(case.path, manifest)
     if case.query:
         q = fill(case.query, manifest)
@@ -505,8 +522,133 @@ def build_request(case: Case, manifest: dict[str, Any]) -> tuple[str, str, dict[
         headers["Content-Type"] = "application/x-www-form-urlencoded"
     elif case.body is not None:
         body = case.body
+    if cookies:
+        headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in cookies.items())
     headers.update(fill(case.headers or {}, manifest))
     return case.method.upper(), path, headers, body
+
+
+MAILPIT = "http://127.0.0.1:8025"
+# Settings for cases whose steps read mail: both apps send through the orb's Mailpit (see AGENTS.md).
+MAIL_ENV = {"MAIL_MAILER": "smtp", "MAIL_HOST": "127.0.0.1", "MAIL_PORT": "1025", "MAIL_FROM_ADDRESS": "koel@parity.test"}
+
+
+def read_mail(to: str, since: float, timeout: float = 10) -> Response:
+    """The newest Mailpit message to `to` created after `since`, as a Response whose body is its text part."""
+    import urllib.request
+    started = time.perf_counter()
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        query = urllib.parse.urlencode({"query": f'to:"{to}"', "limit": 1})
+        with urllib.request.urlopen(f"{MAILPIT}/api/v1/search?{query}", timeout=10) as r:
+            found = json.load(r).get("messages") or []
+        if found and _iso_time(found[0]["Created"]) >= since:
+            with urllib.request.urlopen(f"{MAILPIT}/api/v1/message/{found[0]['ID']}", timeout=10) as r:
+                msg = json.load(r)
+            body = (msg.get("Text") or msg.get("HTML") or "").encode()
+            return Response(200, [("subject", msg.get("Subject", ""))], body, (time.perf_counter() - started) * 1000)
+        time.sleep(0.2)
+    return Response(404, [], f"no mail to {to} in Mailpit".encode(), (time.perf_counter() - started) * 1000)
+
+
+def _iso_time(value: str) -> float:
+    from datetime import datetime
+    return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
+
+
+def extract(res: Response, how: str | Callable[[Response], Any]) -> Any:
+    """A step's saved value: a function of its Response, or a dotted JSON path."""
+    if callable(how):
+        return how(res)
+    value = res.json()
+    for key in how.split("."):
+        value = value[int(key)] if isinstance(value, list) else value[key]
+    return value
+
+
+FAKE_OIDC_PORT = 8114
+# Settings for the OpenID Connect cases: both apps sign in against fake_oidc(), a local provider.
+OIDC_ENV = {"SSO_OIDC_ISSUER": f"http://127.0.0.1:{FAKE_OIDC_PORT}", "SSO_OIDC_CLIENT_ID": "parity",
+            "SSO_OIDC_CLIENT_SECRET": "parity-oidc-secret"}
+
+
+def fake_oidc() -> None:
+    """A local OpenID Connect provider in a background thread, for the SSO callback cases. The authorization
+    code is the base64url JSON of the userinfo claims the provider returns for it, so each case picks the identity
+    in its callback URL; the access token is the code again."""
+    import http.server
+    import threading
+
+    base = f"http://127.0.0.1:{FAKE_OIDC_PORT}"
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def _json(self, data: Any, status: int = 200) -> None:
+            body = json.dumps(data).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self) -> None:  # noqa: N802
+            if self.path == "/.well-known/openid-configuration":
+                self._json({"issuer": base, "authorization_endpoint": f"{base}/authorize",
+                            "token_endpoint": f"{base}/token", "userinfo_endpoint": f"{base}/userinfo"})
+            elif self.path == "/userinfo":
+                token = (self.headers.get("Authorization") or "").removeprefix("Bearer ")
+                try:
+                    self._json(json.loads(base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))))
+                except ValueError:
+                    self._json({"error": "invalid_token"}, 401)
+            else:
+                self._json({"error": "not_found"}, 404)
+
+        def do_POST(self) -> None:  # noqa: N802
+            form = urllib.parse.parse_qs(self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode())
+            if self.path == "/token" and form.get("code"):
+                self._json({"access_token": form["code"][0], "token_type": "Bearer", "expires_in": 3600})
+            else:
+                self._json({"error": "invalid_grant"}, 400)
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", FAKE_OIDC_PORT), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+def oidc_code(claims: dict[str, Any]) -> str:
+    """The fake provider's authorization code for these userinfo claims."""
+    return base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+
+
+def run_side(case: Case, env: "Environment", ports: dict[str, int], side: str) -> tuple[Response, str, str | None]:
+    """Send the case's steps, then its request, for one side. Returns the response to compare, the request
+    path, and a problem when a step did not get its expected status (that step's response is returned then)."""
+    other = "b" if side == "a" else "a"
+    values = dict(env.manifest)
+    cookies: dict[str, str] = {}
+    started = time.time() - 0.002  # Mailpit's timestamps have millisecond precision
+    for i, step in enumerate(case.steps, 1):
+        if step.mail:
+            res = read_mail(fill(step.mail, values), started)
+        else:
+            method, path, headers, body = build_request(step, values, cookies)
+            res = send(ports[side if step.on == "self" else other], method, path, headers, body)
+            for k, v in res.headers:
+                if k == "set-cookie":
+                    name, _, rest = v.partition("=")
+                    cookies[name.strip()] = rest.split(";", 1)[0]
+        if step.expect is not None and res.status != step.expect:
+            return res, case.path, (f"step {i} ({step.name or step.mail or step.path}) on side {side.upper()}: "
+                                    f"expected {step.expect}, got {res.status}")
+        for name, how in step.save.items():
+            values[name] = extract(res, how)
+    method, path, headers, body = build_request(case, values, cookies)
+    res = send(ports[side if case.on == "self" else other], method, path, headers, body)
+    if case.follow:
+        res = follow_cursor(res, case.follow, ports[side], method, path, headers, body)
+    return res, path, None
 
 
 def multipart(fields: dict[str, Any], files: dict[str, str]) -> tuple[bytes, str]:
@@ -805,16 +947,17 @@ def run_cases(env: Environment, ports: dict[str, int], cases: list[Case], args: 
         result = {"name": case.name, "area": case.name.split("/")[0], "method": case.method.upper(),
                   "path": case.path, "compare": case.compare + (" strict" if args.strict else "")}
         try:
-            method, path, headers, body = build_request(case, env.manifest)
-            result["path"] = path
             sides = {}
+            step_problems = []
             for side in ("a", "b"):
                 if case.is_write or dirty:
                     env.restore()
                     dirty = False
-                res = send(ports[side], method, path, headers, body)
-                if case.follow:
-                    res = follow_cursor(res, case.follow, ports[side], method, path, headers, body)
+                res, path, step_problem = run_side(case, env, ports, side)
+                if side == "a":
+                    result["path"] = path
+                if step_problem:
+                    step_problems.append(step_problem)
                 res.manifest, res.auth = env.manifest, case.auth
                 if side == "b":
                     for spec in args.plant:
@@ -827,7 +970,10 @@ def run_cases(env: Environment, ports: dict[str, int], cases: list[Case], args: 
                 sides[side] = res
                 dirty = dirty or case.is_write
             a, b = sides["a"], sides["b"]
-            problems = compare(case, a, b, args.strict)
+            problems = step_problems + compare(case, a, b, args.strict)
+            if case.expect is not None and a.status != case.expect:
+                # The reference side must answer what the case is about, or the case no longer tests it.
+                problems.append(f"A answered {a.status}; the case expects {case.expect}")
             result.update(a_status=a.status, b_status=b.status, a_ms=round(a.ms, 1), b_ms=round(b.ms, 1),
                           problems=problems)
             result["outcome"] = ("known" if case.known_diff else "fail") if problems else "pass"
@@ -894,7 +1040,7 @@ def coverage(cases: list[Case]) -> int:
         pattern = re.sub(r"\\\{[^}]*\?\\\}", r"[^/]*", pattern)
         patterns.append(re.compile(re.sub(r"\\\{[^}]*\\\}", r"[^/]+", pattern)))
     hit = set()
-    for case in cases:
+    for case in [s for c in cases for s in (*c.steps, c) if not s.mail]:
         path = PLACEHOLDER.sub("x", case.path).lstrip("/").split("?")[0] or "/"
         for i, r in enumerate(routes):
             if case.method.upper() in r["method"].split("|") and patterns[i].fullmatch(path):
@@ -958,6 +1104,8 @@ def main() -> int:
     shutil.rmtree(Path(args.report) / "bodies", ignore_errors=True)
     env = Environment(args)
     env.prepare()
+    if any((c.env or {}).get("SSO_OIDC_ISSUER") == OIDC_ENV["SSO_OIDC_ISSUER"] for c in cases):
+        fake_oidc()
     try:
         ports = env.start()
         if args.serve:
