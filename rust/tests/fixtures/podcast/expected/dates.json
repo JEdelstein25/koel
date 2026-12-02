@@ -1,0 +1,587 @@
+[
+    {
+        "input": "Tue, 8 Jan 2019 01:15:00 GMT",
+        "rfc2822": "Tue, 08 Jan 2019 01:15:00 +0000",
+        "carbon": 1546910100
+    },
+    {
+        "input": "Tue, 08 Jan 2019 01:15:00 +0000",
+        "rfc2822": "Tue, 08 Jan 2019 01:15:00 +0000",
+        "carbon": 1546910100
+    },
+    {
+        "input": "Tue, 07 May 2019 12:00:00 GMT",
+        "rfc2822": "Tue, 07 May 2019 12:00:00 +0000",
+        "carbon": 1557230400
+    },
+    {
+        "input": "Tue, 30 Apr 2019 13:00:00 EST",
+        "rfc2822": "Tue, 30 Apr 2019 13:00:00 -0500",
+        "carbon": 1556647200
+    },
+    {
+        "input": "Thu, 02 May 2024 06:44:38 +0000",
+        "rfc2822": "Thu, 02 May 2024 06:44:38 +0000",
+        "carbon": 1714632278
+    },
+    {
+        "input": "Mon, 30 Nov 2026 08:00:00 EST",
+        "rfc2822": "Mon, 30 Nov 2026 08:00:00 -0500",
+        "carbon": 1796043600
+    },
+    {
+        "input": "Mon, 30 Nov 2026 08:00:00 -0500",
+        "rfc2822": "Mon, 30 Nov 2026 08:00:00 -0500",
+        "carbon": 1796043600
+    },
+    {
+        "input": "Wed, 02 Dec 2026 06:44:38 PST",
+        "rfc2822": "Wed, 02 Dec 2026 06:44:38 -0800",
+        "carbon": 1796222678
+    },
+    {
+        "input": "Tue, 01 Dec 2026 10:00:00 CET",
+        "rfc2822": "Tue, 01 Dec 2026 10:00:00 +0100",
+        "carbon": 1796115600
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 EDT",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 -0400",
+        "carbon": 1796220000
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 PDT",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 -0700",
+        "carbon": 1796230800
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 CEST",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0200",
+        "carbon": 1796198400
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 BST",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0100",
+        "carbon": 1796202000
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 IST",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0200",
+        "carbon": 1796198400
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 JST",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0900",
+        "carbon": 1796173200
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 AEST",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +1000",
+        "carbon": 1796169600
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 AEDT",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +1100",
+        "carbon": 1796166000
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 NZDT",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +1300",
+        "carbon": 1796158800
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 HST",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 -1000",
+        "carbon": 1796241600
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 AKST",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 -0900",
+        "carbon": 1796238000
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 MSK",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0300",
+        "carbon": 1796194800
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 SGT",
+        "rfc2822": null,
+        "carbon": null
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 UT",
+        "rfc2822": null,
+        "carbon": null
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 UTC",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0000",
+        "carbon": 1796205600
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 utc",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0000",
+        "carbon": 1796205600
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 Utc",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0000",
+        "carbon": 1796205600
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 Z",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0000",
+        "carbon": 1796205600
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 z",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0000",
+        "carbon": 1796205600
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 A",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0100",
+        "carbon": 1796202000
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 X",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 -1100",
+        "carbon": 1796245200
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 XYZ",
+        "rfc2822": null,
+        "carbon": null
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 CHAST",
+        "rfc2822": null,
+        "carbon": null
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 Europe/Paris",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0100",
+        "carbon": 1796202000
+    },
+    {
+        "input": "Wed, 02 Jul 2026 10:00:00 Europe/Paris",
+        "rfc2822": "Wed, 08 Jul 2026 10:00:00 +0200",
+        "carbon": 1783497600
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 europe/paris",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0100",
+        "carbon": null
+    },
+    {
+        "input": "Wed, 02 Jul 2026 10:00:00 America/New_York",
+        "rfc2822": "Wed, 08 Jul 2026 10:00:00 -0400",
+        "carbon": 1783519200
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 Etc/GMT+5",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 -0500",
+        "carbon": 1796205600
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 Mars/Olympus",
+        "rfc2822": null,
+        "carbon": null
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 (UTC)",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0000",
+        "carbon": 1796205600
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 ((EST))",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 -0500",
+        "carbon": null
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 GMT)",
+        "rfc2822": null,
+        "carbon": 1796205600
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 GMT+2",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0200",
+        "carbon": 1796198400
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 GMT-0330",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 -0330",
+        "carbon": 1796218200
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 GMT+02:00",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0200",
+        "carbon": 1796198400
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 +05:30",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0530",
+        "carbon": 1796185800
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 +5",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0500",
+        "carbon": 1796187600
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 +530",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0530",
+        "carbon": 1796185800
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 +5:3",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0503",
+        "carbon": 1796187420
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 -0000",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0000",
+        "carbon": 1796205600
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 +123456",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +1234",
+        "carbon": 1796160304
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 +12:34:56",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +1234",
+        "carbon": 1796160304
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 +1234567",
+        "rfc2822": null,
+        "carbon": null
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 +",
+        "rfc2822": null,
+        "carbon": null
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 -0800 (PST)",
+        "rfc2822": null,
+        "carbon": 1796234400
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00",
+        "rfc2822": null,
+        "carbon": 1796205600
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 +0000 extra",
+        "rfc2822": null,
+        "carbon": 1796205600
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 +0000",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0000",
+        "carbon": 1796205600
+    },
+    {
+        "input": " Wed, 02 Dec 2026 10:00:00 +0000",
+        "rfc2822": null,
+        "carbon": 1796205600
+    },
+    {
+        "input": "\tWed, 02 Dec 2026 10:00:00 +0000",
+        "rfc2822": null,
+        "carbon": 1796205600
+    },
+    {
+        "input": "Wed,\t2\tDec\t2026\t10:00:00\tGMT",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0000",
+        "carbon": 1796205600
+    },
+    {
+        "input": "Wed, 2 Dec 2026 10:00:00 GMT",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0000",
+        "carbon": 1796205600
+    },
+    {
+        "input": "Wed,  2  Dec  2026  10:00:00  GMT",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0000",
+        "carbon": 1796205600
+    },
+    {
+        "input": "Wed,2 Dec 2026 10:00:00 GMT",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0000",
+        "carbon": 1796205600
+    },
+    {
+        "input": "Wed , 2 Dec 2026 10:00:00 GMT",
+        "rfc2822": null,
+        "carbon": 1796205600
+    },
+    {
+        "input": "wed, 02 DEC 2026 10:00:00 gmt",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0000",
+        "carbon": 1796205600
+    },
+    {
+        "input": "Wednesday, 02 December 2026 10:00:00 GMT",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0000",
+        "carbon": 1796205600
+    },
+    {
+        "input": "Weds, 02 Dec 2026 10:00:00 GMT",
+        "rfc2822": null,
+        "carbon": null
+    },
+    {
+        "input": "Wed, 02 Sept 2026 10:00:00 GMT",
+        "rfc2822": "Wed, 02 Sep 2026 10:00:00 +0000",
+        "carbon": 1788343200
+    },
+    {
+        "input": "Wed, 02 IX 2026 10:00:00 GMT",
+        "rfc2822": "Wed, 02 Sep 2026 10:00:00 +0000",
+        "carbon": 1788343200
+    },
+    {
+        "input": "Mondays, 07 Dec 2026 10:00:00 GMT",
+        "rfc2822": "Mon, 07 Dec 2026 10:00:00 +0000",
+        "carbon": 1796637600
+    },
+    {
+        "input": "weekday, 02 Dec 2026 10:00:00 GMT",
+        "rfc2822": "Mon, 07 Dec 2026 10:00:00 +0000",
+        "carbon": 1796637600
+    },
+    {
+        "input": "week, 02 Dec 2026 10:00:00 GMT",
+        "rfc2822": "Sun, 06 Dec 2026 10:00:00 +0000",
+        "carbon": null
+    },
+    {
+        "input": "sec, 02 Dec 2026 10:00:00 GMT",
+        "rfc2822": "Mon, 07 Dec 2026 10:00:00 +0000",
+        "carbon": null
+    },
+    {
+        "input": "fortnight, 02 Dec 2026 10:00:00 GMT",
+        "rfc2822": "Sun, 13 Dec 2026 10:00:00 +0000",
+        "carbon": null
+    },
+    {
+        "input": "msec, 02 Dec 2026 10:00:00 GMT",
+        "rfc2822": "Sat, 25 Aug 2029 10:00:00 +0000",
+        "carbon": null
+    },
+    {
+        "input": "Mon, 02 Dec 2026 10:00:00 GMT",
+        "rfc2822": "Mon, 07 Dec 2026 10:00:00 +0000",
+        "carbon": 1796637600
+    },
+    {
+        "input": "Sun, 02 Dec 2026 10:00:00 GMT",
+        "rfc2822": "Sun, 06 Dec 2026 10:00:00 +0000",
+        "carbon": 1796551200
+    },
+    {
+        "input": "Mon, 07 Jan 2019 24:00:00 +0000",
+        "rfc2822": "Mon, 14 Jan 2019 00:00:00 +0000",
+        "carbon": 1547424000
+    },
+    {
+        "input": "Tue, 31 Feb 2019 25:15:00 +0000",
+        "rfc2822": "Tue, 05 Mar 2019 01:15:00 +0000",
+        "carbon": null
+    },
+    {
+        "input": "Tue, 31 Feb 2026 25:61:00 GMT",
+        "rfc2822": "Tue, 10 Mar 2026 02:01:00 +0000",
+        "carbon": null
+    },
+    {
+        "input": "Wed, 32 Dec 2026 10:00:00 GMT",
+        "rfc2822": "Wed, 06 Jan 2027 10:00:00 +0000",
+        "carbon": null
+    },
+    {
+        "input": "Wed, 00 Dec 2026 10:00:00 GMT",
+        "rfc2822": "Wed, 02 Dec 2026 10:00:00 +0000",
+        "carbon": 1796205600
+    },
+    {
+        "input": "Wed, 2 Dec 2026 99:99:99 GMT",
+        "rfc2822": "Wed, 09 Dec 2026 04:40:39 +0000",
+        "carbon": null
+    },
+    {
+        "input": "Sat, 29 Feb 2020 10:00:00 GMT",
+        "rfc2822": "Sat, 29 Feb 2020 10:00:00 +0000",
+        "carbon": 1582970400
+    },
+    {
+        "input": "Wed, 2 Dec 26 10:00:00 GMT",
+        "rfc2822": "Wed, 02 Dec 0026 10:00:00 +0000",
+        "carbon": 1796205600
+    },
+    {
+        "input": "Wed, 2 Dec 0 10:00:00 GMT",
+        "rfc2822": "Wed, 06 Dec 0000 10:00:00 +0000",
+        "carbon": 976096800
+    },
+    {
+        "input": "Wed, 2 Dec 20260 10:00:00 GMT",
+        "rfc2822": null,
+        "carbon": null
+    },
+    {
+        "input": "Wed, 002 Dec 2026 10:00:00 GMT",
+        "rfc2822": null,
+        "carbon": null
+    },
+    {
+        "input": "Wed, 2 Dec 2026 1:00:00 GMT",
+        "rfc2822": "Wed, 02 Dec 2026 01:00:00 +0000",
+        "carbon": 1796173200
+    },
+    {
+        "input": "Wed, 2 Dec 2026 10:0:00 GMT",
+        "rfc2822": null,
+        "carbon": 1796205600
+    },
+    {
+        "input": "Wed, 2 Dec 2026 10:00:0 GMT",
+        "rfc2822": null,
+        "carbon": 1796205600
+    },
+    {
+        "input": "Wed, 2 Dec 2026 10:00 GMT",
+        "rfc2822": null,
+        "carbon": 1796205600
+    },
+    {
+        "input": "Wed, 2 Dec 2026 10.00.00 GMT",
+        "rfc2822": null,
+        "carbon": 1796205600
+    },
+    {
+        "input": "Wed 2 Dec 2026 10:00:00 GMT",
+        "rfc2822": null,
+        "carbon": 1796205600
+    },
+    {
+        "input": "02 Dec 2026 10:00:00 GMT",
+        "rfc2822": null,
+        "carbon": 1796205600
+    },
+    {
+        "input": "2 Dec 2026 10:00:00 +0100",
+        "rfc2822": null,
+        "carbon": 1796202000
+    },
+    {
+        "input": "Wed, 02 Dec 2026",
+        "rfc2822": null,
+        "carbon": 1796169600
+    },
+    {
+        "input": "2026-12-02T10:00:00Z",
+        "rfc2822": null,
+        "carbon": 1796205600
+    },
+    {
+        "input": "2026-12-02T10:00:00+01:00",
+        "rfc2822": null,
+        "carbon": 1796202000
+    },
+    {
+        "input": "2026-12-02T10:00:00-0330",
+        "rfc2822": null,
+        "carbon": 1796218200
+    },
+    {
+        "input": "2026-12-02T10:00:00.123Z",
+        "rfc2822": null,
+        "carbon": 1796205600
+    },
+    {
+        "input": "2026-12-02T10:00:00",
+        "rfc2822": null,
+        "carbon": 1796205600
+    },
+    {
+        "input": "2026-12-02 10:00:00",
+        "rfc2822": null,
+        "carbon": 1796205600
+    },
+    {
+        "input": "2026-12-02 10:00",
+        "rfc2822": null,
+        "carbon": 1796205600
+    },
+    {
+        "input": "2026-12-02",
+        "rfc2822": null,
+        "carbon": 1796169600
+    },
+    {
+        "input": "2026-12-02T10:00:00 PST",
+        "rfc2822": null,
+        "carbon": 1796234400
+    },
+    {
+        "input": "December 2, 2026 10:00:00",
+        "rfc2822": null,
+        "carbon": 1796205600
+    },
+    {
+        "input": "December 2, 2026",
+        "rfc2822": null,
+        "carbon": 1796169600
+    },
+    {
+        "input": "Dec 2 2026 10:00 AM",
+        "rfc2822": null,
+        "carbon": 1796205600
+    },
+    {
+        "input": "Dec 2 2026 10:00 PM",
+        "rfc2822": null,
+        "carbon": 1796248800
+    },
+    {
+        "input": "2 December 2026 22:15",
+        "rfc2822": null,
+        "carbon": 1796249700
+    },
+    {
+        "input": "2026/12/02 10:00:00",
+        "rfc2822": null,
+        "carbon": 1796205600
+    },
+    {
+        "input": "12/02/2026",
+        "rfc2822": null,
+        "carbon": 1796169600
+    },
+    {
+        "input": "@1764669600",
+        "rfc2822": null,
+        "carbon": 1764669600
+    },
+    {
+        "input": "garbage",
+        "rfc2822": null,
+        "carbon": null
+    },
+    {
+        "input": "Wed, 02 Dec 2026 10:00:00 GMT garbage",
+        "rfc2822": null,
+        "carbon": null
+    },
+    {
+        "input": "2026-13-45",
+        "rfc2822": null,
+        "carbon": null
+    }
+]

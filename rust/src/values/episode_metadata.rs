@@ -4,12 +4,10 @@
 use std::borrow::Cow;
 
 use laravel::db::{AnyRow, Decode, Nullable, Value};
-use laravel::time::civil;
-use laravel::time::{ToSpan, Weekday};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
-use crate::helpers::php;
+use crate::helpers::{php, php_date};
 
 /// The cast reads a value it can't make sense of, including SQL NULL, as metadata whose fields are
 /// all empty, and writes JSON with the keys of poddle's `toArray`.
@@ -136,7 +134,7 @@ fn validate_boolean(value: &Json) -> bool {
     }
 }
 
-/// `parseDuration(string|int|null)`: `h:m:s`, `m:s` or seconds; `Err` where PHP throws.
+/// `parseDuration(string|int|null)`: `h:m:s`, `m:s` or seconds; `None` where PHP throws.
 fn parse_duration(value: Option<&Json>) -> Option<Option<i64>> {
     let Some(value) = value else {
         return Some(None);
@@ -147,13 +145,19 @@ fn parse_duration(value: Option<&Json>) -> Option<Option<i64>> {
         Json::String(value) => value.clone(),
         _ => return None,
     };
-    if !php::truthy(&text) {
+
+    parse_duration_text(&text)
+}
+
+/// `parseDuration` of a string: `""` and `"0"` are no duration; `None` is where PHP throws.
+pub(crate) fn parse_duration_text(text: &str) -> Option<Option<i64>> {
+    if !php::truthy(text) {
         return Some(None);
     }
 
     // sscanf("%d:%d:%d"): each %d skips whitespace and reads a signed integer.
     let mut parts = Vec::new();
-    let mut rest = text.as_str();
+    let mut rest = text;
     while parts.len() < 3 {
         let Some(number) = php::leading_int(rest) else { break };
         parts.push(number);
@@ -171,8 +175,13 @@ fn parse_duration(value: Option<&Json>) -> Option<Option<i64>> {
 
     match parts[..] {
         [seconds] => Some(Some(seconds)),
-        [minutes, seconds] => Some(Some(minutes * 60 + seconds)),
-        [hours, minutes, seconds] => Some(Some(hours * 3600 + minutes * 60 + seconds)),
+        [minutes, seconds] => Some(Some(minutes.saturating_mul(60).saturating_add(seconds))),
+        [hours, minutes, seconds] => Some(Some(
+            hours
+                .saturating_mul(3600)
+                .saturating_add(minutes.saturating_mul(60))
+                .saturating_add(seconds),
+        )),
         _ => None,
     }
 }
@@ -202,132 +211,14 @@ fn transcripts(value: Option<&Json>) -> Option<Vec<Transcript>> {
         .collect()
 }
 
-/// `DateTime::createFromFormat(DATE_RFC2822, ...)` formatted back with `DATE_RFC2822`. PHP rolls
-/// days and times that are out of range over, and moves the date forward to the named weekday.
-/// `""` and `"0"` are no date; `None` is where PHP throws.
-fn parse_date(input: &str) -> Option<Option<String>> {
+/// poddle's `parseDateTime`: `DateTime::createFromFormat(DATE_RFC2822, ...)` formatted back with
+/// `DATE_RFC2822`. `""` and `"0"` are no date; `None` is where PHP throws.
+pub(crate) fn parse_date(input: &str) -> Option<Option<String>> {
     if !php::truthy(input) {
         return Some(None);
     }
 
-    let (weekday, rest) = input.split_once(',')?;
-    let weekday = weekday_named(weekday)?;
-    let mut fields = rest.split(' ').filter(|field| !field.is_empty());
-    let day: i64 = digits(fields.next()?, 1, 2)?.parse().ok()?;
-    let month = month_named(fields.next()?)?;
-    let year: i16 = digits(fields.next()?, 1, 4)?.parse().ok()?;
-    let mut time = fields.next()?.split(':');
-    let hour: i64 = digits(time.next()?, 1, 2)?.parse().ok()?;
-    let minute: i64 = digits(time.next()?, 2, 2)?.parse().ok()?;
-    let second: i64 = digits(time.next()?, 2, 2)?.parse().ok()?;
-    let offset = offset_minutes(fields.next()?)?;
-    if time.next().is_some() || fields.next().is_some() || rest.ends_with(' ') {
-        return None;
-    }
-
-    let mut moment = civil::date(year, month, 1)
-        .at(0, 0, 0, 0)
-        .checked_add((day - 1).days())
-        .ok()?
-        .checked_add(hour.hours().minutes(minute).seconds(second))
-        .ok()?;
-    let ahead = (weekday.to_monday_zero_offset() - moment.weekday().to_monday_zero_offset()).rem_euclid(7);
-    moment = moment.checked_add(i64::from(ahead).days()).ok()?;
-
-    let sign = if offset < 0 { '-' } else { '+' };
-    Some(Some(format!(
-        "{} {sign}{:02}{:02}",
-        moment.strftime("%a, %d %b %Y %H:%M:%S"),
-        offset.abs() / 60,
-        offset.abs() % 60
-    )))
-}
-
-fn digits(value: &str, min: usize, max: usize) -> Option<&str> {
-    (value.len() >= min && value.len() <= max && value.bytes().all(|byte| byte.is_ascii_digit())).then_some(value)
-}
-
-const WEEKDAYS: [(&str, Weekday); 7] = [
-    ("monday", Weekday::Monday),
-    ("tuesday", Weekday::Tuesday),
-    ("wednesday", Weekday::Wednesday),
-    ("thursday", Weekday::Thursday),
-    ("friday", Weekday::Friday),
-    ("saturday", Weekday::Saturday),
-    ("sunday", Weekday::Sunday),
-];
-
-const MONTHS: [&str; 12] = [
-    "january",
-    "february",
-    "march",
-    "april",
-    "may",
-    "june",
-    "july",
-    "august",
-    "september",
-    "october",
-    "november",
-    "december",
-];
-
-/// A full or three-letter English name, in any case.
-fn named(name: &str, full: &str) -> bool {
-    let name = name.to_lowercase();
-
-    name == full || name == full[..3]
-}
-
-fn weekday_named(name: &str) -> Option<Weekday> {
-    WEEKDAYS
-        .iter()
-        .find(|(full, _)| named(name, full))
-        .map(|(_, weekday)| *weekday)
-}
-
-fn month_named(name: &str) -> Option<i8> {
-    let index = MONTHS.iter().position(|full| named(name, full))?;
-
-    i8::try_from(index + 1).ok()
-}
-
-/// A zone `O` accepts: `+h`, `+hh`, `+hhmm`, `+hh:mm`, or a common abbreviation.
-fn offset_minutes(zone: &str) -> Option<i32> {
-    const ABBREVIATIONS: [(&str, i32); 12] = [
-        ("Z", 0),
-        ("UT", 0),
-        ("UTC", 0),
-        ("GMT", 0),
-        ("EST", -5),
-        ("EDT", -4),
-        ("CST", -6),
-        ("CDT", -5),
-        ("MST", -7),
-        ("MDT", -6),
-        ("PST", -8),
-        ("PDT", -7),
-    ];
-    if let Some((_, hours)) = ABBREVIATIONS.iter().find(|(name, _)| zone.eq_ignore_ascii_case(name)) {
-        return Some(hours * 60);
-    }
-
-    let sign = match zone.as_bytes().first()? {
-        b'+' => 1,
-        b'-' => -1,
-        _ => return None,
-    };
-    let rest = &zone[1..];
-    let (hours, minutes) = match rest.split_once(':') {
-        Some((hours, minutes)) => (digits(hours, 1, 2)?, digits(minutes, 2, 2)?),
-        None if rest.len() <= 2 => (digits(rest, 1, 2)?, "0"),
-        None => {
-            let rest = digits(rest, 3, 4)?;
-            rest.split_at(rest.len() - 2)
-        }
-    };
-
-    Some(sign * (hours.parse::<i32>().ok()? * 60 + minutes.parse::<i32>().ok()?))
+    php_date::create_from_rfc2822(input).map(|date| Some(date.to_rfc2822()))
 }
 
 impl Decode for EpisodeMetadata {

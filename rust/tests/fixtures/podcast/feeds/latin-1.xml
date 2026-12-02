@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+<channel>
+<title>Café crème</title>
+<link>https://example.com</link>
+<description>Latin-1 encoded feed</description>
+<itunes:category text="Comédie"/>
+<item>
+<title>Épisode un</title>
+<guid>latin-1</guid>
+<enclosure url="https://example.com/café.mp3" length="1" type="audio/mpeg"/>
+<pubDate>Tue, 01 Dec 2026 10:00:00 CET</pubDate>
+</item>
+</channel>
+</rss>

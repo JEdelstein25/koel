@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"
+     xmlns:atom="http://www.w3.org/2005/Atom"
+     xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"
+     xmlns:podcast="https://podcastindex.org/namespace/1.0"
+     xmlns:content="http://purl.org/rss/1.0/modules/content/">
+    <channel>
+        <title>Podcasting 2.0 &amp; Friends — Ünïcødé/Slashes</title>
+        <link>https://example.com/show/</link>
+        <description>
+            A show with every Podcasting 2.0 tag koel reads.
+        </description>
+        <language>vi</language>
+        <atom:link href="https://example.com/feed.xml" rel="self" type="application/rss+xml"/>
+        <copyright>© 2026 Example "Quotes" &lt;Inc&gt;</copyright>
+        <itunes:author>Ếxample Àuthor</itunes:author>
+        <itunes:type>serial</itunes:type>
+        <itunes:complete>yes</itunes:complete>
+        <itunes:explicit>yes</itunes:explicit>
+        <itunes:image href="https://example.com/cover.jpg?size=3000&amp;format=jpg"/>
+        <itunes:category text="Society &amp; Culture">
+            <itunes:category text="Documentary"/>
+            <itunes:category text="Philosophy"/>
+        </itunes:category>
+        <itunes:category text="Technology"/>
+        <itunes:category text="Arts">
+            <itunes:category text="Books"></itunes:category>
+        </itunes:category>
+        <podcast:locked owner="owner@example.com">yes</podcast:locked>
+        <podcast:guid>917393e3-1b1e-5cef-ace4-edaa54e1f810</podcast:guid>
+        <podcast:funding url="https://example.com/donate">Support the show!</podcast:funding>
+        <podcast:funding url="https://example.com/empty"></podcast:funding>
+        <podcast:txt>plain verification text</podcast:txt>
+        <podcast:txt purpose="applepodcastsverify">0f4c3a1e-1234-5678-9abc-def012345678</podcast:txt>
+        <pubDate>Mon, 30 Nov 2026 08:00:00 EST</pubDate>
+
+        <item>
+            <title>HH:MM:SS duration, two transcripts</title>
+            <link>https://example.com/episodes/1</link>
+            <guid isPermaLink="true">https://example.com/episodes/1</guid>
+            <enclosure url="https://example.com/audio/1.mp3" length="12345678" type="audio/mpeg"/>
+            <pubDate>Mon, 30 Nov 2026 08:00:00 -0500</pubDate>
+            <description><![CDATA[<p>Show notes with <a href="https://example.com/">HTML</a> &amp; entities.</p>]]></description>
+            <itunes:duration>01:02:03</itunes:duration>
+            <itunes:image href="https://example.com/episodes/1.jpg"/>
+            <itunes:explicit>true</itunes:explicit>
+            <itunes:episode>12</itunes:episode>
+            <itunes:season>3</itunes:season>
+            <itunes:episodeType>full</itunes:episodeType>
+            <itunes:block>yes</itunes:block>
+            <podcast:transcript url="https://example.com/episodes/1.vtt" type="text/vtt" language="en" rel="captions"/>
+            <podcast:transcript url="https://example.com/episodes/1.json" type="application/json"/>
+        </item>
+        <item>
+            <title>MM:SS duration, one transcript</title>
+            <guid isPermaLink="false">episode-2</guid>
+            <enclosure url="https://example.com/audio/2.m4a" length="1.5e3" type="audio/x-m4a"/>
+            <pubDate>Sun, 29 Nov 2026 23:30:00 +05:30</pubDate>
+            <itunes:duration>45:07</itunes:duration>
+            <itunes:explicit>yes</itunes:explicit>
+            <itunes:episode>3a</itunes:episode>
+            <itunes:season></itunes:season>
+            <itunes:episodeType>bonus</itunes:episodeType>
+            <itunes:block>Yes</itunes:block>
+            <podcast:transcript url="https://example.com/episodes/2.srt" type="application/srt"/>
+            <podcast:txt>An item-level txt, which Poddle counts for the channel</podcast:txt>
+        </item>
+        <item>
+            <itunes:title>Only an itunes:title, four duration parts</itunes:title>
+            <guid>episode-3</guid>
+            <enclosure url="https://example.com/audio/3.mp3" length="  42 bytes" type="audio/mpeg"/>
+            <pubDate>Tue, 31 Feb 2026 25:61:00 GMT</pubDate>
+            <itunes:duration>1:2:3:4</itunes:duration>
+            <itunes:episodeType>Trailer</itunes:episodeType>
+        </item>
+        <item>
+            <title>Fractional seconds duration</title>
+            <guid>episode-4</guid>
+            <enclosure url="https://example.com/audio/4.mp3" length="" type=""/>
+            <pubDate>Wed, 2 Dec 2026 10:00:00 Europe/Paris</pubDate>
+            <itunes:duration>1805.6</itunes:duration>
+        </item>
+        <item>
+            <title>Padded, signed and spaced durations</title>
+            <guid>episode-5</guid>
+            <enclosure url="https://example.com/audio/5.mp3" length="-7" type="audio/mpeg"/>
+            <pubDate>Thu, 03 Dec 2026 10:00:00 (UTC)</pubDate>
+            <itunes:duration>  -5: 30</itunes:duration>
+        </item>
+        <item>
+            <title>Zero duration and a military zone</title>
+            <guid>episode-6</guid>
+            <enclosure url="https://example.com/audio/6.mp3" length="99999999999999999999" type="audio/mpeg"/>
+            <pubDate>Fri, 04 Dec 2026 10:00:00 z</pubDate>
+            <itunes:duration>0</itunes:duration>
+        </item>
+        <item>
+            <title>Empty duration, GMT offset and a weekday that moves the date</title>
+            <guid>episode-7</guid>
+            <enclosure url="https://example.com/audio/7.mp3" length="7" type="audio/mpeg"/>
+            <pubDate>Mon, 01 Dec 2026 10:00:00 GMT+2</pubDate>
+            <itunes:duration></itunes:duration>
+        </item>
+        <item>
+            <title>No pubDate, CEST abbreviation in nothing</title>
+            <guid>episode-8</guid>
+            <enclosure url="https://example.com/audio/8.mp3" length="8" type="audio/mpeg"/>
+            <itunes:duration>2:00:00</itunes:duration>
+        </item>
+        <item>
+            <title>Duration that is not a number (skipped)</title>
+            <guid>episode-9</guid>
+            <enclosure url="https://example.com/audio/9.mp3" length="9" type="audio/mpeg"/>
+            <itunes:duration>about an hour</itunes:duration>
+        </item>
+        <item>
+            <title>Date without seconds (skipped)</title>
+            <guid>episode-10</guid>
+            <enclosure url="https://example.com/audio/10.mp3" length="10" type="audio/mpeg"/>
+            <pubDate>Fri, 04 Dec 2026 10:00 GMT</pubDate>
+        </item>
+        <item>
+            <title>Transcript without a type (skipped)</title>
+            <guid>episode-11</guid>
+            <enclosure url="https://example.com/audio/11.mp3" length="11" type="audio/mpeg"/>
+            <podcast:transcript url="https://example.com/episodes/11.vtt"/>
+        </item>
+    </channel>
+</rss>

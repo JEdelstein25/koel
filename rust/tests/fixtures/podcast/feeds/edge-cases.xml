@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE rss>
+<rss version="2.0" xmlns="http://backend.userland.com/rss2" xmlns:it="http://www.itunes.com/dtds/podcast-1.0.dtd">
+    <channel xmlns:podcast="https://podcastindex.org/namespace/1.0">
+        <title>0</title>
+        <link><a>nested</a></link>
+        <description>Edge cases: a default namespace, another prefix for iTunes, and podcast: declared on the channel</description>
+        <language></language>
+        <it:author>Found by namespace URI</it:author>
+        <it:explicit>yes</it:explicit>
+        <it:type>Serial</it:type>
+        <it:category text="Music"/>
+        <podcast:locked>yes</podcast:locked>
+        <podcast:funding url="https://example.com/ignored">Ignored: prefix not declared on the root</podcast:funding>
+        <lastBuildDate>Wed, 02 Dec 2026 06:44:38 PST</lastBuildDate>
+
+        <item>
+            <title>First item: its pubDate is what rss.channel.pubDate finds</title>
+            <guid>edge-1</guid>
+            <enclosure url="https://example.com/1.mp3" length="1" type="audio/mpeg"/>
+            <pubDate>Tue, 01 Dec 2026 10:00:00 +0000</pubDate>
+            <it:duration>10</it:duration>
+            <it:image href="https://example.com/a.jpg"/>
+            <it:image href="https://example.com/b.jpg"/>
+            <itunes:duration xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">20</itunes:duration>
+            <link>https://example.com/1</link>
+            <!-- a comment -->
+        </item>
+        <item>
+            <title>Two links (skipped)</title>
+            <guid>edge-2</guid>
+            <enclosure url="https://example.com/2.mp3" length="2" type="audio/mpeg"/>
+            <link>https://example.com/2a</link>
+            <link>https://example.com/2b</link>
+        </item>
+        <item>
+            <title>Markup in the description (skipped)</title>
+            <guid>edge-3</guid>
+            <enclosure url="https://example.com/3.mp3" length="3" type="audio/mpeg"/>
+            <description>Text <b>bold</b> more</description>
+        </item>
+        <item>
+            <title>No guid (skipped)</title>
+            <enclosure url="https://example.com/4.mp3" length="4" type="audio/mpeg"/>
+        </item>
+        <item>
+            <title>No enclosure (skipped)</title>
+            <guid>edge-5</guid>
+        </item>
+        <item>
+            <title>Enclosure without a url (skipped)</title>
+            <guid>edge-6</guid>
+            <enclosure length="6" type="audio/mpeg"/>
+        </item>
+        <item>
+            <guid>edge-7</guid>
+            <enclosure url="https://example.com/7.mp3" length="7" type="audio/mpeg"/>
+            <description>No title at all (skipped)</description>
+        </item>
+        <item>
+            <title>  Whitespace kept  </title>
+            <guid isPermaLink="TRUE">
+                edge-8
+            </guid>
+            <enclosure url="https://example.com/8.mp3" length="8" type="audio/mpeg"/>
+            <description></description>
+            <it:episode>  7</it:episode>
+            <it:season>-2</it:season>
+        </item>
+        <wrapper>
+            <item>
+                <title>An item nested deeper under the channel</title>
+                <guid>edge-9</guid>
+                <enclosure url="https://example.com/9.mp3" length="9" type="audio/mpeg"/>
+                <item>
+                    <title>An item inside an item</title>
+                </item>
+            </item>
+        </wrapper>
+        <item>
+            <title>Guid with markup (skipped)</title>
+            <guid><b>edge-10</b></guid>
+            <enclosure url="https://example.com/10.mp3" length="10" type="audio/mpeg"/>
+        </item>
+    </channel>
+</rss>

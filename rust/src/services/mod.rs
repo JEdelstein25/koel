@@ -9,6 +9,7 @@ pub mod license;
 pub mod media_browser;
 pub mod network;
 pub mod personal_data;
+pub mod podcast_feed;
 pub mod podcast_service;
 pub mod radio_service;
 pub mod rich_text_sanitizer;

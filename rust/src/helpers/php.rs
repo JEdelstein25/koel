@@ -181,6 +181,45 @@ pub(crate) fn leading_int(value: &str) -> Option<i64> {
     Some(sign * digits[..end].parse::<i64>().unwrap_or(i64::MAX))
 }
 
+/// PHP's `intval()` of a string: the number at its start after whitespace, in integer or float
+/// syntax (`"1.5e3"` is 1500, `"42 bytes"` 42), 0 when there's none, and floats out of range
+/// capped at the integer limits (`zend_dval_to_lval_cap`).
+pub(crate) fn intval(value: &str) -> i64 {
+    let value = value.trim_start_matches([' ', '\t', '\n', '\r', '\x0B', '\x0C']);
+    let bytes = value.as_bytes();
+    let digits_from = |start: usize| bytes[start..].iter().take_while(|byte| byte.is_ascii_digit()).count();
+
+    let mut end = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
+    let integer = digits_from(end);
+    end += integer;
+    let mut is_float = false;
+    if bytes.get(end) == Some(&b'.') {
+        let fraction = digits_from(end + 1);
+        if integer + fraction > 0 {
+            end += 1 + fraction;
+            is_float = true;
+        }
+    }
+    if end == usize::from(matches!(bytes.first(), Some(b'+' | b'-'))) {
+        return 0;
+    }
+    if matches!(bytes.get(end), Some(b'e' | b'E')) {
+        let sign = usize::from(matches!(bytes.get(end + 1), Some(b'+' | b'-')));
+        let exponent = digits_from(end + 1 + sign);
+        if exponent > 0 {
+            end += 1 + sign + exponent;
+            is_float = true;
+        }
+    }
+
+    let number = &value[..end];
+    match number.parse::<i64>() {
+        Ok(integer) if !is_float => integer,
+        #[allow(clippy::cast_possible_truncation, reason = "PHP caps floats at the integer limits")]
+        _ => number.parse::<f64>().map_or(0, |float| float as i64),
+    }
+}
+
 /// PHP's `(int)` cast of a getID3 value.
 pub(crate) fn int(value: &Value) -> i64 {
     match value {
