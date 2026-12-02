@@ -1,6 +1,7 @@
 mod app;
 pub mod config;
 pub mod events;
+pub mod helpers;
 pub mod http;
 pub mod jobs;
 pub mod mail;

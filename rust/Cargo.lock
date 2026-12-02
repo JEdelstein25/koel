@@ -1680,11 +1680,16 @@ name = "koel"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "encoding_rs",
+ "indexmap",
  "laravel-rust",
  "lettre",
+ "md-5",
  "mimalloc",
+ "regex",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "tokio",
  "tracing",

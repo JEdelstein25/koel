@@ -27,6 +27,10 @@ pub struct Koel {
     /// The CDN that serves static assets, if any.
     #[env("CDN_URL")]
     pub cdn_url: Option<String>,
+    /// Where assets are served from when there is no CDN: config/app.php's `asset_url`. Without
+    /// it, assets come from the host the request came in on.
+    #[env("ASSET_URL")]
+    pub asset_url: Option<String>,
     #[env("ALLOW_DOWNLOAD", default = true)]
     pub allow_download: bool,
     #[env("MEDIA_BROWSER_ENABLED", default = false)]
@@ -67,6 +71,65 @@ pub struct Koel {
     #[env("FORCE_HTTPS", default = false)]
     pub force_https: bool,
 }
+
+/// The `images` disk of config/filesystems.php, as far as building image URLs needs it.
+#[derive(Clone, Debug, Section)]
+pub struct ImageStorage {
+    /// `local`, or `s3` to keep images on S3 or an S3-compatible service.
+    #[env("IMAGE_STORAGE_DRIVER", default = "local")]
+    pub driver: String,
+    /// The public URL images are served from. Without it, koel serves them itself.
+    #[env("IMAGE_STORAGE_URL")]
+    pub url: Option<String>,
+    /// The key prefix on a remote disk: `IMAGE_STORAGE_DIR` without surrounding slashes, and empty
+    /// when it isn't set (unlike [`Koel::image_storage_dir`], which defaults to `storage/images`).
+    #[env(with = image_storage_prefix)]
+    pub prefix: String,
+}
+
+/// The audio MIME types koel accepts, each with its file extensions: config/koel.php's
+/// `streaming.supported_mime_types`.
+pub const SUPPORTED_MIME_TYPES: &[(&str, &[&str])] = &[
+    // Lossy formats
+    ("audio/mpeg", &["mp3"]),
+    ("audio/mp4", &["mp4", "m4a"]),
+    ("audio/aac", &["aac"]),
+    ("audio/ogg", &["ogg"]),
+    ("audio/vorbis", &["ogg"]),
+    ("audio/opus", &["opus"]),
+    ("audio/flac", &["flac", "fla"]),
+    ("audio/x-flac", &["flac", "fla"]),
+    ("audio/amr", &["amr"]),
+    ("audio/ac3", &["ac3"]),
+    ("audio/dts", &["dts"]),
+    ("audio/vnd.rn-realaudio", &["ra", "rm"]),
+    ("audio/x-ms-wma", &["wma"]),
+    ("video/x-ms-asf", &["wma"]),
+    ("audio/basic", &["au"]),
+    // Lossless and other audio formats
+    ("audio/vnd.wave", &["wav"]),
+    ("audio/x-wav", &["wav"]),
+    ("audio/aiff", &["aif", "aiff", "aifc"]),
+    ("audio/x-aiff", &["aif", "aiff", "aifc"]),
+    ("audio/x-m4a", &["mp4"]),
+    ("audio/x-matroska", &["mka"]),
+    ("audio/webm", &["webm"]),
+    ("audio/x-ape", &["ape"]),
+    ("audio/tta", &["tta"]),
+    ("audio/x-wavpack", &["wv", "wvc"]),
+    ("audio/x-optimfrog", &["ofr", "ofs"]),
+    ("audio/x-shorten", &["shn"]),
+    ("audio/x-lpac", &["lpac"]),
+    ("audio/x-dsd", &["dsf", "dff"]),
+    ("audio/x-speex", &["spx"]),
+    ("audio/x-dss", &["dss"]),
+    ("audio/x-audible", &["aa"]),
+    ("audio/x-twinvq", &["vqf"]),
+    ("audio/vqf", &["vqf"]),
+    ("audio/x-musepack", &["mpc", "mp+"]),
+    ("audio/x-monkeys-audio", &["ape"]),
+    ("audio/x-voc", &["voc"]),
+];
 
 #[derive(Clone, Debug, Section)]
 pub struct Scan {
@@ -153,17 +216,17 @@ fn sso_default_role(env: &Env) -> Option<String> {
     })
 }
 
-fn ffmpeg_path(env: &Env) -> Option<PathBuf> {
-    env.get("FFMPEG_PATH").or_else(|| {
-        use std::os::unix::fs::PermissionsExt;
+fn image_storage_prefix(env: &Env) -> Option<String> {
+    Some(
+        env.get::<String>("IMAGE_STORAGE_DIR")
+            .unwrap_or_default()
+            .trim_matches('/')
+            .to_owned(),
+    )
+}
 
-        std::env::split_paths(&std::env::var_os("PATH")?)
-            .map(|directory| directory.join("ffmpeg"))
-            .find(|path| {
-                path.metadata()
-                    .is_ok_and(|file| file.is_file() && file.permissions().mode() & 0o111 != 0)
-            })
-    })
+fn ffmpeg_path(env: &Env) -> Option<PathBuf> {
+    env.get("FFMPEG_PATH").or_else(crate::helpers::find_ffmpeg_path)
 }
 
 fn transcode_timeout(env: &Env) -> Option<u64> {

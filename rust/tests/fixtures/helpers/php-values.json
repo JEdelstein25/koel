@@ -1,0 +1,1813 @@
+{
+    "env_cases": [
+        {
+            "env": {
+                "APP_URL": "http://music.example.com"
+            },
+            "calls": [
+                {
+                    "fn": "static_url",
+                    "args": [
+                        null
+                    ],
+                    "out": "http://music.example.com/"
+                },
+                {
+                    "fn": "static_url",
+                    "args": [
+                        ""
+                    ],
+                    "out": "http://music.example.com/"
+                },
+                {
+                    "fn": "static_url",
+                    "args": [
+                        "img/a.png"
+                    ],
+                    "out": "http://music.example.com/img/a.png"
+                },
+                {
+                    "fn": "static_url",
+                    "args": [
+                        "/img/a.png"
+                    ],
+                    "out": "http://music.example.com/img/a.png"
+                },
+                {
+                    "fn": "static_url",
+                    "args": [
+                        "  x.js  "
+                    ],
+                    "out": "http://music.example.com/  x.js"
+                },
+                {
+                    "fn": "static_url",
+                    "args": [
+                        "https://other.example.com/x.png"
+                    ],
+                    "out": "https://other.example.com/x.png"
+                },
+                {
+                    "fn": "static_url",
+                    "args": [
+                        "ftp://files.example.com/x.png"
+                    ],
+                    "out": "ftp://files.example.com/x.png"
+                },
+                {
+                    "fn": "static_url",
+                    "args": [
+                        "c:/x.png"
+                    ],
+                    "out": "http://music.example.com/c:/x.png"
+                },
+                {
+                    "fn": "base_url",
+                    "args": [],
+                    "out": "http://music.example.com/"
+                },
+                {
+                    "fn": "app_url",
+                    "args": [
+                        ""
+                    ],
+                    "out": "http://music.example.com/"
+                },
+                {
+                    "fn": "app_url",
+                    "args": [
+                        "/#/reset-password/payload"
+                    ],
+                    "out": "http://music.example.com/#/reset-password/payload"
+                },
+                {
+                    "fn": "app_url",
+                    "args": [
+                        "albums/1"
+                    ],
+                    "out": "http://music.example.com/albums/1"
+                },
+                {
+                    "fn": "app_url",
+                    "args": [
+                        "//double"
+                    ],
+                    "out": "http://music.example.com/double"
+                },
+                {
+                    "fn": "client_url",
+                    "args": [
+                        "/albums/123"
+                    ],
+                    "out": "http://music.example.com/#/albums/123"
+                },
+                {
+                    "fn": "client_url",
+                    "args": [
+                        ""
+                    ],
+                    "out": "http://music.example.com/#/"
+                },
+                {
+                    "fn": "image_storage_path",
+                    "args": [
+                        null
+                    ],
+                    "out": null
+                },
+                {
+                    "fn": "image_storage_path",
+                    "args": [
+                        ""
+                    ],
+                    "out": null
+                },
+                {
+                    "fn": "image_storage_path",
+                    "args": [
+                        "0"
+                    ],
+                    "out": null
+                },
+                {
+                    "fn": "image_storage_path",
+                    "args": [
+                        "cover.webp"
+                    ],
+                    "out": "{base}/public/storage/images/cover.webp"
+                },
+                {
+                    "fn": "image_storage_path",
+                    "args": [
+                        "/cover.webp"
+                    ],
+                    "out": "{base}/public/storage/images//cover.webp"
+                },
+                {
+                    "fn": "image_storage_url",
+                    "args": [
+                        null
+                    ],
+                    "out": null
+                },
+                {
+                    "fn": "image_storage_url",
+                    "args": [
+                        ""
+                    ],
+                    "out": null
+                },
+                {
+                    "fn": "image_storage_url",
+                    "args": [
+                        "cover.webp"
+                    ],
+                    "out": "http://music.example.com/storage/images/cover.webp"
+                },
+                {
+                    "fn": "image_storage_url",
+                    "args": [
+                        "/cover.webp"
+                    ],
+                    "out": "http://music.example.com/storage/images//cover.webp"
+                },
+                {
+                    "fn": "koel_user_agent",
+                    "args": [],
+                    "out": "Koel/v10.0.0( http://music.example.com )"
+                },
+                {
+                    "fn": "gravatar",
+                    "args": [
+                        "koel@example.com",
+                        192
+                    ],
+                    "out": "https://www.gravatar.com/avatar/efbe2fad818a477cc2eef45f6be5fd0a1111aead627c3529562f17f0375d4523?s=192&d=robohash"
+                },
+                {
+                    "fn": "gravatar",
+                    "args": [
+                        "  KOEL@Example.com  ",
+                        64
+                    ],
+                    "out": "https://www.gravatar.com/avatar/efbe2fad818a477cc2eef45f6be5fd0a1111aead627c3529562f17f0375d4523?s=64&d=robohash"
+                },
+                {
+                    "fn": "avatar_or_gravatar",
+                    "args": [
+                        null,
+                        "koel@example.com"
+                    ],
+                    "out": "https://www.gravatar.com/avatar/efbe2fad818a477cc2eef45f6be5fd0a1111aead627c3529562f17f0375d4523?s=192&d=robohash"
+                },
+                {
+                    "fn": "avatar_or_gravatar",
+                    "args": [
+                        "",
+                        "koel@example.com"
+                    ],
+                    "out": "https://www.gravatar.com/avatar/efbe2fad818a477cc2eef45f6be5fd0a1111aead627c3529562f17f0375d4523?s=192&d=robohash"
+                },
+                {
+                    "fn": "avatar_or_gravatar",
+                    "args": [
+                        "https://example.com/me.png",
+                        "koel@example.com"
+                    ],
+                    "out": "https://example.com/me.png"
+                },
+                {
+                    "fn": "avatar_or_gravatar",
+                    "args": [
+                        "http://example.com/me.png",
+                        "koel@example.com"
+                    ],
+                    "out": "http://example.com/me.png"
+                },
+                {
+                    "fn": "avatar_or_gravatar",
+                    "args": [
+                        "me.webp",
+                        "koel@example.com"
+                    ],
+                    "out": "http://music.example.com/storage/images/me.webp"
+                }
+            ]
+        },
+        {
+            "env": {
+                "APP_URL": "https://music.example.com/koel/",
+                "CLEAN_URLS_ENABLED": "true"
+            },
+            "calls": [
+                {
+                    "fn": "static_url",
+                    "args": [
+                        "img/a.png"
+                    ],
+                    "out": "https://music.example.com/koel/img/a.png"
+                },
+                {
+                    "fn": "base_url",
+                    "args": [],
+                    "out": "https://music.example.com/koel/"
+                },
+                {
+                    "fn": "app_url",
+                    "args": [
+                        "/x"
+                    ],
+                    "out": "https://music.example.com/koel/x"
+                },
+                {
+                    "fn": "client_url",
+                    "args": [
+                        "/albums/123"
+                    ],
+                    "out": "https://music.example.com/koel/albums/123"
+                },
+                {
+                    "fn": "client_url",
+                    "args": [
+                        "albums/123"
+                    ],
+                    "out": "https://music.example.com/koel/albums/123"
+                },
+                {
+                    "fn": "client_url",
+                    "args": [
+                        ""
+                    ],
+                    "out": "https://music.example.com/koel/"
+                }
+            ]
+        },
+        {
+            "env": {
+                "APP_URL": "http://music.example.com",
+                "CDN_URL": " https://cdn.example.com/ "
+            },
+            "calls": [
+                {
+                    "fn": "static_url",
+                    "args": [
+                        null
+                    ],
+                    "out": "https://cdn.example.com/"
+                },
+                {
+                    "fn": "static_url",
+                    "args": [
+                        "img/a.png"
+                    ],
+                    "out": "https://cdn.example.com/img/a.png"
+                },
+                {
+                    "fn": "static_url",
+                    "args": [
+                        "//img/a.png "
+                    ],
+                    "out": "https://cdn.example.com/img/a.png"
+                },
+                {
+                    "fn": "static_url",
+                    "args": [
+                        "https://other.example.com/x.png"
+                    ],
+                    "out": "https://cdn.example.com/https://other.example.com/x.png"
+                },
+                {
+                    "fn": "image_storage_url",
+                    "args": [
+                        "cover.webp"
+                    ],
+                    "out": "https://cdn.example.com/storage/images/cover.webp"
+                },
+                {
+                    "fn": "avatar_or_gravatar",
+                    "args": [
+                        "me.webp",
+                        "koel@example.com"
+                    ],
+                    "out": "https://cdn.example.com/storage/images/me.webp"
+                }
+            ]
+        },
+        {
+            "env": {
+                "APP_URL": "http://music.example.com",
+                "ASSET_URL": "https://assets.example.com//"
+            },
+            "calls": [
+                {
+                    "fn": "static_url",
+                    "args": [
+                        null
+                    ],
+                    "out": "https://assets.example.com/"
+                },
+                {
+                    "fn": "static_url",
+                    "args": [
+                        "img/a.png"
+                    ],
+                    "out": "https://assets.example.com/img/a.png"
+                },
+                {
+                    "fn": "base_url",
+                    "args": [],
+                    "out": "http://music.example.com/"
+                },
+                {
+                    "fn": "image_storage_url",
+                    "args": [
+                        "cover.webp"
+                    ],
+                    "out": "https://assets.example.com/storage/images/cover.webp"
+                }
+            ]
+        },
+        {
+            "env": {
+                "APP_URL": "http://music.example.com",
+                "IMAGE_STORAGE_DIR": "/srv/images/"
+            },
+            "calls": [
+                {
+                    "fn": "image_storage_path",
+                    "args": [
+                        "cover.webp"
+                    ],
+                    "out": "{base}/public/srv/images//cover.webp"
+                },
+                {
+                    "fn": "image_storage_url",
+                    "args": [
+                        "cover.webp"
+                    ],
+                    "out": "http://music.example.com/srv/images//cover.webp"
+                }
+            ]
+        },
+        {
+            "env": {
+                "APP_URL": "http://music.example.com",
+                "IMAGE_STORAGE_URL": "https://img.example.com/"
+            },
+            "calls": [
+                {
+                    "fn": "image_storage_url",
+                    "args": [
+                        "cover.webp"
+                    ],
+                    "out": "https://img.example.com/cover.webp"
+                },
+                {
+                    "fn": "image_storage_url",
+                    "args": [
+                        "/cover.webp"
+                    ],
+                    "out": "https://img.example.com/cover.webp"
+                },
+                {
+                    "fn": "avatar_or_gravatar",
+                    "args": [
+                        "me.webp",
+                        "koel@example.com"
+                    ],
+                    "out": "https://img.example.com/me.webp"
+                }
+            ]
+        },
+        {
+            "env": {
+                "APP_URL": "http://music.example.com",
+                "IMAGE_STORAGE_DRIVER": "s3",
+                "IMAGE_STORAGE_DIR": "/artwork/",
+                "IMAGE_STORAGE_URL": "https://img.example.com",
+                "AWS_ACCESS_KEY_ID": "dummy-key",
+                "AWS_SECRET_ACCESS_KEY": "dummy-secret",
+                "AWS_BUCKET": "dummy-bucket"
+            },
+            "calls": [
+                {
+                    "fn": "image_storage_url",
+                    "args": [
+                        "cover.webp"
+                    ],
+                    "out": "https://img.example.com/artwork/cover.webp"
+                },
+                {
+                    "fn": "image_storage_url",
+                    "args": [
+                        "/cover.webp"
+                    ],
+                    "out": "https://img.example.com/artwork/cover.webp"
+                }
+            ]
+        },
+        {
+            "env": {
+                "APP_URL": "http://music.example.com",
+                "IMAGE_STORAGE_DRIVER": "s3",
+                "IMAGE_STORAGE_URL": "https://img.example.com/",
+                "AWS_ACCESS_KEY_ID": "dummy-key",
+                "AWS_SECRET_ACCESS_KEY": "dummy-secret",
+                "AWS_BUCKET": "dummy-bucket"
+            },
+            "calls": [
+                {
+                    "fn": "image_storage_url",
+                    "args": [
+                        "cover.webp"
+                    ],
+                    "out": "https://img.example.com/cover.webp"
+                }
+            ]
+        },
+        {
+            "env": {
+                "APP_URL": "http://music.example.com",
+                "ARTIFACTS_PATH": "/var/koel/artifacts"
+            },
+            "calls": [
+                {
+                    "fn": "artifact_path",
+                    "args": [
+                        null
+                    ],
+                    "out": "/var/koel/artifacts/"
+                },
+                {
+                    "fn": "artifact_path",
+                    "args": [
+                        ""
+                    ],
+                    "out": "/var/koel/artifacts/"
+                },
+                {
+                    "fn": "artifact_path",
+                    "args": [
+                        "transcodes/a.mp3"
+                    ],
+                    "out": "/var/koel/artifacts/transcodes/a.mp3"
+                },
+                {
+                    "fn": "artifact_path",
+                    "args": [
+                        "/transcodes/"
+                    ],
+                    "out": "/var/koel/artifacts/transcodes/"
+                }
+            ]
+        },
+        {
+            "env": {
+                "APP_URL": "http://music.example.com",
+                "ARTIFACTS_PATH": "/var/koel/artifacts/"
+            },
+            "calls": [
+                {
+                    "fn": "artifact_path",
+                    "args": [
+                        "transcodes/a.mp3"
+                    ],
+                    "out": "/var/koel/artifacts/transcodes/a.mp3"
+                }
+            ]
+        },
+        {
+            "env": {
+                "APP_URL": "http://music.example.com",
+                "GRAVATAR_URL": "https://gravatar.example.com/avatar",
+                "GRAVATAR_DEFAULT": "https://example.com/avatar a*b~c.png"
+            },
+            "calls": [
+                {
+                    "fn": "gravatar",
+                    "args": [
+                        "koel@example.com",
+                        64
+                    ],
+                    "out": "https://gravatar.example.com/avatar/efbe2fad818a477cc2eef45f6be5fd0a1111aead627c3529562f17f0375d4523?s=64&d=https%3A%2F%2Fexample.com%2Favatar+a%2Ab%7Ec.png"
+                },
+                {
+                    "fn": "avatar_or_gravatar",
+                    "args": [
+                        null,
+                        "koel@example.com"
+                    ],
+                    "out": "https://gravatar.example.com/avatar/efbe2fad818a477cc2eef45f6be5fd0a1111aead627c3529562f17f0375d4523?s=192&d=https%3A%2F%2Fexample.com%2Favatar+a%2Ab%7Ec.png"
+                }
+            ]
+        },
+        {
+            "env": {
+                "APP_URL": "http://music.example.com",
+                "MAIL_MAILER": "smtp"
+            },
+            "calls": [
+                {
+                    "fn": "mailer_configured",
+                    "args": [],
+                    "out": true
+                }
+            ]
+        },
+        {
+            "env": {
+                "APP_URL": "http://music.example.com",
+                "MAIL_MAILER": "log"
+            },
+            "calls": [
+                {
+                    "fn": "mailer_configured",
+                    "args": [],
+                    "out": false
+                }
+            ]
+        },
+        {
+            "env": {
+                "APP_URL": "http://music.example.com",
+                "MAIL_MAILER": "array"
+            },
+            "calls": [
+                {
+                    "fn": "mailer_configured",
+                    "args": [],
+                    "out": false
+                }
+            ]
+        }
+    ],
+    "pure": [
+        {
+            "fn": "simple_hash",
+            "args": [
+                null
+            ],
+            "out": "2de9285022a7fe735077351e2d07ba3f"
+        },
+        {
+            "fn": "simple_hash",
+            "args": [
+                ""
+            ],
+            "out": "2de9285022a7fe735077351e2d07ba3f"
+        },
+        {
+            "fn": "simple_hash",
+            "args": [
+                "koel"
+            ],
+            "out": "97fb5bc6f7c6e4de381777bd6c715c66"
+        },
+        {
+            "fn": "simple_hash",
+            "args": [
+                "安妮"
+            ],
+            "out": "22baf69308d15d03a2419ebc7cb842cc"
+        },
+        {
+            "fn": "cache_key",
+            "args": [
+                [
+                    "latest version number"
+                ]
+            ],
+            "out": "19aa3e0d319af2ecc47024725a51a560"
+        },
+        {
+            "fn": "cache_key",
+            "args": [
+                [
+                    "artist mbid",
+                    "Sigur Rós"
+                ]
+            ],
+            "out": "3d37fa2a9f90125ea742366ca0d36591"
+        },
+        {
+            "fn": "cache_key",
+            "args": [
+                [
+                    "two-factor login token",
+                    42
+                ]
+            ],
+            "out": "86fe96009096334eac2bd0207768c750"
+        },
+        {
+            "fn": "cache_key",
+            "args": [
+                [
+                    "a",
+                    null,
+                    "b"
+                ]
+            ],
+            "out": "fbd9de2323cea0918ea903793c881949"
+        },
+        {
+            "fn": "lucene_phrase",
+            "args": [
+                "Radiohead"
+            ],
+            "out": "\"Radiohead\""
+        },
+        {
+            "fn": "lucene_phrase",
+            "args": [
+                "Pink Floyd"
+            ],
+            "out": "\"Pink Floyd\""
+        },
+        {
+            "fn": "lucene_phrase",
+            "args": [
+                "Say \"Yes\""
+            ],
+            "out": "\"Say \\\"Yes\\\"\""
+        },
+        {
+            "fn": "lucene_phrase",
+            "args": [
+                "AC\\DC"
+            ],
+            "out": "\"AC\\\\DC\""
+        },
+        {
+            "fn": "lucene_phrase",
+            "args": [
+                "Sigur Rós AND Björk"
+            ],
+            "out": "\"Sigur Rós AND Björk\""
+        },
+        {
+            "fn": "lucene_phrase",
+            "args": [
+                ""
+            ],
+            "out": "\"\""
+        },
+        {
+            "fn": "lucene_phrase",
+            "args": [
+                "\\\""
+            ],
+            "out": "\"\\\\\\\"\""
+        },
+        {
+            "fn": "sort_title_from_title",
+            "args": [
+                "The Song"
+            ],
+            "out": "Song, The"
+        },
+        {
+            "fn": "sort_title_from_title",
+            "args": [
+                "A Song"
+            ],
+            "out": "Song, A"
+        },
+        {
+            "fn": "sort_title_from_title",
+            "args": [
+                "An Ocean"
+            ],
+            "out": "Ocean, An"
+        },
+        {
+            "fn": "sort_title_from_title",
+            "args": [
+                "Los Lobos"
+            ],
+            "out": "Lobos, Los"
+        },
+        {
+            "fn": "sort_title_from_title",
+            "args": [
+                "Les Misérables"
+            ],
+            "out": "Misérables, Les"
+        },
+        {
+            "fn": "sort_title_from_title",
+            "args": [
+                "the clock ticks on"
+            ],
+            "out": "Clock ticks on, the"
+        },
+        {
+            "fn": "sort_title_from_title",
+            "args": [
+                "Theory of Everything"
+            ],
+            "out": "Theory of Everything"
+        },
+        {
+            "fn": "sort_title_from_title",
+            "args": [
+                "A-ha"
+            ],
+            "out": "A-ha"
+        },
+        {
+            "fn": "sort_title_from_title",
+            "args": [
+                "The"
+            ],
+            "out": "The"
+        },
+        {
+            "fn": "sort_title_from_title",
+            "args": [
+                "  The Song  "
+            ],
+            "out": "Song, The"
+        },
+        {
+            "fn": "sort_title_from_title",
+            "args": [
+                "⁠The Puppet​ King"
+            ],
+            "out": "Puppet King, The"
+        },
+        {
+            "fn": "sort_title_from_title",
+            "args": [
+                "THE ÉCOLE"
+            ],
+            "out": "ÉCOLE, THE"
+        },
+        {
+            "fn": "sort_title_from_title",
+            "args": [
+                "la ßtraße"
+            ],
+            "out": "Sstraße, la"
+        },
+        {
+            "fn": "sort_title_from_title",
+            "args": [
+                "The\tTab"
+            ],
+            "out": "Tab, The"
+        },
+        {
+            "fn": "sort_title_from_title",
+            "args": [
+                "The　Ideographic"
+            ],
+            "out": "Ideographic, The"
+        },
+        {
+            "fn": "sort_title_from_title",
+            "args": [
+                "ㅤ Le Café⠀"
+            ],
+            "out": "Café, Le"
+        },
+        {
+            "fn": "sort_title_from_title",
+            "args": [
+                "The\nNewline"
+            ],
+            "out": "Newline, The"
+        },
+        {
+            "fn": "sort_title_from_title",
+            "args": [
+                "El﻿ Niño"
+            ],
+            "out": "Niño, El"
+        },
+        {
+            "fn": "sort_title_from_title",
+            "args": [
+                "êêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêê"
+            ],
+            "out": "êêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêêê"
+        },
+        {
+            "fn": "sort_title_from_title",
+            "args": [
+                "The aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "out": "Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+            "fn": "sort_title_clean",
+            "args": [
+                "  Song, The "
+            ],
+            "out": "Song, The"
+        },
+        {
+            "fn": "sort_title_clean",
+            "args": [
+                "‎x‏"
+            ],
+            "out": "x"
+        },
+        {
+            "fn": "sort_title_clean",
+            "args": [
+                "漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢"
+            ],
+            "out": "漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢"
+        },
+        {
+            "fn": "sort_title_clean",
+            "args": [
+                "\u0000 padded \u0000"
+            ],
+            "out": "padded"
+        },
+        {
+            "fn": "query_string_parse",
+            "args": [
+                "songId=a&songId=b&songId=c"
+            ],
+            "out": {
+                "songId": [
+                    "a",
+                    "b",
+                    "c"
+                ]
+            }
+        },
+        {
+            "fn": "query_string_parse",
+            "args": [
+                "name=Mix"
+            ],
+            "out": {
+                "name": [
+                    "Mix"
+                ]
+            }
+        },
+        {
+            "fn": "query_string_parse",
+            "args": [
+                "my%20key=hello%20world"
+            ],
+            "out": {
+                "my key": [
+                    "hello world"
+                ]
+            }
+        },
+        {
+            "fn": "query_string_parse",
+            "args": [
+                "plain=x&things%5B%5D=a&things%5B%5D=b"
+            ],
+            "out": {
+                "plain": [
+                    "x"
+                ]
+            }
+        },
+        {
+            "fn": "query_string_parse",
+            "args": [
+                "flag&ok=1"
+            ],
+            "out": {
+                "ok": [
+                    "1"
+                ]
+            }
+        },
+        {
+            "fn": "query_string_parse",
+            "args": [
+                ""
+            ],
+            "out": {}
+        },
+        {
+            "fn": "query_string_parse",
+            "args": [
+                "a+b=c+d&e=%zz&f=%4&g=%41%42&h=="
+            ],
+            "out": {
+                "a b": [
+                    "c d"
+                ],
+                "e": [
+                    "%zz"
+                ],
+                "f": [
+                    "%4"
+                ],
+                "g": [
+                    "AB"
+                ],
+                "h": [
+                    "="
+                ]
+            }
+        },
+        {
+            "fn": "query_string_parse",
+            "args": [
+                "x[]=1&y=2&=empty&z="
+            ],
+            "out": {
+                "y": [
+                    "2"
+                ],
+                "": [
+                    "empty"
+                ],
+                "z": [
+                    ""
+                ]
+            }
+        },
+        {
+            "fn": "query_string_parse",
+            "args": [
+                "n=%E5%AE%89&n=%C3%A9"
+            ],
+            "out": {
+                "n": [
+                    "安",
+                    "é"
+                ]
+            }
+        },
+        {
+            "fn": "html_entity_decode",
+            "args": [
+                "Tom &amp; Jerry"
+            ],
+            "out": "Tom & Jerry"
+        },
+        {
+            "fn": "html_entity_decode",
+            "args": [
+                "&lt;b&gt; &quot;x&quot; &#039;y&#39; &apos;z&apos;"
+            ],
+            "out": "<b> \"x\" 'y' &apos;z&apos;"
+        },
+        {
+            "fn": "html_entity_decode",
+            "args": [
+                "&eacute;&Eacute;&euro;&hearts;&nbsp;|"
+            ],
+            "out": "éÉ€♥ |"
+        },
+        {
+            "fn": "html_entity_decode",
+            "args": [
+                "&#233;&#xE9;&#XE9;&#x1F600;"
+            ],
+            "out": "ééé😀"
+        },
+        {
+            "fn": "html_entity_decode",
+            "args": [
+                "&amp;lt; &unknown; &amp &#; &#x; &#65 &#65;"
+            ],
+            "out": "&lt; &unknown; &amp &#; &#x; &#65 A"
+        },
+        {
+            "fn": "html_entity_decode",
+            "args": [
+                "&#0; &#1; &#9;&#10;&#13; &#127; &#128; &#160; &#xD800; &#xFFFE; &#xFDD0; &#x10FFFF; &#x110000; &#99999999999999999999;"
+            ],
+            "out": "&#0; &#1; \t\n\r &#127; &#128;   &#xD800; ￾ ﷐ 􏿿 &#x110000; &#99999999999999999999;"
+        },
+        {
+            "fn": "html_entity_decode",
+            "args": [
+                "&AMP; &Amp; &lt3; &&amp;"
+            ],
+            "out": "&AMP; &Amp; &lt3; &&"
+        },
+        {
+            "fn": "html_entity_decode",
+            "args": [
+                "trailing &"
+            ],
+            "out": "trailing &"
+        },
+        {
+            "fn": "mbid",
+            "args": [
+                [],
+                {
+                    "musicbrainz_trackid": [
+                        "11111111-1111-1111-1111-111111111111"
+                    ],
+                    "musicbrainz_albumid": [
+                        "22222222-2222-2222-2222-222222222222"
+                    ],
+                    "musicbrainz_artistid": [
+                        "33333333-3333-3333-3333-333333333333"
+                    ],
+                    "musicbrainz_albumartistid": [
+                        "44444444-4444-4444-4444-444444444444"
+                    ]
+                }
+            ],
+            "out": {
+                "recording": "11111111-1111-1111-1111-111111111111",
+                "album": "22222222-2222-2222-2222-222222222222",
+                "artist": "33333333-3333-3333-3333-333333333333",
+                "album_artist": "44444444-4444-4444-4444-444444444444"
+            }
+        },
+        {
+            "fn": "mbid",
+            "args": [
+                [],
+                {
+                    "text": {
+                        "MusicBrainz Album Id": "66666666-6666-6666-6666-666666666666",
+                        "MusicBrainz Artist Id": "77777777-7777-7777-7777-777777777777",
+                        "MusicBrainz Album Artist Id": "88888888-8888-8888-8888-888888888888",
+                        "MusicBrainz Release Track Id": "55555555-5555-5555-5555-555555555555"
+                    }
+                }
+            ],
+            "out": {
+                "recording": null,
+                "album": "66666666-6666-6666-6666-666666666666",
+                "artist": "77777777-7777-7777-7777-777777777777",
+                "album_artist": "88888888-8888-8888-8888-888888888888"
+            }
+        },
+        {
+            "fn": "mbid",
+            "args": [
+                {
+                    "id3v2": {
+                        "UFID": [
+                            {
+                                "ownerid": "http://www.cddb.com/id3/taginfo1.html",
+                                "data": "not-an-mbid"
+                            },
+                            {
+                                "ownerid": "http://musicbrainz.org",
+                                "data": "99999999-9999-9999-9999-999999999999"
+                            }
+                        ]
+                    }
+                },
+                {
+                    "musicbrainz_albumid": [
+                        ""
+                    ],
+                    "text": {
+                        "MusicBrainz Album Id": "from-txxx"
+                    }
+                }
+            ],
+            "out": {
+                "recording": "99999999-9999-9999-9999-999999999999",
+                "album": "from-txxx",
+                "artist": null,
+                "album_artist": null
+            }
+        },
+        {
+            "fn": "mbid",
+            "args": [
+                {
+                    "id3v2": {
+                        "UFID": [
+                            {
+                                "ownerid": "http://musicbrainz.org",
+                                "data": ""
+                            }
+                        ]
+                    }
+                },
+                {
+                    "musicbrainz_trackid": [
+                        "0"
+                    ],
+                    "musicbrainz_artistid": [
+                        "0"
+                    ],
+                    "text": {
+                        "MusicBrainz Artist Id": "0"
+                    }
+                }
+            ],
+            "out": {
+                "recording": null,
+                "album": null,
+                "artist": null,
+                "album_artist": null
+            }
+        },
+        {
+            "fn": "mbid",
+            "args": [
+                [],
+                []
+            ],
+            "out": {
+                "recording": null,
+                "album": null,
+                "artist": null,
+                "album_artist": null
+            }
+        },
+        {
+            "fn": "sylt",
+            "args": [
+                [
+                    {
+                        "timestampformat": 2,
+                        "lyrics": [
+                            {
+                                "data": "First line",
+                                "timestamp": 12340
+                            },
+                            {
+                                "data": "Second line",
+                                "timestamp": 65060
+                            }
+                        ]
+                    }
+                ]
+            ],
+            "out": "[00:12.34]First line\n[01:05.06]Second line"
+        },
+        {
+            "fn": "sylt",
+            "args": [
+                [
+                    {
+                        "timestampformat": 2,
+                        "lyrics": [
+                            {
+                                "data": "Intro line"
+                            },
+                            {
+                                "data": "Next line",
+                                "timestamp": 5000
+                            }
+                        ]
+                    }
+                ]
+            ],
+            "out": "[00:00.00]Intro line\n[00:05.00]Next line"
+        },
+        {
+            "fn": "sylt",
+            "args": [
+                [
+                    {
+                        "timestampformat": 2,
+                        "lyrics": [
+                            {
+                                "data": "Intro",
+                                "timestamp": 1000
+                            },
+                            {
+                                "data": "Malformed line"
+                            },
+                            {
+                                "data": "Outro",
+                                "timestamp": 2000
+                            }
+                        ]
+                    }
+                ]
+            ],
+            "out": "[00:01.00]Intro\n[00:02.00]Outro"
+        },
+        {
+            "fn": "sylt",
+            "args": [
+                [
+                    {
+                        "timestampformat": 1,
+                        "lyrics": [
+                            {
+                                "data": "Frame timestamps",
+                                "timestamp": 1
+                            }
+                        ]
+                    },
+                    {
+                        "timestampformat": 2,
+                        "lyrics": [
+                            {
+                                "data": "Real line",
+                                "timestamp": 3000
+                            }
+                        ]
+                    }
+                ]
+            ],
+            "out": "[00:03.00]Real line"
+        },
+        {
+            "fn": "sylt",
+            "args": [
+                [
+                    {
+                        "timestampformat": 1,
+                        "lyrics": [
+                            {
+                                "data": "Frame timestamps",
+                                "timestamp": 1
+                            }
+                        ]
+                    }
+                ]
+            ],
+            "out": ""
+        },
+        {
+            "fn": "sylt",
+            "args": [
+                []
+            ],
+            "out": ""
+        },
+        {
+            "fn": "sylt",
+            "args": [
+                [
+                    "not a frame",
+                    {
+                        "timestampformat": "2",
+                        "lyrics": [
+                            "not an entry",
+                            {
+                                "data": "  Tom &amp; Jerry &#039;s  ",
+                                "timestamp": "3725999"
+                            },
+                            {
+                                "data": "   ",
+                                "timestamp": 4000
+                            },
+                            {
+                                "data": "°²ÄÝ°²ÄÝ",
+                                "timestamp": -50
+                            },
+                            {
+                                "data": 42,
+                                "timestamp": 6000000
+                            },
+                            {
+                                "data": "Null timestamp",
+                                "timestamp": null
+                            }
+                        ]
+                    }
+                ]
+            ],
+            "out": "[62:05.99]Tom & Jerry 's\n[00:00.00]安妮安妮\n[100:00.00]42"
+        },
+        {
+            "fn": "sylt",
+            "args": [
+                [
+                    {
+                        "timestampformat": 2,
+                        "lyrics": [
+                            {
+                                "data": "",
+                                "timestamp": 1
+                            },
+                            {
+                                "data": "   "
+                            }
+                        ]
+                    }
+                ]
+            ],
+            "out": ""
+        },
+        {
+            "fn": "sylt",
+            "args": [
+                [
+                    {
+                        "timestampformat": 2,
+                        "lyrics": "not a list"
+                    }
+                ]
+            ],
+            "out": ""
+        },
+        {
+            "fn": "bom_strip",
+            "args": [
+                ""
+            ],
+            "out": ""
+        },
+        {
+            "fn": "bom_strip",
+            "args": [
+                "42656574686f76656e"
+            ],
+            "out": "42656574686f76656e"
+        },
+        {
+            "fn": "bom_strip",
+            "args": [
+                "efbbbf42656574686f76656e"
+            ],
+            "out": "42656574686f76656e"
+        },
+        {
+            "fn": "bom_strip",
+            "args": [
+                "feff00420065006500740068006f00760065006e0020266a0020d834dd1e"
+            ],
+            "out": "42656574686f76656e20e299aa20f09d849e"
+        },
+        {
+            "fn": "bom_strip",
+            "args": [
+                "fffe420065006500740068006f00760065006e0020006a26200034d81edd"
+            ],
+            "out": "42656574686f76656e20e299aa20f09d849e"
+        },
+        {
+            "fn": "bom_strip",
+            "args": [
+                "0000feff00000042000000650000006500000074000000680000006f00000076000000650000006e000000200000266a000000200001d11e"
+            ],
+            "out": "42656574686f76656e20e299aa20f09d849e"
+        },
+        {
+            "fn": "bom_strip",
+            "args": [
+                "fffe000042000000650000006500000074000000680000006f00000076000000650000006e000000200000006a260000200000001ed10100"
+            ],
+            "out": "42656574686f76656e20e299aa20f09d849e"
+        },
+        {
+            "fn": "bom_strip",
+            "args": [
+                "feff0041d8000042dc00004300"
+            ],
+            "out": "413f423f433f"
+        },
+        {
+            "fn": "bom_strip",
+            "args": [
+                "fffe410000d8"
+            ],
+            "out": "413f"
+        },
+        {
+            "fn": "bom_strip",
+            "args": [
+                "0000feff0000d80000110000000000410000"
+            ],
+            "out": "3f3f413f"
+        },
+        {
+            "fn": "bom_strip",
+            "args": [
+                "efbb"
+            ],
+            "out": "efbb"
+        },
+        {
+            "fn": "bom_strip",
+            "args": [
+                "fffe"
+            ],
+            "out": ""
+        },
+        {
+            "fn": "tag_fixer_fix",
+            "args": [
+                ""
+            ],
+            "out": ""
+        },
+        {
+            "fn": "tag_fixer_fix",
+            "args": [
+                "436166c3a9"
+            ],
+            "out": "436166c3a9"
+        },
+        {
+            "fn": "tag_fixer_fix",
+            "args": [
+                "e69db1e4baac"
+            ],
+            "out": "e69db1e4baac"
+        },
+        {
+            "fn": "tag_fixer_fix",
+            "args": [
+                "d09fd180d0b8d0b2d0b5d182"
+            ],
+            "out": "d09fd180d0b8d0b2d0b5d182"
+        },
+        {
+            "fn": "tag_fixer_fix",
+            "args": [
+                "436166c3a973"
+            ],
+            "out": "436166c3a973"
+        },
+        {
+            "fn": "tag_fixer_fix",
+            "args": [
+                "52656ec3a96520536d697468"
+            ],
+            "out": "52656ec3a96520536d697468"
+        },
+        {
+            "fn": "tag_fixer_fix",
+            "args": [
+                "c4e3bac3cac0bde7"
+            ],
+            "out": "e4bda0e5a5bde4b896e7958c"
+        },
+        {
+            "fn": "tag_fixer_fix",
+            "args": [
+                "c2b0c2b2c384c39d"
+            ],
+            "out": "e5ae89e5a6ae"
+        },
+        {
+            "fn": "tag_fixer_fix",
+            "args": [
+                "436166e92064e96ae0207675"
+            ],
+            "out": "436166c3a92064c3a96ac3a0207675"
+        },
+        {
+            "fn": "tag_fixer_fix",
+            "args": [
+                "80818d8f909dff"
+            ],
+            "out": "e282acc281c28dc28fc290c29dc3bf"
+        },
+        {
+            "fn": "tag_fixer_fix",
+            "args": [
+                "8080a1a1"
+            ],
+            "out": "e282ace282acc2a1c2a1"
+        },
+        {
+            "fn": "tag_fixer_fix",
+            "args": [
+                "a3a0a6d920fe90"
+            ],
+            "out": "ee97a5ee9e8d20eea194"
+        },
+        {
+            "fn": "tag_fixer_fix",
+            "args": [
+                "c2a3c2a0c2a6c39920c3bec290"
+            ],
+            "out": "ee97a5ee9e8d20eea194"
+        },
+        {
+            "fn": "tag_fixer_fix",
+            "args": [
+                "b0b2c4"
+            ],
+            "out": "c2b0c2b2c384"
+        },
+        {
+            "fn": "tag_fixer_fix",
+            "args": [
+                "4142b0b24344c4dd"
+            ],
+            "out": "4142e5ae894344e5a6ae"
+        },
+        {
+            "fn": "tag_fixer_fix",
+            "args": [
+                "81308130b0b2"
+            ],
+            "out": "c28130c28130c2b0c2b2"
+        },
+        {
+            "fn": "tag_fixer_fix",
+            "args": [
+                "c2b0c2b2c384c39d20c3bc"
+            ],
+            "out": "c2b0c2b2c384c39d20c3bc"
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                ""
+            ],
+            "out": false
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "4749"
+            ],
+            "out": false
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "474946383961"
+            ],
+            "out": true
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "ffd8ffe0"
+            ],
+            "out": true
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "89504e470d0a1a0a0000000000000000"
+            ],
+            "out": true
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "89504e470d0a1a00"
+            ],
+            "out": false
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "424d00000000000000000000"
+            ],
+            "out": true
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "52494646000000005745425056503820"
+            ],
+            "out": true
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "524946460000000057415645666d7420"
+            ],
+            "out": false
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "49492a000000000000000000"
+            ],
+            "out": true
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "4d4d002a0000000000000000"
+            ],
+            "out": true
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "000001000000000000000000"
+            ],
+            "out": true
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "0000000c6a5020200d0a870a0000000000000000"
+            ],
+            "out": true
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "0000001c66747970617669666d69666c667479706d69614d4131420000000000000000"
+            ],
+            "out": true
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "00000018667479706d696631000000006d696631617669660000000000000000"
+            ],
+            "out": true
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "000000186674797068656963000000006d696631686569630000000000000000"
+            ],
+            "out": false
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "000000186674797069736f6d0000000069736f6d69736f320000000000000000"
+            ],
+            "out": false
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "00001010ffff"
+            ],
+            "out": true
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "008000810005"
+            ],
+            "out": true
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "0000000000"
+            ],
+            "out": false
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "0000900105"
+            ],
+            "out": false
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "23646566696e6520746573745f776964746820380a23646566696e6520746573745f68656967687420320a737461746963206368617220746573745f626974735b5d203d207b2030783030207d3b0a"
+            ],
+            "out": true
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "23646566696e6520746573745f776964746820380a23646566696e6520746573745f646570746820320a737461746963206368617220746573745f626974735b5d203d207b2030783030207d3b0a"
+            ],
+            "out": false
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "23646566696e652020775f77696474682020202d33780a23646566696e65685f68656967687420370a"
+            ],
+            "out": true
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "464f524d00000000494c424d"
+            ],
+            "out": true
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "465753"
+            ],
+            "out": true
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "435753"
+            ],
+            "out": true
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "38425053"
+            ],
+            "out": true
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "ff4fff51"
+            ],
+            "out": true
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "49443304000000000000"
+            ],
+            "out": false
+        },
+        {
+            "fn": "is_image",
+            "args": [
+                "4a75737420736f6d6520706c61696e20746578742c206c6f6e6720656e6f7567682e"
+            ],
+            "out": false
+        },
+        {
+            "fn": "collect_accepted_audio_extensions",
+            "args": [],
+            "out": [
+                "mp3",
+                "mp4",
+                "m4a",
+                "aac",
+                "ogg",
+                "opus",
+                "flac",
+                "fla",
+                "amr",
+                "ac3",
+                "dts",
+                "ra",
+                "rm",
+                "wma",
+                "au",
+                "wav",
+                "aif",
+                "aiff",
+                "aifc",
+                "mka",
+                "webm",
+                "ape",
+                "tta",
+                "wv",
+                "wvc",
+                "ofr",
+                "ofs",
+                "shn",
+                "lpac",
+                "dsf",
+                "dff",
+                "spx",
+                "dss",
+                "aa",
+                "vqf",
+                "mpc",
+                "mp+",
+                "voc"
+            ]
+        }
+    ]
+}
