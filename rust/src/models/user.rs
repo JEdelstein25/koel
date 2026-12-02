@@ -1,5 +1,5 @@
 use laravel::crypt::Encrypted;
-use laravel::db::Builder;
+use laravel::db::{Builder, col};
 use laravel::hash::PasswordHash;
 use laravel::model::{
     BelongsTo, Changes, Draft, Faker, HasMany, Hooks, IntoCreate, MorphToMany, create, factory, model,
@@ -9,8 +9,8 @@ use laravel::time::civil::DateTime;
 use crate::enums::Edition;
 use crate::helpers::{TestableIdentifier, Uuid};
 use crate::models::{
-    AclPermission, AclRole, Later, ModelHasPermission, ModelHasRole, Organization, Passkey, Permission, Role, Theme,
-    UserPreferences, now,
+    AclPermission, AclRole, Later, ModelHasPermission, ModelHasRole, Organization, Passkey, Permission, PodcastUser,
+    Role, Theme, UserPreferences, UuidKey, now,
 };
 use crate::policies::UserPolicy;
 
@@ -184,6 +184,15 @@ impl User {
         roles.sort_by_key(|role| role.level());
 
         Ok(roles)
+    }
+
+    /// `subscribedToPodcast()`: whether the user has a `podcast_user` row for the podcast.
+    pub async fn subscribed_to_podcast(&self, podcast_id: &UuidKey) -> laravel::Result<bool> {
+        PodcastUser::query()
+            .filter(col("user_id").eq(self.id))
+            .filter(col("podcast_id").eq(podcast_id.to_string()))
+            .exists()
+            .await
     }
 
     pub async fn is_guest(&self) -> laravel::Result<bool> {

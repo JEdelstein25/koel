@@ -1,8 +1,9 @@
+use laravel::db::col;
 use laravel::model::{BelongsToMany, Changes, Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model};
 use laravel::time::civil::DateTime;
 
 use super::{
-    JsonText, PlaylistCollaborationToken, PlaylistFolder, PlaylistSong, PlaylistUser, SmartPlaylistModel,
+    JsonText, PlaylistCollaborationToken, PlaylistFolder, PlaylistRole, PlaylistSong, PlaylistUser, SmartPlaylistModel,
     SmartPlaylistOperator, SmartPlaylistRule, SmartPlaylistRuleGroup, User, UuidKey,
 };
 use crate::helpers::{TestableIdentifier, Ulid};
@@ -47,6 +48,25 @@ impl Playlist {
     /// Whether it's a smart playlist: it has at least one rule group.
     pub fn is_smart(&self) -> bool {
         self.rules.as_ref().is_some_and(|groups| !groups.is_empty())
+    }
+
+    /// `ownedBy()`: whether the user is the playlist's owner.
+    pub async fn owned_by(&self, user: &User) -> laravel::Result<bool> {
+        self.has_user_as(user, PlaylistRole::Owner).await
+    }
+
+    /// `hasCollaborator()`: whether the user collaborates on the playlist (its owner doesn't).
+    pub async fn has_collaborator(&self, user: &User) -> laravel::Result<bool> {
+        self.has_user_as(user, PlaylistRole::Collaborator).await
+    }
+
+    async fn has_user_as(&self, user: &User, role: PlaylistRole) -> laravel::Result<bool> {
+        PlaylistUser::query()
+            .filter(col("playlist_id").eq(self.id.to_string()))
+            .filter(col("user_id").eq(user.id))
+            .filter(col("role").eq(role))
+            .exists()
+            .await
     }
 }
 

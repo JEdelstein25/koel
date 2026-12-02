@@ -157,6 +157,29 @@ impl Song {
         self.owner_id == Some(user_id)
     }
 
+    /// `accessibleBy()`: an episode of a podcast the user subscribes to, the user's own song, or
+    /// a public song of someone in the user's organization.
+    pub async fn accessible_by(&self, user: &User) -> laravel::Result<bool> {
+        if let Some(podcast_id) = &self.podcast_id {
+            return user.subscribed_to_podcast(podcast_id).await;
+        }
+
+        if self.owned_by(user.id) {
+            return Ok(true);
+        }
+
+        if !self.is_public {
+            return Ok(false);
+        }
+
+        let owner = match self.owner.try_loaded() {
+            Some(owner) => owner.clone(),
+            None => self.owner().first().await?,
+        };
+
+        Ok(owner.is_some_and(|owner| owner.organization_id == user.organization_id))
+    }
+
     /// Whether the file changed since the last scan, by its modification time.
     pub fn is_file_modified(&self, last_modified: i64) -> bool {
         self.mtime != last_modified
