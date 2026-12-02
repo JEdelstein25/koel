@@ -1,8 +1,11 @@
-use laravel::config::cache::{Cache, StoreConfig};
+use laravel::config::cache::{Cache, DatabaseStore, StoreConfig};
 use laravel::config::{self, Env};
 
-/// Reads koel's `CACHE_DRIVER`, which defaults to `file`. Laravel Rust has no file store, so `file`
-/// and `array` keep values in memory until the cache task gives them a shared store...
+/// Reads koel's `CACHE_DRIVER`, which defaults to `file`. Laravel Rust has `memory`, `database`
+/// and `redis` stores, so PHP's other drivers map onto them: `file` and `memcached`, which every
+/// process on the server shares, use the `database` store (the `cache` and `cache_locks` tables);
+/// `apc` and `array`, which live in one process, use `memory`. Values aren't shared with PHP, whose
+/// cache holds PHP-serialized values under another prefix...
 #[config::section]
 fn cache(env: &Env) -> Cache {
     let mut cache = Cache::from_env(env);
@@ -11,8 +14,11 @@ fn cache(env: &Env) -> Cache {
         .or_else(|| env.get("CACHE_STORE"))
         .unwrap_or_else(|| "file".into());
 
+    let database = DatabaseStore::from_env(env);
     cache
-        .add_store("file", StoreConfig::Memory)
+        .add_store("file", database.clone())
+        .add_store("memcached", database)
+        .add_store("apc", StoreConfig::Memory)
         .add_store("array", StoreConfig::Memory)
         .add_store("null", StoreConfig::Discard);
 

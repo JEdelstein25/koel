@@ -2,12 +2,26 @@ use std::str::FromStr;
 
 use laravel::config::database::{ConnectionConfig, Database};
 use laravel::config::{self, Env};
-use laravel::db::sqlx::mysql::MySqlConnectOptions;
+use laravel::db::sqlx::mysql::{MySqlConnectOptions, MySqlSslMode};
 use laravel::db::sqlx::postgres::PgConnectOptions;
 use laravel::db::sqlx::sqlite::SqliteConnectOptions;
 
+/// The connections config/database.php defines, except `sqlsrv`, which Laravel Rust has no driver
+/// for. Every one is defined, as in PHP, so `DB_QUEUE_CONNECTION` and `DB_CACHE_CONNECTION` may name
+/// any of them.
+const CONNECTIONS: [&str; 8] = [
+    "sqlite",
+    "sqlite-persistent",
+    "sqlite-e2e",
+    "mysql",
+    "mysql-ci",
+    "mariadb",
+    "pgsql",
+    "pgsql-ci",
+];
+
 /// Reads the same `DB_*` keys and defaults as koel's config/database.php. `DATABASE_URL` (or
-/// `DB_URL`) replaces the separate keys when set...
+/// `DB_URL`) replaces the separate keys of the default connection when set...
 #[config::section]
 fn database(env: &Env) -> Database {
     let mut database = Database {
@@ -15,44 +29,57 @@ fn database(env: &Env) -> Database {
         ..Database::default()
     };
 
-    let connection = match env.get::<String>("DB_URL") {
-        Some(url) => Some(ConnectionConfig::new(url)),
-        None => connection(&database.default, env),
-    };
-    if let Some(connection) = connection {
-        database.add_connection(database.default.clone(), connection);
+    for name in CONNECTIONS {
+        database.add_connection(name, connection(name, env));
+    }
+    if let Some(url) = env.get::<String>("DB_URL") {
+        database.add_connection(database.default.clone(), ConnectionConfig::new(url));
     }
     database.apply_env(env);
 
     database
 }
 
-fn connection(name: &str, env: &Env) -> Option<ConnectionConfig> {
-    let connection = match name {
+fn connection(name: &str, env: &Env) -> ConnectionConfig {
+    match name {
         "sqlite" => sqlite(env, "../database/database.sqlite"),
         "sqlite-persistent" => sqlite(env, "../database/koel.sqlite"),
         "sqlite-e2e" => sqlite(env, "../database/e2e.sqlite"),
-        "mysql" => ConnectionConfig::mysql(mysql(env, "127.0.0.1", "forge", "forge", "")),
-        "mysql-ci" => ConnectionConfig::mysql(mysql(env, "127.0.0.1", "koel", "mysql", "mysql")),
-        "mariadb" => ConnectionConfig::mariadb(mysql(env, "127.0.0.1", "laravel", "root", "")),
+        "mysql" => non_strict(ConnectionConfig::mysql(with_ssl_ca(
+            mysql(env, "127.0.0.1", "forge", "forge", ""),
+            env,
+        ))),
+        "mysql-ci" => non_strict(ConnectionConfig::mysql(mysql(
+            env,
+            "127.0.0.1",
+            "koel",
+            "mysql",
+            "mysql",
+        ))),
+        "mariadb" => non_strict(ConnectionConfig::mariadb(with_ssl_ca(
+            mysql(env, "127.0.0.1", "laravel", "root", ""),
+            env,
+        ))),
         "pgsql" => ConnectionConfig::postgres(postgres(env, "127.0.0.1", "forge", "forge", "")),
         "pgsql-ci" => ConnectionConfig::postgres(postgres(env, "localhost", "koel", "postgres", "postgres")),
-        _ => return None,
-    };
-
-    Some(connection)
+        _ => unreachable!("`{name}` is not one of koel's connections"),
+    }
 }
 
+/// SQLite enforces foreign keys, which `ON DELETE CASCADE` depends on. PHP's AppServiceProvider
+/// turns them on for every SQLite connection, whatever `DB_FOREIGN_KEYS` says.
 fn sqlite(env: &Env, default_path: &str) -> ConnectionConfig {
     let path = env.get::<String>("DB_DATABASE").unwrap_or_else(|| default_path.into());
 
     if path == ":memory:" {
-        let options = SqliteConnectOptions::from_str("sqlite::memory:").expect("the in-memory SQLite URL is valid");
+        let options = SqliteConnectOptions::from_str("sqlite::memory:")
+            .expect("the in-memory SQLite URL is valid")
+            .foreign_keys(true);
 
         return ConnectionConfig::sqlite(options).max_connections(1);
     }
 
-    ConnectionConfig::sqlite(SqliteConnectOptions::new().filename(path))
+    ConnectionConfig::sqlite(SqliteConnectOptions::new().filename(path).foreign_keys(true))
 }
 
 fn mysql(env: &Env, host: &str, database: &str, username: &str, password: &str) -> MySqlConnectOptions {
@@ -73,6 +100,22 @@ fn mysql(env: &Env, host: &str, database: &str, username: &str, password: &str) 
     }
 
     options
+}
+
+/// `MYSQL_ATTR_SSL_CA` makes PDO connect over TLS and check the server's certificate against that
+/// CA. The `mysql` and `mariadb` connections read it; `mysql-ci` doesn't.
+fn with_ssl_ca(options: MySqlConnectOptions, env: &Env) -> MySqlConnectOptions {
+    match env.get::<String>("MYSQL_ATTR_SSL_CA") {
+        Some(ca) => options.ssl_mode(MySqlSslMode::VerifyCa).ssl_ca(ca),
+        None => options,
+    }
+}
+
+/// koel's MySQL connections set `strict => false`, for which Laravel replaces the session's
+/// `sql_mode` with `NO_ENGINE_SUBSTITUTION`, so out-of-range or too-long values are adjusted with a
+/// warning instead of failing the query.
+fn non_strict(connection: ConnectionConfig) -> ConnectionConfig {
+    connection.initialize("SET SESSION sql_mode = 'NO_ENGINE_SUBSTITUTION'")
 }
 
 fn postgres(env: &Env, host: &str, database: &str, username: &str, password: &str) -> PgConnectOptions {

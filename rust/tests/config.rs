@@ -1,4 +1,6 @@
 use app::config::koel::{Koel, Streaming};
+use laravel::config::database::Source;
+use laravel::db::sqlx::mysql::MySqlSslMode;
 use laravel::testing::prelude::*;
 
 fn app_with_dotenv() -> Application {
@@ -36,4 +38,41 @@ async fn values_from_dotenv_and_php_defaults_both_resolve(app: Application) {
     assert_eq!(koel.sso_default_role, "user");
     assert_eq!(streaming.bitrate, 192);
     assert_eq!(streaming.transcode_timeout, 300);
+}
+
+fn app_with_ssl_ca() -> Application {
+    app::configure()
+        .for_testing(tempfile::tempdir().unwrap().path())
+        .with_envs([
+            ("DB_CONNECTION", "sqlite"),
+            ("MYSQL_ATTR_SSL_CA", "/etc/ssl/koel-ca.pem"),
+        ])
+        .create()
+}
+
+#[laravel::test(app = app_with_ssl_ca)]
+async fn every_php_connection_is_defined_and_mysql_ssl_ca_verifies_the_server(app: Application) {
+    let config = app.config();
+    let connections = &config.database.connections;
+    let ssl_mode = |name: &str| match &connections[name].source {
+        Source::MySql(options) | Source::MariaDb(options) => options.get_ssl_mode(),
+        _ => panic!("`{name}` isn't a MySQL connection"),
+    };
+
+    assert_eq!(
+        connections.keys().map(String::as_str).collect::<Vec<_>>(),
+        [
+            "mariadb",
+            "mysql",
+            "mysql-ci",
+            "pgsql",
+            "pgsql-ci",
+            "sqlite",
+            "sqlite-e2e",
+            "sqlite-persistent"
+        ]
+    );
+    assert!(matches!(ssl_mode("mysql"), MySqlSslMode::VerifyCa));
+    assert!(matches!(ssl_mode("mariadb"), MySqlSslMode::VerifyCa));
+    assert!(matches!(ssl_mode("mysql-ci"), MySqlSslMode::Preferred));
 }

@@ -56,7 +56,7 @@ jobs:
     name: test (${{ matrix.database }})
     services:
       mariadb:
-        image: mariadb:11.7
+        image: mariadb:11.8
         env:
           MYSQL_DATABASE: koel
           MYSQL_ROOT_PASSWORD: mariadb
@@ -68,7 +68,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
       postgres:
-        image: postgres:15
+        image: postgres:17
         env:
           POSTGRES_DB: koel
           POSTGRES_USER: postgres
@@ -80,6 +80,10 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      redis:
+        image: redis:8
+        ports:
+          - 6379:6379
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:

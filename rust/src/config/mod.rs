@@ -4,3 +4,4 @@ mod cache;
 mod database;
 pub mod koel;
 mod mail;
+mod redis;

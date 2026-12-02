@@ -200,6 +200,8 @@ build_rust() {
   [[ -f .env ]] || cp .env.example .env
   grep -q '^APP_KEY=.\+' .env || cargo run -q -- key:generate >/dev/null
   cargo build -q --all-targets
+  # The Rust migrations (the database cache store's tables) on the shared database PHP migrated.
+  cargo run -q -- migrate --force >/dev/null
 }
 
 step "System packages" install_system_packages
