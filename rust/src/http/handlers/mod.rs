@@ -14,6 +14,7 @@ pub mod media_browser;
 pub mod profile;
 pub mod ratings;
 pub mod scrobble;
+pub mod song_waveform;
 pub mod subsonic;
 pub mod themes;
 pub mod youtube;

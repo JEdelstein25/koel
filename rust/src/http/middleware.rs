@@ -241,11 +241,7 @@ pub async fn requires_plus(request: Request, next: Next, code: u16) -> laravel::
 /// binding; `Some` is the page to answer with.
 pub async fn refuse_unless_plus(request: &Request, code: u16) -> laravel::Result<Option<Response>> {
     if crate::services::license::is_community().await? {
-        // PHP renders `abort(404)` for a browser as koel's errors/404 page.
-        if code == 404 && !errors::expects_json(request) {
-            return Ok(Some(errors::not_found_page("")));
-        }
-        return Err(laravel::abort(code));
+        return errors::abort(request, code).map(Some);
     }
 
     Ok(None)

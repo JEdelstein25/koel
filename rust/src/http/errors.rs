@@ -179,6 +179,16 @@ pub fn model_not_found(request: &Request, model: &str, id: &str) -> laravel::Res
     Ok(not_found_page(&message))
 }
 
+/// PHP's `abort($code)` in koel: a browser's `404` gets koel's errors/404 page, every other answer
+/// the plain error.
+pub fn abort(request: &Request, code: u16) -> laravel::Result<Response> {
+    if code == 404 && !expects_json(request) {
+        return Ok(not_found_page(""));
+    }
+
+    Err(laravel::abort(code))
+}
+
 /// `ModelNotFoundException::setModel`'s message.
 fn model_not_found_message(model: &str, id: &str) -> String {
     if id.is_empty() {

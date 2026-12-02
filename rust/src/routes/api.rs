@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use crate::http::auth::ApiToken;
 use crate::http::handlers::{
     albums, artist_events, artists, broadcasting, genres, interactions, lastfm, library_statistics, listenbrainz,
-    media_browser, profile, ratings, scrobble, themes, youtube,
+    media_browser, profile, ratings, scrobble, song_waveform, themes, youtube,
 };
 use crate::http::middleware::requires_plus;
 use crate::http::proxy::php_unless_song_uuid;
@@ -63,6 +63,8 @@ pub fn routes(route: &mut Router) {
         route.middleware(Authenticate::via::<ApiToken>()).group(|route| {
             route.post("/songs/{song}/scrobble", scrobble::store);
             route.put("/songs/{song}/rating", ratings::song);
+            // `#[RequiresPlus]`, checked in the handler after the song is bound, as PHP does.
+            route.get("/songs/{song}/waveform", song_waveform::show);
         });
     });
 }

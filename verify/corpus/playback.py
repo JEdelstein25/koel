@@ -11,7 +11,7 @@ import subprocess
 import time
 import urllib.parse
 
-from parity import LEGACY, STATE, Case, probe, read_env_value
+from parity import LEGACY, RUST_FRAMEWORK_HEADERS, STATE, Case, probe, read_env_value
 
 PLAY = "/play/{{song.file.full}}"
 FLAC = "/play/{{song.file.full-vorbis-comments}}"
@@ -32,6 +32,15 @@ if not HIRES.exists():
                     "-c:a", "flac", "-y", str(HIRES)], check=True)
 ON_HIRES = [f"UPDATE songs SET path = '{HIRES}' WHERE id = '{{{{song.file.full-vorbis-comments}}}}'"]
 ON_S3 = ["UPDATE songs SET storage = 's3', path = 's3://koel/parity/full.mp3' WHERE id = '{{song.file.full}}'"]
+
+
+WAVEFORM = "/api/songs/{}/waveform"
+
+
+def analysis(song: str) -> list[str]:
+    """A song_analyses row whose waveform has whole floats (PHP prints 1.0 as 1), an integer and three decimals."""
+    return [f"INSERT INTO song_analyses (song_id, loudness, true_peak, waveform) "
+            f"VALUES ('{song}', -9.5, 0.8, '[0.0, 0.125, 1.0, 1, 0.001, 0.5]')"]
 
 
 # ------------------------------------------------------------------------------------------------ checks
@@ -234,6 +243,38 @@ CASES = [
          name="cross/tampered embed stream URL"),
     Case("{{url}}", auth=None, env=NO_DEBUG, expect=403, steps=issued_by_other(EMBED, expired(embed_url), auth=None),
          name="cross/expired embed stream URL"),
+
+    # ---------------------------------------------------------------- waveforms (#42)
+    # Plus only (#[RequiresPlus]: 404 in Community, after the song is bound). Exact: the body's bytes, ETag (PHP's
+    # xxh128 of the body) and Cache-Control. A 304 sends the ETag each side issued itself.
+    *[Case(WAVEFORM.format(song), compare="exact", ignore_headers=RUST_FRAMEWORK_HEADERS, sql=analysis(song),
+           auth=auth, env=NO_DEBUG, name=f"waveform/{name}")
+      for song, auth, name in [("{{song.file.full}}", "admin", "analyzed"),
+                               ("{{song.bob_private}}", "alice", "another user's private song"),
+                               ("{{song.bob_private}}", "bob", "own private song")]],
+    *[Case(WAVEFORM.format("{{song.file.full}}"), compare="exact", ignore_headers=RUST_FRAMEWORK_HEADERS,
+           sql=analysis("{{song.file.full}}"), plus=True, headers={"If-None-Match": etag}, expect=status,
+           steps=[Case(WAVEFORM.format("{{song.file.full}}"), expect=200, save={"etag": lambda r: r.header("etag")})],
+           name=f"waveform/{name}")
+      for etag, status, name in [("{{etag}}", 304, "If-None-Match"), ("W/{{etag}}", 304, "weak If-None-Match"),
+                                 ('"other", {{etag}}', 304, "If-None-Match list"), ("*", 304, "If-None-Match any"),
+                                 ('"other"', 200, "other If-None-Match")]],
+    Case(WAVEFORM.format("{{song.file.full}}"), method="HEAD", compare="exact", ignore_headers=RUST_FRAMEWORK_HEADERS,
+         sql=analysis("{{song.file.full}}"), name="waveform/HEAD"),
+    # Laravel empties a HEAD response's body before SetCacheHeaders hashes it, so it has no ETag and never 304s.
+    Case(WAVEFORM.format("{{song.file.full}}"), method="HEAD", compare="exact", ignore_headers=RUST_FRAMEWORK_HEADERS,
+         sql=analysis("{{song.file.full}}"), headers={"If-None-Match": "*"}, name="waveform/HEAD If-None-Match any"),
+    Case(WAVEFORM.format("{{song.file.full}}"), compare="exact", ignore_headers=RUST_FRAMEWORK_HEADERS,
+         env=NO_DEBUG, expect=404, name="waveform/unanalyzed"),
+    Case(WAVEFORM.format("{{song.file.full}}"), compare="exact", ignore_headers=RUST_FRAMEWORK_HEADERS,
+         headers={"Accept": "text/html"}, env=NO_DEBUG, expect=404, name="waveform/unanalyzed as a browser"),
+    Case(WAVEFORM.format("01a2366f-0000-7000-8000-000000000000"), compare="exact",
+         ignore_headers=RUST_FRAMEWORK_HEADERS, env=NO_DEBUG, expect=404, name="waveform/unknown song"),
+    Case(WAVEFORM.format("01A2366F-0000-7000-8000-000000000000"), env=NO_DEBUG, expect=404,
+         name="waveform/song id that isn't a lowercase UUID"),
+    Case(WAVEFORM.format("{{song.file.full}}"), auth=None, env=NO_DEBUG, expect=401, name="waveform/guest"),
+    Case(WAVEFORM.format("{{song.file.full}}"), method="POST", env=NO_DEBUG, expect=405,
+         name="waveform/other methods/POST"),
 
     # ---------------------------------------------------------------- redirects
     # A song on S3 redirects to a presigned URL (versitygw's endpoint; nothing is fetched). Plus only: Community

@@ -86,6 +86,8 @@ OVERRIDES: dict[str, dict] = {
        for route in ["GET api/browse/folders", "GET api/browse/songs", "GET api/songs/in-folder",
                      "POST api/songs/by-folders", "GET api/themes", "POST api/themes",
                      "DELETE api/themes/{theme}"]},
+    # Rust serves it (#42); PHP's debug mode adds the trace of RestrictPlusFeatures' or the missing analysis' 404.
+    "GET api/songs/{song}/waveform/admin": {"env": {"APP_DEBUG": "false"}},
     # Rust serves it (#215); without `limit` PHP fails with a TypeError, whose trace debug mode adds.
     "GET api/genres/{genre?}/songs/queue/admin": {"env": {"APP_DEBUG": "false"}},
     # Rust serves it (#138): Community's 404 carries PHP's debug trace, and Plus asks the fake Ticketmaster.
@@ -108,7 +110,9 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               # #157: play registration and recently played.
               "POST api/interaction/play", "GET api/songs/recently-played",
               # #161: themes.
-              "GET api/themes", "POST api/themes", "DELETE api/themes/{theme}"]:
+              "GET api/themes", "POST api/themes", "DELETE api/themes/{theme}",
+              # #42
+              "GET api/songs/{song}/waveform"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 
