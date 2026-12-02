@@ -174,6 +174,145 @@ def playlist_song(playlist: str, song: str, user: str, position: int) -> str:
 
 MAKE_MOTOR_PRIVATE = "UPDATE songs SET is_public = false WHERE id = '{{song.motor}}'"
 
+
+# #165: playlist collaboration (Plus; Community answers 404 once the playlist is bound). Alice's shared playlist has
+# admin as its collaborator; the seeded invite `parity-collaboration-token` is to admin's regular playlist, which
+# holds admin's sigur, sakamoto and motor. Writes also diff `songs`: joining makes the owner's private songs in the
+# playlist public. PHP's answers to odd inputs are kept: `request('token')` goes to a `string` parameter (numbers as
+# text, null and arrays a TypeError 500), and `collaborator` is bound as PHP binds it for `exists` (integers as
+# numbers on MariaDB), then looked up as text after the policy check.
+COLLAB = "/api/playlists/{{playlist.alice_shared}}/collaborators"
+INVITE = "/api/playlists/{{playlist.regular}}/collaborators/invite"
+ACCEPT = "/api/playlists/collaborators/accept"
+TOKEN = "parity-collaboration-token"
+EXPIRE_TOKEN = f"UPDATE playlist_collaboration_tokens SET created_at = '2000-01-01 00:00:00' WHERE token = '{TOKEN}'"
+SHARED_TOKEN = ("INSERT INTO playlist_collaboration_tokens (playlist_id, token, created_at, updated_at) VALUES "
+                "('{{playlist.alice_shared}}', 'parity-shared-token', '2099-01-01 00:00:00', '2099-01-01 00:00:00')")
+ALICE_COLLABORATES = ("INSERT INTO playlist_user (playlist_id, user_id, role, position, created_at, updated_at) VALUES "
+                      "('{{playlist.regular}}', {{user.alice}}, 'collaborator', 0, '2026-01-02 03:04:05', "
+                      "'2026-01-02 03:04:05')")
+
+
+def collab_write(path: str, method: str = "POST", *, name: str, env: dict[str, str] | None = None,
+                 **kwargs) -> Case:
+    return write(path, method, name=f"playlist collaboration/{name}", env={**NO_DEBUG, **(env or {})},
+                 masked={"songs": [], "playlist_collaboration_tokens": ["token"]}, **kwargs)
+
+
+def collab_read(path: str, *, name: str, **kwargs) -> Case:
+    return Case(path, name=f"playlist collaboration/{name}", env=NO_DEBUG, **kwargs)
+
+
+# Joining queues MakePlaylistSongsPublic: the legacy app runs it inline on its sync queue, and Rust queues it on the
+# database queue unless told otherwise, which no worker reads here.
+SYNC_QUEUE = {"QUEUE_CONNECTION": "sync"}
+
+
+def accept(name: str, body=None, *, auth: str = "bob", env: dict[str, str] | None = None, path: str = ACCEPT,
+           **kwargs) -> Case:
+    if body is None:
+        body = {"token": TOKEN}
+    return collab_write(path, json=body, auth=auth, name=f"accept {name}", env={**SYNC_QUEUE, **(env or {})},
+                        **kwargs)
+
+
+def remove(name: str, collaborator, *, auth: str = "alice", **kwargs) -> Case:
+    return collab_write(COLLAB, "DELETE", json={"collaborator": collaborator}, auth=auth, name=f"destroy {name}",
+                        **kwargs)
+
+
+COLLABORATION = [
+    # Listing
+    collab_read(COLLAB, name="index as collaborator"),
+    collab_read(COLLAB, auth="alice", name="index as owner"),
+    collab_read(COLLAB, auth="bob", name="index as stranger"),
+    collab_read("/api/playlists/{{playlist.regular}}/collaborators", name="index without collaborators"),
+    collab_read("/api/playlists/{{playlist.smart}}/collaborators", name="index smart"),
+    collab_read("/api/playlists/9b1e2c3d-0000-4000-8000-0000000000ff/collaborators", name="index unknown playlist"),
+    collab_read("/api/playlists/9b1e2c3d-0000-4000-8000-0000000000ff/collaborators", headers={"Accept": "text/html"},
+                name="index unknown playlist as a browser"),
+    collab_read("/api/playlists/not-a-uuid/collaborators", name="index id not a uuid"),
+    collab_read(COLLAB, auth=None, name="index guest 401"),
+    collab_read(COLLAB, name="index with a second collaborator", write=True,
+                sql=[ALICE_COLLABORATES.replace("{{playlist.regular}}", "{{playlist.alice_shared}}")
+                     .replace("{{user.alice}}", "{{user.bob}}")]),
+
+    # Inviting
+    collab_write(INVITE, name="invite", scrub=[r'"token":"[^"]+"']),
+    collab_write(INVITE, name="invite as a form", form={"x": "1"}, scrub=[r'"token":"[^"]+"']),
+    collab_write("/api/playlists/{{playlist.alice_shared}}/collaborators/invite", name="invite as collaborator"),
+    collab_write(INVITE, auth="bob", name="invite as stranger"),
+    collab_write("/api/playlists/{{playlist.smart}}/collaborators/invite", name="invite smart"),
+    collab_write("/api/playlists/9b1e2c3d-0000-4000-8000-0000000000ff/collaborators/invite",
+                 name="invite unknown playlist"),
+    collab_write(INVITE, auth=None, name="invite guest 401"),
+
+    # Accepting
+    accept("new collaborator"),
+    accept("makes the owner's private songs public", sql=[MAKE_MOTOR_PRIVATE]),
+    accept("as the owner", auth="admin", sql=[MAKE_MOTOR_PRIVATE]),
+    accept("as a second collaborator", sql=[ALICE_COLLABORATES]),
+    accept("as a collaborator already", {"token": "parity-shared-token"}, auth="admin",
+           sql=[SHARED_TOKEN, "UPDATE songs SET is_public = false WHERE id = '{{song.alice_public}}'"]),
+    accept("expired", sql=[EXPIRE_TOKEN]),
+    accept("unknown token", {"token": "no-such-token"}),
+    accept("unknown token as a browser", {"token": "no-such-token"}, headers={"Accept": "text/html"}),
+    accept("in another letter case", {"token": TOKEN.upper()}),
+    accept("padded", {"token": f"  {TOKEN}  "}),
+    collab_write(ACCEPT, form={"token": TOKEN}, auth="bob", env=SYNC_QUEUE, name="accept as a form"),
+    accept("in the query", {}, path=ACCEPT + f"?token={TOKEN}"),
+    accept("body before query", path=ACCEPT + "?token=no-such-token"),
+    accept("missing token", {}),
+    accept("blank token", {"token": "  "}),
+    accept("number token", {"token": 42}),
+    accept("float token", {"token": 1.0}),
+    accept("true token", {"token": True}),
+    accept("false token", {"token": False}),
+    accept("list token", {"token": [TOKEN]}),
+    accept("object token", {"token": {"a": TOKEN}}),
+    accept("query array", {}, path=ACCEPT + "?token[]=x"),
+    accept("guest 401", auth=None),
+
+    # Removing
+    remove("collaborator", "{{user.admin.public_id}}"),
+    remove("collaborator with the songs they added", "{{user.admin.public_id}}",
+           sql=[playlist_song("alice_shared", "song.motor", "admin", 2),
+                playlist_song("alice_shared", "song.sigur", "alice", 3)]),
+    remove("the owner", "{{user.alice.public_id}}"),
+    remove("a non-collaborator", "{{user.bob.public_id}}"),
+    remove("as the collaborator", "{{user.admin.public_id}}", auth="admin"),
+    remove("as stranger", "{{user.admin.public_id}}", auth="bob"),
+    remove("as stranger invalid", "nope", auth="bob"),
+    collab_write("/api/playlists/9b1e2c3d-0000-4000-8000-0000000000ff/collaborators", "DELETE",
+                 json={"collaborator": "{{user.admin.public_id}}"}, name="destroy unknown playlist"),
+    collab_write(COLLAB, "DELETE", json={}, auth="alice", name="destroy 422 missing"),
+    remove("422 unknown", "nope"),
+    remove("422 blank", "  "),
+    remove("422 null", None),
+    remove("padded", "  {{user.admin.public_id}}  "),
+    collab_write(COLLAB, "DELETE", json=lambda m: {"collaborator": m["user.admin.public_id"].upper()}, auth="alice",
+                 name="destroy in upper case"),
+    collab_write(COLLAB, "DELETE", form={"collaborator": "{{user.admin.public_id}}"}, auth="alice",
+                 name="destroy as a form"),
+    remove("quirk integer 0", 0),
+    remove("quirk integer 1", 1),
+    remove("quirk true", True),
+    remove("quirk false", False),
+    remove("quirk list", ["{{user.admin.public_id}}"]),
+    remove("quirk nested list", [["{{user.admin.public_id}}"]]),
+    remove("quirk list of two", ["{{user.admin.public_id}}", "{{user.bob.public_id}}"]),
+    remove("quirk object", {"a": "{{user.admin.public_id}}"}),
+    collab_write(COLLAB, "DELETE", json={"collaborator": "{{user.admin.public_id}}"}, auth=None,
+                 name="destroy guest 401"),
+
+    # The resource's other methods stay in PHP.
+    collab_write(COLLAB, "POST", name="other methods/POST collaborators"),
+    collab_write(COLLAB, "PUT", name="other methods/PUT collaborators"),
+    collab_read(INVITE, name="other methods/GET invite"),
+    collab_read(ACCEPT, name="other methods/GET accept"),
+    collab_write(ACCEPT, "DELETE", name="other methods/DELETE accept"),
+]
+
 PLAYLIST_SONGS = [
     # Listing
     Case(PS, name="playlist songs/index"),
@@ -1039,25 +1178,7 @@ CASES = [
     write("/api/playlists/{{playlist.regular}}", "POST", name="playlists other methods/POST 405", env=NO_DEBUG),
     *PLAYLIST_SONGS,
 
-    # Collaboration (Plus)
-    Case("/api/playlists/{{playlist.alice_shared}}/collaborators", name="playlists/collaborators"),
-    Case("/api/playlists/{{playlist.regular}}/collaborators", auth="bob", name="playlists/collaborators as stranger"),
-    write("/api/playlists/{{playlist.regular}}/collaborators/invite", name="playlists/collaborators/invite",
-          masked={"playlist_collaboration_tokens": ["token"]}, scrub=[r'"token":"[^"]+"']),
-    write("/api/playlists/{{playlist.alice_shared}}/collaborators/invite",
-          name="playlists/collaborators/invite as collaborator"),
-    write("/api/playlists/collaborators/accept", json={"token": "parity-collaboration-token"}, auth="bob",
-          name="playlists/collaborators/accept"),
-    write("/api/playlists/collaborators/accept", json={"token": "no-such-token"}, auth="bob",
-          name="playlists/collaborators/accept unknown token"),
-    write("/api/playlists/{{playlist.alice_shared}}/collaborators", "DELETE",
-          json={"collaborator": "{{user.admin.public_id}}"}, auth="alice", name="playlists/collaborators destroy"),
-    write("/api/playlists/{{playlist.alice_shared}}/collaborators", "DELETE",
-          json={"collaborator": "{{user.alice.public_id}}"}, auth="alice",
-          name="playlists/collaborators destroy the owner"),
-    write("/api/playlists/{{playlist.alice_shared}}/collaborators", "DELETE",
-          json={"collaborator": "{{user.bob.public_id}}"}, auth="alice",
-          name="playlists/collaborators destroy a non-collaborator"),
+    *COLLABORATION,
 
     # The approved difference (Jesse): PHP fails to delete a user who has favorites, Rust deletes them.
     write("/api/users/{{user.bob.public_id}}", "DELETE", name="delete a user with favorites",

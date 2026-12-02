@@ -26,6 +26,7 @@ pub mod network;
 pub mod organization_service;
 pub mod passkey_service;
 pub mod personal_data;
+pub mod playlist_collaboration_service;
 pub mod playlist_folder_service;
 pub mod playlist_service;
 pub mod podcast_feed;

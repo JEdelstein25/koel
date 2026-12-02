@@ -5,10 +5,12 @@
 
 use laravel::event::{Event, listener};
 
-use crate::events::{MultipleSongsLiked, MultipleSongsUnliked, PlaybackStarted, SongFavoriteToggled};
-use crate::models::{Song, User};
+use crate::events::{
+    MultipleSongsLiked, MultipleSongsUnliked, NewPlaylistCollaboratorJoined, PlaybackStarted, SongFavoriteToggled,
+};
+use crate::models::{Playlist, Song, User};
 use crate::services::integrations::lastfm_service as lastfm;
-use crate::services::scrobble_service;
+use crate::services::{playlist_service, scrobble_service};
 
 /// app/Listeners/LoveTrackOnLastfm.php: loves or unloves the song on Last.fm.
 #[listener(queued, name = "koel.love-track-on-lastfm")]
@@ -43,6 +45,18 @@ pub async fn update_now_playing(event: Event<PlaybackStarted>) -> laravel::Resul
     }
 
     Ok(())
+}
+
+/// app/Listeners/MakePlaylistSongsPublic.php: once a playlist has a collaborator, its owner's
+/// private songs in it become public.
+#[listener(queued, name = "koel.make-playlist-songs-public")]
+pub async fn make_playlist_songs_public(event: Event<NewPlaylistCollaboratorJoined>) -> laravel::Result<()> {
+    let Some(playlist) = Playlist::find(event.token.playlist_id.clone()).await? else {
+        return Ok(());
+    };
+    let owner = playlist_service::owner_of(&playlist).await?;
+
+    playlist_service::make_playlist_content_public(&playlist, &owner).await
 }
 
 /// The batch love or unlove of the songs Last.fm knows (not episodes, nor Unknown Artist's).

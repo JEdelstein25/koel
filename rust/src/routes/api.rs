@@ -7,8 +7,9 @@ use crate::http::auth::ApiToken;
 use crate::http::handlers::{
     ai_settings, albums, artist_events, artists, auth, broadcasting, email_change, embed, equalizer_presets, favorites,
     genres, hidden_songs, initial_data, interactions, invitations, lastfm, library_statistics, listenbrainz,
-    media_browser, object_storage, passkeys, playlist_folders, playlist_songs, playlists, profile, queue, ratings,
-    scrobble, song_urls, song_waveform, songs, subsonic_api_key, themes, two_factor, users, youtube,
+    media_browser, object_storage, passkeys, playlist_collaboration, playlist_folders, playlist_songs, playlists,
+    profile, queue, ratings, scrobble, song_urls, song_waveform, songs, subsonic_api_key, themes, two_factor, users,
+    youtube,
 };
 use crate::http::middleware::{disabled_in_demo, embeds_enabled, embeds_throttle, requires_plus, strict_throttle};
 use crate::http::proxy::php_unless_song_uuid;
@@ -132,6 +133,7 @@ pub fn routes(route: &mut Router, config: &Config) {
             route.put("/settings/ai", ai_settings::update);
             route.put("/songs/publicize", songs::publicize);
             route.put("/songs/privatize", songs::privatize);
+            route.post("/playlists/collaborators/accept", playlist_collaboration::accept);
         });
         // Also `#[RequiresPlus]`, checked after the theme's binding, as PHP's middleware order does.
         route.delete("/themes/{theme}", themes::destroy);
@@ -163,6 +165,13 @@ pub fn routes(route: &mut Router, config: &Config) {
         route.post("/playlists/{playlist}/songs", playlist_songs::store);
         route.delete("/playlists/{playlist}/songs", playlist_songs::destroy);
         route.post("/playlists/{playlist}/songs/move", playlist_songs::move_songs);
+        // `#[RequiresPlus]`, checked after the playlist's binding, as PHP's middleware order does.
+        route.post(
+            "/playlists/{playlist}/collaborators/invite",
+            playlist_collaboration::invite,
+        );
+        route.get("/playlists/{playlist}/collaborators", playlist_collaboration::index);
+        route.delete("/playlists/{playlist}/collaborators", playlist_collaboration::destroy);
         route.post("/favorites/toggle", favorites::toggle);
         route.post("/favorites/move", favorites::move_songs);
         route.post("/favorites", favorites::store);

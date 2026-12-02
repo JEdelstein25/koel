@@ -31,8 +31,7 @@ impl PlaylistCollaborationToken {
     }
 }
 
-/// database/factories/PlaylistCollaborationTokenFactory.php. The token is a UUID, as
-/// PlaylistCollaborationTokenObserver sets it.
+/// database/factories/PlaylistCollaborationTokenFactory.php.
 #[factory(PlaylistCollaborationToken)]
 pub struct PlaylistCollaborationTokenFactory;
 
@@ -40,14 +39,17 @@ impl PlaylistCollaborationTokenFactory {
     fn definition(_: &mut Faker) -> impl IntoCreate<PlaylistCollaborationToken> {
         create!(PlaylistCollaborationToken {
             playlist: Playlist::factory(),
-            token: Uuid::generate(),
             ..
         })
     }
 }
 
 impl Hooks for PlaylistCollaborationToken {
+    /// PlaylistCollaborationTokenObserver: a new token is a UUID unless one is set.
     async fn creating(row: &mut Draft<Self>) -> laravel::Result<()> {
+        if row.get(Self::token).is_none() {
+            row.set(Self::token, Uuid::generate());
+        }
         super::stamp_new(row, Self::created, Self::updated);
 
         Ok(())

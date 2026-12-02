@@ -113,14 +113,17 @@ OVERRIDES: dict[str, dict] = {
     "GET auth/google/callback": {"compare": "status"},
     # Rust serves it (#129); its 501 runs as in production, since PHP's debug mode adds the trace to the JSON.
     "GET api/lastfm/authorization-url/admin": {"env": {"APP_DEBUG": "false"}},
-    # Rust serves the media browser (#216), themes (#161), hidden songs (#156), the AI settings (#142) and song
-    # visibility (#218): without Plus, PHP's debug mode adds the trace to the 404.
+    # Rust serves the media browser (#216), themes (#161), hidden songs (#156), the AI settings (#142), song
+    # visibility (#218) and playlist collaboration (#165): without Plus, PHP's debug mode adds the trace to the 404
+    # (and with it, to accept's TypeError 500 for a missing token).
     **{f"{route}/admin": {"env": {"APP_DEBUG": "false"}}
        for route in ["GET api/browse/folders", "GET api/browse/songs", "GET api/songs/in-folder",
                      "POST api/songs/by-folders", "GET api/themes", "POST api/themes",
                      "DELETE api/themes/{theme}", "GET api/songs/hidden", "POST api/songs/hide",
                      "POST api/songs/unhide", "PUT api/settings/ai", "PUT api/songs/publicize",
-                     "PUT api/songs/privatize"]},
+                     "PUT api/songs/privatize", "POST api/playlists/{playlist}/collaborators/invite",
+                     "POST api/playlists/collaborators/accept", "GET api/playlists/{playlist}/collaborators",
+                     "DELETE api/playlists/{playlist}/collaborators"]},
     # Rust serves it (#42); PHP's debug mode adds the trace of RestrictPlusFeatures' or the missing analysis' 404.
     "GET api/songs/{song}/waveform/admin": {"env": {"APP_DEBUG": "false"}},
     # Rust serves it (#215); without `limit` PHP fails with a TypeError, whose trace debug mode adds.
@@ -210,6 +213,9 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               # #184: Google and OpenID Connect sign-in.
               "GET auth/google/redirect", "GET auth/google/callback", "GET auth/oidc/redirect",
               "GET auth/oidc/callback",
+              # #165: playlist collaboration.
+              "POST api/playlists/{playlist}/collaborators/invite", "POST api/playlists/collaborators/accept",
+              "GET api/playlists/{playlist}/collaborators", "DELETE api/playlists/{playlist}/collaborators",
               # #177: two-factor authentication.
               "POST api/me/two-factor-challenge", "POST api/me/two-factor", "POST api/me/two-factor/confirm",
               "POST api/me/two-factor/recovery-codes", "DELETE api/me/two-factor",

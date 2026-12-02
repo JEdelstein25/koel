@@ -118,6 +118,14 @@ pub struct MultipleSongsUnliked {
     pub user: crate::models::User,
 }
 
+/// app/Events/NewPlaylistCollaboratorJoined.php: a user joined a playlist with an invite token.
+/// `listeners::make_playlist_songs_public` makes the owner's private songs in it public.
+#[derive(Clone, Debug, Event, Queueable)]
+pub struct NewPlaylistCollaboratorJoined {
+    pub collaborator: crate::models::User,
+    pub token: crate::models::PlaylistCollaborationToken,
+}
+
 /// Registers LibraryChanged's listeners in EventServiceProvider's order: `PruneLibrary`, then
 /// `InvalidateLibrarySummaries`. PHP queues `PruneLibrary` with a 10-second debounce; here it
 /// runs at dispatch, as PHP's default sync queue runs it, so a `koel:scan <record>` leaves the
