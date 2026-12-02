@@ -51,7 +51,12 @@ fn respond(mut response: Response, error: &laravel::Error, request: &Request, de
         return response;
     }
 
-    if error.is::<TooManyAttempts>() {
+    if error.is::<TooManyAttempts>()
+        || error
+            .chain()
+            .next()
+            .is_some_and(|outer| outer.to_string() == ROUTE_BINDING)
+    {
         response.extensions_mut().insert(SkipBuildHeader);
     }
 
@@ -122,6 +127,24 @@ pub fn not_found_page(message: &str) -> Response {
         [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
         page,
     ))
+}
+
+/// The context that marks [`route_model_not_found`]'s error.
+const ROUTE_BINDING: &str = "route model binding found no model";
+
+/// PHP's answer when route model binding finds no model for a route parameter: koel's 404 page with
+/// the `ModelNotFoundException`'s message, or the message as JSON. `SubstituteBindings` runs before
+/// `AddBuildHeader`, so neither has the build header.
+pub fn route_model_not_found(request: &Request, model: &str, id: &str) -> laravel::Result<Response> {
+    let message = format!("No query results for model [App\\Models\\{model}] {id}");
+
+    if expects_json(request) {
+        return Err(laravel::abort_with(404, message).context(ROUTE_BINDING));
+    }
+
+    let mut page = not_found_page(&message);
+    page.extensions_mut().insert(SkipBuildHeader);
+    Ok(page)
 }
 
 /// The page PHP renders for an `abort(401)` that a browser opened: Laravel's errors::401.

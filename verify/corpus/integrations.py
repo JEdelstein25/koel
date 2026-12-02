@@ -85,6 +85,48 @@ CASES += [
     itunes("missing both/json", auth="admin", headers=JSON),
 ]
 
+
+# YouTube (#137): the search answers `{}` without an API key; a search with one calls the real API, so
+# rust/tests/youtube.rs covers it with fakes. Each settings write diffs `settings`, with the encrypted key
+# scrubbed (it differs on every write); has_api_key and enabled tell whether it was stored.
+YOUTUBE_KEY = [r'eyJpdiI6[A-Za-z0-9+/=]+']
+SETTINGS = {"settings": []}
+
+
+def youtube_settings(name: str, **kwargs) -> Case:
+    kwargs.setdefault("env", NO_DEBUG)
+    return Case("/api/settings/youtube", method="PUT", name=f"youtube/settings/{name}", rows=SETTINGS,
+                scrub=YOUTUBE_KEY, **kwargs)
+
+
+CASES += [
+    Case("/api/youtube/search/song/{{song.sigur}}", name="youtube/search/no-key"),
+    Case("/api/youtube/search/song/{{song.sigur}}", query={"pageToken": "CAEQAA"}, auth="alice",
+         name="youtube/search/no-key/page-token"),
+    Case("/api/youtube/search/song/{{episode.1}}", name="youtube/search/episode"),
+    Case("/api/youtube/search/song/00000000-0000-0000-0000-000000000000", name="youtube/search/unknown-song",
+         headers=JSON, env=NO_DEBUG),
+    Case("/api/youtube/search/song/nope", name="youtube/search/unknown-song/html", scrub=BOOST, env=NO_DEBUG,
+         headers={"Accept": "text/html"}),
+    Case("/api/youtube/search/song/{{song.sigur}}", auth=None, name="youtube/search/guest"),
+
+    youtube_settings("save", json={"api_key": "parity-youtube-key"}),
+    youtube_settings("save/with-install-key", json={"api_key": "parity-youtube-key"},
+                     env={**NO_DEBUG, "YOUTUBE_API_KEY": "install-key"}),
+    youtube_settings("remove", json={"api_key": None}),
+    youtube_settings("remove/with-install-key", json={"api_key": ""},
+                     env={**NO_DEBUG, "YOUTUBE_API_KEY": "install-key"}),
+    youtube_settings("missing", json={}),
+    youtube_settings("form", form={"api_key": "  from a form  "}),
+    youtube_settings("too long", json={"api_key": "k" * 501}),
+    youtube_settings("longest", json={"api_key": "k" * 500}),
+    youtube_settings("not a string", json={"api_key": 123}),
+    youtube_settings("non-admin", json={"api_key": "nope"}, auth="alice"),
+    youtube_settings("non-admin invalid", json={"api_key": "k" * 501}, auth="alice"),
+    youtube_settings("other organization", json={"api_key": "carol-key"}, auth="carol"),
+    youtube_settings("guest", json={"api_key": "nope"}, auth=None),
+]
+
 # Rust serves these routes, so --strict leaves out the headers only the frameworks differ in.
 for case in CASES:
     case.ignore_headers = RUST_FRAMEWORK_HEADERS

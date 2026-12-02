@@ -7,6 +7,7 @@ pub mod mbid;
 pub mod musicbrainz;
 pub mod musicbrainz_rate_limiter;
 pub mod wikidata;
+pub mod youtube;
 
 use crate::config::integrations::MusicBrainz;
 

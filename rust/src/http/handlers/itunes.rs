@@ -7,6 +7,7 @@ use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 
 use crate::http::errors::{expects_json, not_found_page, unauthorized_page};
+use crate::http::query_input;
 use crate::models::{Album, UlidKey};
 use crate::services::integrations::itunes;
 use crate::services::token_manager;
@@ -22,7 +23,7 @@ pub async fn view_song(Params(album_id): Params<String>, request: Request) -> la
 
     // `ViewSongOnITunesRequest`: both are required, after TrimStrings and
     // ConvertEmptyStringsToNull...
-    let (q, api_token) = (query_value(&request, "q"), query_value(&request, "api_token"));
+    let (q, api_token) = (query_input(&request, "q"), query_input(&request, "api_token"));
     let (Some(q), Some(api_token)) = (q.clone(), api_token.clone()) else {
         if expects_json(&request) {
             let mut errors = InvalidInput::new();
@@ -58,22 +59,6 @@ fn not_found(request: &Request, message: &str) -> laravel::Result<Response> {
     } else {
         Ok(not_found_page(message))
     }
-}
-
-/// `$request->query($name)` after TrimStrings and ConvertEmptyStringsToNull: the last value of the
-/// key, trimmed, or `None` when it's missing or blank.
-fn query_value(request: &Request, name: &str) -> Option<String> {
-    let query = request.uri().query()?;
-
-    url::form_urlencoded::parse(query.as_bytes())
-        .filter(|(key, _)| key.replace(['.', ' '], "_") == name)
-        .last()
-        .map(|(_, value)| {
-            value
-                .trim_matches(|c: char| c.is_whitespace() || matches!(c, '\u{FEFF}' | '\u{200B}' | '\u{200E}'))
-                .to_owned()
-        })
-        .filter(|value| !value.is_empty())
 }
 
 /// `url()->previous()` without a session: the `Referer`, or the app's root URL.

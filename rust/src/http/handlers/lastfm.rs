@@ -50,8 +50,8 @@ pub async fn disconnect(Authenticated(mut user): Authenticated<User>) -> laravel
 /// `GET lastfm/callback` (`lastfm.callback`): Last.fm sends the user back here with a token for
 /// the state the authorization URL named. The state works once, even when the token doesn't.
 pub async fn callback(request: Request) -> laravel::Result<Response> {
-    let token = input(&request, "token");
-    let state = input(&request, "state");
+    let token = crate::http::query_input(&request, "token");
+    let state = crate::http::query_input(&request, "state");
 
     let (Some(token), Some(state)) = (token.as_deref(), state.as_deref()) else {
         return invalid(&request, token.is_none(), state.is_none());
@@ -66,22 +66,6 @@ pub async fn callback(request: Request) -> laravel::Result<Response> {
     lastfm::set_user_session_key(&mut user, Some(&session_key)).await?;
 
     Ok(view("lastfm.callback", ()).into_response())
-}
-
-/// The query parameter as PHP's `$request->input()` reads it after koel's `TrimStrings` and
-/// `ConvertEmptyStringsToNull`: the last of repeated keys, trimmed, `None` when blank.
-fn input(request: &Request, name: &str) -> Option<String> {
-    let query = request.uri().query()?;
-
-    url::form_urlencoded::parse(query.as_bytes())
-        .filter(|(key, _)| key.replace(['.', ' '], "_") == name)
-        .last()
-        .map(|(_, value)| {
-            value
-                .trim_matches(|c: char| c.is_whitespace() || matches!(c, '\u{FEFF}' | '\u{200B}' | '\u{200E}'))
-                .to_owned()
-        })
-        .filter(|value| !value.is_empty())
 }
 
 /// A failed `LastfmCallbackRequest`: `422` for a client that wants JSON, otherwise a redirect back

@@ -31,6 +31,22 @@ pub fn force_https(url: String) -> String {
     }
 }
 
+/// The query parameter as PHP's `$request->input()` reads it after koel's `TrimStrings` and
+/// `ConvertEmptyStringsToNull`: the last of repeated keys, trimmed, `None` when blank.
+pub fn query_input(request: &laravel::http::Request, name: &str) -> Option<String> {
+    let query = request.uri().query()?;
+
+    url::form_urlencoded::parse(query.as_bytes())
+        .filter(|(key, _)| key.replace(['.', ' '], "_") == name)
+        .last()
+        .map(|(_, value)| {
+            value
+                .trim_matches(|c: char| c.is_whitespace() || matches!(c, '\u{FEFF}' | '\u{200B}' | '\u{200E}'))
+                .to_owned()
+        })
+        .filter(|value| !value.is_empty())
+}
+
 /// A JSON response as PHP's `response()->json()` sends it: `/` escaped as `\/` and non-ASCII
 /// characters as `\u` escapes.
 pub fn php_json(value: &serde_json::Value) -> laravel::http::Response {
