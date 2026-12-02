@@ -30,6 +30,9 @@ fn reverb() -> Application {
     app::testing::configure()
         .with_envs([
             ("BROADCAST_CONNECTION", "reverb"),
+            // Laravel Rust refuses a Reverb connection without an ID; CI has no rust/.env to give one.
+            ("REVERB_APP_ID", "koel"),
+            ("REVERB_APP_SECRET", "reverb-secret"),
             ("REVERB_APP_KEY", "reverb-key"),
             ("REVERB_HOST", "ws.example.com"),
             ("REVERB_PORT", "443"),
