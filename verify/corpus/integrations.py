@@ -88,15 +88,16 @@ CASES += [
 
 # YouTube (#137): the search answers `{}` without an API key; a search with one calls the real API, so
 # rust/tests/it/youtube.rs covers it with fakes. Each settings write diffs `settings`, with the encrypted key
-# scrubbed (it differs on every write); has_api_key and enabled tell whether it was stored.
-YOUTUBE_KEY = [r'eyJpdiI6[A-Za-z0-9+/=]+']
-SETTINGS = {"settings": []}
+# scrubbed (it differs on every write; JSON-escaped in `settings` and again in `audits`); has_api_key and enabled
+# tell whether it was stored.
+ENCRYPTED = [r'eyJpdiI6[A-Za-z0-9+/=\\]+']
+SETTINGS = {"settings": [], "audits": []}
 
 
 def youtube_settings(name: str, **kwargs) -> Case:
     kwargs.setdefault("env", NO_DEBUG)
     return Case("/api/settings/youtube", method="PUT", name=f"youtube/settings/{name}", rows=SETTINGS,
-                scrub=YOUTUBE_KEY, **kwargs)
+                scrub=ENCRYPTED, **kwargs)
 
 
 CASES += [
@@ -127,6 +128,60 @@ CASES += [
     youtube_settings("guest", json={"api_key": "nope"}, auth=None),
 ]
 
+
+
+# AI settings (#142): `PUT api/settings/ai` is Plus only (404 without it), validates before checking
+# MANAGE_SETTINGS, and keeps the key encrypted in the organization's `ai` setting. Cases that need a stored key
+# save one through the route first, on each side's own backend. Writes diff `settings` and `audits` as YouTube's do.
+AI_STORED = Case("/api/settings/ai", method="PUT", expect=200,
+                 json={"enabled": True, "provider": "openai", "api_key": "sk-stored"})
+
+
+def ai_settings(name: str, stored: bool = False, **kwargs) -> Case:
+    kwargs.setdefault("env", NO_DEBUG)
+    if stored:
+        kwargs.update(steps=[AI_STORED], plus=True)
+    return Case("/api/settings/ai", method="PUT", name=f"ai/settings/{name}", rows=SETTINGS, scrub=ENCRYPTED,
+                **kwargs)
+
+
+CASES += [
+    ai_settings("save", json={"enabled": True, "provider": "anthropic", "api_key": "sk-ant-parity"}),
+    ai_settings("save/off", json={"enabled": False, "provider": "gemini", "api_key": "gm-parity"}),
+    ai_settings("form", form={"enabled": "1", "provider": " openai ", "api_key": "  from a form  "}),
+    ai_settings("first time without key", json={"enabled": True, "provider": "openai"}),
+    ai_settings("first time without key/off", json={"enabled": False, "provider": "openai"}),
+    ai_settings("first time empty key", json={"enabled": True, "provider": "openai", "api_key": ""}),
+    ai_settings("stored/keep key", stored=True, json={"enabled": False, "provider": "openai"}),
+    ai_settings("stored/same provider", stored=True, json={"enabled": True, "provider": "openai", "api_key": None}),
+    ai_settings("stored/new key", stored=True, json={"enabled": True, "provider": "openai", "api_key": "sk-new"}),
+    ai_settings("stored/provider change without key", stored=True, json={"enabled": True, "provider": "anthropic"}),
+    ai_settings("stored/provider change drops key", stored=True, json={"enabled": False, "provider": "anthropic"}),
+    ai_settings("stored/provider change with key", stored=True,
+                json={"enabled": True, "provider": "anthropic", "api_key": "sk-ant"}),
+    *[ai_settings(f"provider/{provider}", json={"enabled": True, "provider": provider, "api_key": "k-parity"})
+      for provider in ["openai", "gemini", "deepseek", "groq", "mistral", "openrouter", "xai"]],
+    ai_settings("provider/ollama", json={"enabled": True, "provider": "ollama", "api_key": "x"}),
+    ai_settings("provider/wrong case", json={"enabled": True, "provider": "OpenAI", "api_key": "x"}),
+    ai_settings("provider/number", json={"enabled": True, "provider": 1, "api_key": "x"}),
+    ai_settings("provider/array", json={"enabled": True, "provider": ["openai"], "api_key": "x"}),
+    ai_settings("empty", json={}),
+    ai_settings("enabled/text true", json={"enabled": "true", "provider": "openai"}),
+    ai_settings("enabled/float", json={"enabled": 1.0, "provider": "openai", "api_key": "x"}),
+    ai_settings("enabled/zero", json={"enabled": 0, "provider": "openai", "api_key": "x"}),
+    ai_settings("enabled/array", json={"enabled": [], "provider": "openai", "api_key": "x"}),
+    ai_settings("api_key/number", json={"enabled": False, "provider": "openai", "api_key": 123}),
+    ai_settings("api_key/array", json={"enabled": True, "provider": "openai", "api_key": []}),
+    ai_settings("api_key/too long", json={"enabled": True, "provider": "openai", "api_key": "k" * 501}),
+    ai_settings("api_key/longest", json={"enabled": True, "provider": "openai", "api_key": "k" * 500}),
+    ai_settings("user", json={"enabled": True, "provider": "openai", "api_key": "nope"}, auth="alice"),
+    ai_settings("user/invalid", json={"enabled": True, "provider": "ollama"}, auth="alice"),
+    ai_settings("manager", json={"enabled": True, "provider": "openai", "api_key": "nope"}, auth="bob"),
+    ai_settings("guest role", json={"enabled": True, "provider": "openai", "api_key": "nope"}, auth="gina"),
+    ai_settings("other organization", json={"enabled": True, "provider": "xai", "api_key": "carol-key"},
+                auth="carol"),
+    ai_settings("guest", json={"enabled": True, "provider": "openai", "api_key": "nope"}, auth=None),
+]
 
 
 # ListenBrainz and scrobbling (#128). Both apps talk to parity.py's fake ListenBrainz API, which accepts only
@@ -233,7 +288,7 @@ CASES += [
 
 # PHP keeps answering the methods Rust doesn't serve on the paths Rust serves (rust/src/http/proxy.rs's
 # SERVED_BY_RUST): a GET of a path PHP has only other routes on (its 404), other methods (its 405) and CORS
-# preflights (its 204), for the routes of #128, #129, #136, #137 and #138, and broadcasting auth (#67).
+# preflights (its 204), for the routes of #128, #129, #136, #137, #138 and #142, and broadcasting auth (#67).
 PREFLIGHT = {"Origin": "http://elsewhere.test", "Access-Control-Request-Method": "POST"}
 for path, name, served in [
     ("/api/listenbrainz/token", "listenbrainz/token", {"POST", "DELETE"}),
@@ -244,6 +299,7 @@ for path, name, served in [
     ("/lastfm/callback", "lastfm/callback", {"GET"}),
     ("/itunes/song/{{album.sigur}}", "itunes/song", {"GET"}),
     ("/api/settings/youtube", "youtube/settings", {"PUT"}),
+    ("/api/settings/ai", "ai/settings", {"PUT"}),
     ("/api/youtube/search/song/{{song.sigur}}", "youtube/search", {"GET"}),
     ("/api/broadcasting/auth", "broadcasting/auth", {"POST"}),
     ("/api/artists/{{artist.sigur}}/events", "artist-events", {"GET"}),

@@ -87,13 +87,13 @@ OVERRIDES: dict[str, dict] = {
     "GET auth/google/callback": {"compare": "status"},
     # Rust serves it (#129); its 501 runs as in production, since PHP's debug mode adds the trace to the JSON.
     "GET api/lastfm/authorization-url/admin": {"env": {"APP_DEBUG": "false"}},
-    # Rust serves the media browser (#216), themes (#161) and hidden songs (#156): without Plus, PHP's debug mode adds
-    # the trace to the 404.
+    # Rust serves the media browser (#216), themes (#161), hidden songs (#156) and the AI settings (#142): without Plus,
+    # PHP's debug mode adds the trace to the 404.
     **{f"{route}/admin": {"env": {"APP_DEBUG": "false"}}
        for route in ["GET api/browse/folders", "GET api/browse/songs", "GET api/songs/in-folder",
                      "POST api/songs/by-folders", "GET api/themes", "POST api/themes",
                      "DELETE api/themes/{theme}", "GET api/songs/hidden", "POST api/songs/hide",
-                     "POST api/songs/unhide"]},
+                     "POST api/songs/unhide", "PUT api/settings/ai"]},
     # Rust serves it (#42); PHP's debug mode adds the trace of RestrictPlusFeatures' or the missing analysis' 404.
     "GET api/songs/{song}/waveform/admin": {"env": {"APP_DEBUG": "false"}},
     # Rust serves it (#215); without `limit` PHP fails with a TypeError, whose trace debug mode adds.
@@ -106,7 +106,7 @@ OVERRIDES: dict[str, dict] = {
 # Routes Rust serves aren't passed through, so --strict leaves out the headers only the frameworks differ in.
 for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key", "DELETE api/lastfm/disconnect",
               "GET lastfm/callback", "GET itunes/song/{album}", "POST api/broadcasting/auth",
-              "PUT api/settings/youtube", "GET api/youtube/search/song/{song}", "GET api/me",
+              "PUT api/settings/youtube", "PUT api/settings/ai", "GET api/youtube/search/song/{song}", "GET api/me",
               "GET api/me/library-statistics", "GET api/browse/folders", "GET api/browse/songs",
               "GET api/songs/in-folder", "POST api/songs/by-folders", "POST api/songs/{song}/scrobble",
               "POST api/listenbrainz/token", "DELETE api/listenbrainz/token",

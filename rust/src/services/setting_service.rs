@@ -1,8 +1,13 @@
-//! `App\Services\SettingService`'s branding read and the `koel_branding()` helper. Settings
-//! themselves are [`Setting::get`] and [`Setting::set`]; the AI settings belong to section #8.
+//! `App\Services\SettingService`: the branding read and the `koel_branding()` helper, and the AI
+//! settings (`getAiSettings`, `updateAiSettings`, with `App\Values\AiSettings`). Settings
+//! themselves are [`Setting::get`] and [`Setting::set`]. An organization's AI settings live in its
+//! `ai` setting as `{"enabled", "provider", "api_key"}`, the key as PHP's `Crypt::encryptString`,
+//! so each backend reads what the other saved.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
+use crate::ai::Lab;
+use crate::helpers::php;
 use crate::models::{Organization, Setting};
 use crate::repositories::organizations;
 use crate::services::license;
@@ -24,4 +29,93 @@ pub async fn get_branding(organization: &Organization) -> laravel::Result<Brandi
 /// `koel_branding()`: the branding of the organization the request is for.
 pub async fn koel_branding() -> laravel::Result<Branding> {
     get_branding(&organizations::get_requested_organization().await?).await
+}
+
+const AI: &str = "ai";
+
+/// `App\Values\AiSettings`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AiSettings {
+    pub enabled: bool,
+    pub provider: Option<Lab>,
+    /// The decrypted key; `None` when there is none, it's falsy to PHP, or it doesn't decrypt.
+    pub api_key: Option<String>,
+}
+
+impl AiSettings {
+    pub fn is_usable(&self) -> bool {
+        self.enabled && self.provider.is_some() && self.api_key.is_some()
+    }
+
+    /// `toArrayWithoutApiKey()`.
+    pub fn to_array_without_api_key(&self) -> Value {
+        json!({
+            "enabled": self.enabled,
+            "provider": self.provider.map(Lab::value),
+            "has_api_key": self.api_key.is_some(),
+        })
+    }
+}
+
+/// `getAiSettings`.
+pub async fn get_ai_settings(organization: &Organization) -> laravel::Result<AiSettings> {
+    // `Arr::wrap`: anything but an object has none of the keys.
+    let stored = match Setting::get(AI, Some(organization)).await? {
+        Some(Value::Object(fields)) => fields,
+        _ => Default::default(),
+    };
+    let field = |name: &str| stored.get(name).filter(|value| !value.is_null());
+
+    let provider = match field("provider") {
+        Some(Value::String(value)) => Lab::from_value(value),
+        _ => None,
+    };
+    let api_key = match field("api_key").filter(|value| php::truthy_value(value)) {
+        Some(encrypted) => decrypt_api_key(encrypted),
+        None => None,
+    };
+
+    Ok(AiSettings {
+        enabled: field("enabled").is_some_and(php::truthy_value),
+        provider,
+        api_key: api_key.filter(|key| php::truthy(key)),
+    })
+}
+
+fn decrypt_api_key(encrypted: &Value) -> Option<String> {
+    let decrypted = match encrypted {
+        Value::String(encrypted) => laravel::crypt::decrypt_string(encrypted).ok(),
+        _ => None,
+    };
+    if decrypted.is_none() {
+        tracing::warn!("The stored AI API key could not be decrypted, most likely because APP_KEY changed.");
+    }
+    decrypted
+}
+
+/// `updateAiSettings`: `api_key` is a new key, or `None` to keep the stored one; a changed
+/// provider drops the stored key.
+pub async fn update_ai_settings(
+    organization: &Organization,
+    enabled: bool,
+    provider: Lab,
+    api_key: Option<&str>,
+) -> laravel::Result<()> {
+    let current = get_ai_settings(organization).await?;
+    let api_key = match api_key {
+        Some(key) => Some(key.to_owned()),
+        None if current.provider == Some(provider) => current.api_key,
+        None => None,
+    };
+    let api_key = match api_key.filter(|key| php::truthy(key)) {
+        Some(key) => Some(laravel::crypt::encrypt_string(&key)?),
+        None => None,
+    };
+
+    Setting::set(
+        AI,
+        json!({ "enabled": enabled, "provider": provider.value(), "api_key": api_key }),
+        Some(organization),
+    )
+    .await
 }

@@ -79,6 +79,7 @@ const SERVED_BY_RUST: &[(&str, &[Method])] = &[
     ("/lastfm/callback", &[Method::GET]),
     ("/itunes/song/{album}", &[Method::GET]),
     ("/api/settings/youtube", &[Method::PUT]),
+    ("/api/settings/ai", &[Method::PUT]),
     ("/api/youtube/search/song/{song}", &[Method::GET]),
     ("/api/albums", &[Method::GET]),
     ("/api/albums/random", &[Method::GET]),
