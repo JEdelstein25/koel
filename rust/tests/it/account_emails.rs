@@ -2,9 +2,9 @@
 //! tests/Feature/KoelPlus/BrandedEmailTest.php, plus each email sent through the `smtp` mailer to
 //! Mailpit (SMTP on 127.0.0.1:1025, API on 8025) with PHP's subjects and links.
 //!
-//! SecurityNoticesTest reaches the notices through the password, user, reset and command routes,
-//! which aren't on Rust yet; the tasks that port those routes assert the notices there. Here the
-//! notices are sent through the service the routes call.
+//! SecurityNoticesTest reaches the notices through the password, user, reset and command routes:
+//! the own password change and the reset are asserted in auth.rs and password_reset.rs, an
+//! admin's change and the command here, and the other notices through the service directly.
 
 use std::sync::Arc;
 
@@ -16,7 +16,7 @@ use app::mail::users::{
 };
 use app::models::{Organization, Setting, User};
 use app::services::license::LicenseStatus;
-use app::services::security_notice_service;
+use app::services::{security_notice_service, token_manager};
 use laravel::http::client;
 use laravel::mail::{self, Mailable};
 use laravel::model::create;
@@ -91,6 +91,51 @@ async fn notice_a_password_change(_app: Application) -> laravel::Result<()> {
 
     mail.assert_queued_where::<PasswordChanged>(|queued| {
         queued.has_to("alice@koel.test") && queued.mailable().user.id == user.id
+    });
+    Ok(())
+}
+
+/// SecurityNoticesTest's noticePasswordChangeByAnAdmin and stayQuietWhenAnAdminLeavesThePasswordAlone.
+#[laravel::test(app = smtp_app)]
+async fn notice_an_admins_password_change_only(app: Application) -> laravel::Result<()> {
+    let user = create_user("alice@koel.test").await?;
+    let admin = User::factory().admin().create().await?;
+    let token = token_manager::create_token(&admin, &["*"]).await?.plain_text_token;
+    let path = format!("/api/users/{}", user.public_id.as_deref().unwrap());
+    let mail = mail::fake();
+
+    app.put(&path)
+        .token(&token)
+        .json(json!({ "name": "Someone Else", "email": "alice@koel.test", "role": "user" }))
+        .await
+        .assert_ok();
+    mail.assert_nothing_sent();
+
+    app.put(&path)
+        .token(&token)
+        .json(json!({ "name": "Alice", "email": "alice@koel.test", "password": "new-secret-1234", "role": "user" }))
+        .await
+        .assert_ok();
+    mail.assert_queued_where::<PasswordChanged>(|queued| {
+        queued.has_to("alice@koel.test") && queued.mailable().user.id == user.id
+    });
+    Ok(())
+}
+
+/// SecurityNoticesTest's noticePasswordChangeFromTheCommandLine.
+#[laravel::test(app = smtp_app)]
+async fn notice_a_password_change_from_the_command_line(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let mail = mail::fake();
+
+    app.command("koel:admin:change-password")
+        .expects_password("Your desired password", "new-password")
+        .expects_password("Again, just to be sure", "new-password")
+        .await
+        .assert_successful();
+
+    mail.assert_queued_where::<PasswordChanged>(|queued| {
+        queued.has_to(&admin.email) && queued.mailable().user.id == admin.id
     });
     Ok(())
 }
