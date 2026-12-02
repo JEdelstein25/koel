@@ -4,6 +4,7 @@ use laravel::db::{self, Builder, Driver, col};
 
 use super::{Viewer, albums, descending, order};
 use crate::models::Artist;
+use crate::repositories::pagination::SortKey;
 
 /// `ArtistBuilder::SORT_COLUMNS_NORMALIZE_MAP`.
 pub const SORT_COLUMNS_NORMALIZE_MAP: [(&str, &str); 3] = [
@@ -200,4 +201,22 @@ pub fn with_user_context(query: Builder, viewer: &Viewer, context: UserContext) 
         .when(context.play_count, |query| with_play_count(query, viewer, false))
         .scope(|query| super::with_rating_join(query, "artists", "artist", viewer))
         .when(context.album_cover, |query| with_album_cover(query, viewer))
+}
+
+/// The key [`sort`] orders by, named as PHP's ordering names it, which is what a cursor stores.
+/// `favorite` and `rating` are the aliases [`with_user_context`] selects.
+pub fn sort_keys(column: &str, direction: &str) -> laravel::Result<Vec<SortKey>> {
+    let column = super::sort_column(&SORT_COLUMNS_NORMALIZE_MAP, &VALID_SORT_COLUMNS, column)?;
+    let desc = descending(direction)?;
+
+    Ok(vec![match column {
+        "favorite" => SortKey::alias(
+            "favorite",
+            "CASE WHEN favorites.created_at IS NULL THEN false ELSE true END",
+            desc,
+            false,
+        ),
+        "rating" => SortKey::alias("rating", "COALESCE(artist_ratings.rating, 0)", desc, false),
+        column => SortKey::column(column, desc),
+    }])
 }

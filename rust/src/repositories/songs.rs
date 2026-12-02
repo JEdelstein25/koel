@@ -843,6 +843,38 @@ pub async fn get_in_folder(folder_id: Option<&str>, limit: u64, viewer: &Viewer)
     get(query.order_by("songs.path"), viewer).await
 }
 
+/// Up to `limit` songs in the folders at `paths` or below them, by path or in random order. An
+/// empty path (or `/`) is the media root, which takes every song.
+pub async fn get_under_paths(
+    paths: &[Option<&str>],
+    limit: u64,
+    random: bool,
+    viewer: &Viewer,
+) -> laravel::Result<Vec<SongRow>> {
+    let paths: Vec<&str> = paths
+        .iter()
+        .map(|path| path.unwrap_or_default().trim_matches('/'))
+        .collect();
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let mut query = in_context(viewer, Some(PlayableType::Song));
+    if !paths.contains(&"") {
+        let folders = super::folders::get_by_paths(&paths, viewer.user_id).await?;
+        let folder_ids: Vec<String> = folders.iter().map(|folder| folder.id.to_string()).collect();
+        let ids = super::folders::get_ids_including_descendants(&folder_ids).await?;
+        query = query.filter(is_in("songs.folder_id", &ids));
+    }
+    let query = if random {
+        query.order_by(db::random())
+    } else {
+        query.order_by("songs.path")
+    };
+
+    get(query.limit(limit), viewer).await
+}
+
 /// Songs whose lyrics match: a full-text match on MySQL and PostgreSQL (its `english`
 /// configuration, as Laravel's `whereFullText`), a substring on SQLite.
 pub async fn search_by_lyrics(lyrics: &str, limit: u64, viewer: &Viewer) -> laravel::Result<Vec<SongRow>> {

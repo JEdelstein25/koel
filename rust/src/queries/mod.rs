@@ -305,7 +305,7 @@ impl<M: FromRow> FromRow for InUserContext<M> {
 }
 
 /// A sum of a float column, which PostgreSQL and MySQL may return as a decimal.
-fn number(row: &AnyRow, name: &str) -> laravel::Result<f64> {
+pub(crate) fn number(row: &AnyRow, name: &str) -> laravel::Result<f64> {
     if let Ok(value) = row.try_get::<Option<f64>>(name) {
         return Ok(value.unwrap_or(0.0));
     }

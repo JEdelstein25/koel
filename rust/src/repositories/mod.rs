@@ -6,8 +6,24 @@ use std::collections::HashMap;
 use futures_util::stream::{self, BoxStream, StreamExt, TryStreamExt};
 use laravel::db::{Builder, col};
 
+pub mod albums;
+pub mod artists;
+pub mod duplicate_uploads;
+pub mod folders;
+pub mod genres;
+pub mod organizations;
 pub mod pagination;
+pub mod playlist_folders;
+pub mod playlists;
+pub mod plays;
+pub mod podcasts;
+pub mod radio_stations;
+pub mod scanned_files;
+pub mod settings;
 pub mod songs;
+pub mod themes;
+pub mod transcodes;
+pub mod users;
 
 /// `Repository::SEARCH_CANDIDATE_LIMIT`: how many matches a search asks the engine for before it
 /// applies the access rules.

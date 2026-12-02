@@ -4,6 +4,7 @@ use laravel::db::{self, Builder, Condition, col};
 
 use super::{Viewer, descending, order};
 use crate::models::{Album, Artist};
+use crate::repositories::pagination::SortKey;
 
 /// `AlbumBuilder::SORT_COLUMNS_NORMALIZE_MAP`.
 pub const SORT_COLUMNS_NORMALIZE_MAP: [(&str, &str); 6] = [
@@ -146,5 +147,33 @@ pub fn sort<M>(query: Builder<M>, column: &str, direction: &str) -> laravel::Res
     Ok(match column {
         "albums.artist_name" | "albums.year" | "favorite" => query.order_by("albums.name"),
         _ => query,
+    })
+}
+
+/// The keys [`sort`] orders by, named as PHP's orderings name them, which is what a cursor stores.
+/// `favorite`, `length` and `rating` are the aliases [`with_user_context`] selects.
+pub fn sort_keys(column: &str, direction: &str) -> laravel::Result<Vec<SortKey>> {
+    let column = super::sort_column(&SORT_COLUMNS_NORMALIZE_MAP, &VALID_SORT_COLUMNS, column)?;
+    let desc = descending(direction)?;
+    let leading = match column {
+        "favorite" => SortKey::alias(
+            "favorite",
+            "CASE WHEN favorites.created_at IS NULL THEN false ELSE true END",
+            desc,
+            false,
+        ),
+        "length" => SortKey::alias(
+            "length",
+            "SELECT COALESCE(SUM(length), 0) FROM songs WHERE songs.album_id = albums.id",
+            desc,
+            false,
+        ),
+        "rating" => SortKey::alias("rating", "COALESCE(album_ratings.rating, 0)", desc, false),
+        column => SortKey::column(column, desc),
+    };
+
+    Ok(match column {
+        "albums.artist_name" | "albums.year" | "favorite" => vec![leading, SortKey::column("albums.name", false)],
+        _ => vec![leading],
     })
 }
