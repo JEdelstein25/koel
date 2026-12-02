@@ -212,3 +212,18 @@ async fn requests_see_the_identifier_their_test_froze(app: Application) {
         .await
         .assert_json(json!({ "uuid": "22222222-2222-2222-2222-222222222222" }));
 }
+
+/// `json_encode` prints floats as PHP's does (recorded from PHP 8.4), and leaves numbers inside
+/// strings alone.
+#[test]
+fn json_encode_prints_floats_as_php_does() {
+    let value = json!({
+        "a\"1.5e3\\": "1.5e3 / é",
+        "n": [1e16, 1e17, 0.0001, 0.00001, 0.000123, 123456789012345678.0, 1.5e300, -1.0e-5, 5e-324, -0.0, 7.0, 0.1, 3],
+    });
+
+    assert_eq!(
+        helpers::json_encode(&value),
+        r#"{"a\"1.5e3\\":"1.5e3 \/ \u00e9","n":[10000000000000000,1.0e+17,0.0001,1.0e-5,0.000123,1.2345678901234568e+17,1.5e+300,-1.0e-5,5.0e-324,-0,7,0.1,3]}"#
+    );
+}

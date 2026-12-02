@@ -360,6 +360,55 @@ pub(crate) fn float_to_string(value: f64) -> String {
     }
 }
 
+/// A float as PHP prints it (`zend_gcvt`): `(string) $float` with `precision` 14 is
+/// `float_repr(value, Some(14), 'E')`, and `json_encode` (`serialize_precision` -1, the shortest
+/// text that reads back the same) is `float_repr(value, None, 'e')`. Exponent notation starts below
+/// 1e-4 and at 1e+P (P is the precision, or 17 for the shortest), with at least one decimal in the
+/// mantissa (`1.0e-5`) and a signed exponent; whole numbers print without a fraction.
+pub(crate) fn float_repr(value: f64, precision: Option<usize>, exponent_char: char) -> String {
+    if value == 0.0 {
+        return if value.is_sign_negative() { "-0" } else { "0" }.to_owned();
+    }
+    if value.is_nan() {
+        return "NAN".to_owned();
+    }
+    if value.is_infinite() {
+        return if value < 0.0 { "-INF" } else { "INF" }.to_owned();
+    }
+
+    // The significant digits and the decimal exponent of the first one.
+    let scientific = match precision {
+        Some(precision) => format!("{:.*e}", precision.saturating_sub(1), value.abs()),
+        None => format!("{:e}", value.abs()),
+    };
+    let (mantissa, exponent) = scientific.split_once('e').expect("`{:e}` writes an exponent");
+    let exponent: i32 = exponent.parse().expect("`{:e}` writes an integer exponent");
+    let digits = mantissa.replace('.', "");
+    let digits = digits.trim_end_matches('0');
+    let digits = if digits.is_empty() { "0" } else { digits };
+    let limit = precision.map_or(17, |precision| i32::try_from(precision).unwrap_or(i32::MAX));
+    let sign = if value < 0.0 { "-" } else { "" };
+
+    if exponent < -4 || exponent >= limit {
+        let (first, rest) = digits.split_at(1);
+        let rest = if rest.is_empty() { "0" } else { rest };
+        let exponent_sign = if exponent < 0 { '-' } else { '+' };
+        return format!("{sign}{first}.{rest}{exponent_char}{exponent_sign}{}", exponent.abs());
+    }
+
+    let point = exponent + 1;
+    if point <= 0 {
+        let zeros = "0".repeat(usize::try_from(-point).unwrap_or_default());
+        return format!("{sign}0.{zeros}{digits}");
+    }
+    let point = usize::try_from(point).unwrap_or_default();
+    if digits.len() <= point {
+        format!("{sign}{digits}{}", "0".repeat(point - digits.len()))
+    } else {
+        format!("{sign}{}.{}", &digits[..point], &digits[point..])
+    }
+}
+
 /// PHP's `rawurlencode()`: letters, digits, and `-_.~` stay, and every other byte is
 /// percent-encoded, a space included.
 pub(crate) fn rawurlencode(value: &str) -> String {

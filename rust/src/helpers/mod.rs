@@ -471,36 +471,44 @@ pub fn find_ffmpeg_path() -> Option<PathBuf> {
 }
 
 /// PHP's `json_encode($value)` with its default flags, which is how Eloquent's JSON casts write a
-/// column: `/` escaped as `\/`, every non-ASCII character as a `\u` escape, and floats with no
-/// fractional part written as integers (`7.0` is `7`), since `JSON_PRESERVE_ZERO_FRACTION` is off.
+/// column: `/` escaped as `\/`, every non-ASCII character as a `\u` escape, and floats as PHP
+/// prints them ([`php::float_repr`]): with no fractional part written as integers (`7.0` is `7`),
+/// since `JSON_PRESERVE_ZERO_FRACTION` is off, and small or large ones as `1.0e-5`.
 pub fn json_encode(value: &serde_json::Value) -> String {
-    fn whole_floats_as_integers(value: &serde_json::Value) -> serde_json::Value {
-        use serde_json::Value;
-
-        match value {
-            Value::Number(number) if number.is_f64() => match number.as_f64() {
-                #[allow(
-                    clippy::cast_possible_truncation,
-                    reason = "only whole floats PHP prints as integers"
-                )]
-                Some(float) if float.fract() == 0.0 && float.abs() < 1e15 => Value::from(float as i64),
-                _ => value.clone(),
-            },
-            Value::Array(items) => Value::Array(items.iter().map(whole_floats_as_integers).collect()),
-            Value::Object(map) => Value::Object(
-                map.iter()
-                    .map(|(key, value)| (key.clone(), whole_floats_as_integers(value)))
-                    .collect(),
-            ),
-            _ => value.clone(),
-        }
-    }
-
-    let buffer = serde_json::to_vec(&whole_floats_as_integers(value)).expect("a JSON value serializes");
+    let buffer = serde_json::to_vec(value).expect("a JSON value serializes");
+    let text = String::from_utf8(buffer).expect("serde_json writes UTF-8");
 
     // Outside strings, JSON is ASCII without `/`, so this only escapes characters inside strings...
-    let mut json = String::with_capacity(buffer.len());
-    for character in String::from_utf8(buffer).expect("serde_json writes UTF-8").chars() {
+    let mut json = String::with_capacity(text.len());
+    let mut characters = text.chars().peekable();
+    let (mut in_string, mut escaped) = (false, false);
+    while let Some(character) = characters.next() {
+        if !in_string && (character == '-' || character.is_ascii_digit()) {
+            // ...and rewrites the floats among the numbers.
+            let mut number = String::from(character);
+            while let Some(&next) = characters
+                .peek()
+                .filter(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-'))
+            {
+                number.push(next);
+                characters.next();
+            }
+            match number.contains(['.', 'e', 'E']).then(|| number.parse::<f64>()) {
+                Some(Ok(float)) => json.push_str(&php::float_repr(float, None, 'e')),
+                _ => json.push_str(&number),
+            }
+            continue;
+        }
+        match character {
+            '"' if !escaped => in_string = !in_string,
+            '\\' if in_string && !escaped => {
+                escaped = true;
+                json.push(character);
+                continue;
+            }
+            _ => {}
+        }
+        escaped = false;
         match character {
             '/' => json.push_str("\\/"),
             character if character.is_ascii() => json.push(character),

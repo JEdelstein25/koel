@@ -60,6 +60,8 @@ struct ClientMethod(Method);
 const SERVED_BY_RUST: &[(&str, &[Method])] = &[
     ("/api/me", &[Method::GET, Method::POST, Method::PUT, Method::DELETE]),
     ("/api/me/preferences", &[Method::PATCH]),
+    ("/api/me/equalizer-presets", &[Method::POST]),
+    ("/api/me/equalizer-presets/{id}", &[Method::DELETE]),
     ("/api/email-change/confirm/{user}", &[Method::POST]),
     ("/api/me/otp", &[Method::POST]),
     ("/api/me/subsonic-api-key/regenerate", &[Method::POST]),

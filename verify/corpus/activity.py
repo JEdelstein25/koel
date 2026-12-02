@@ -52,6 +52,54 @@ NO_DEBUG = {"APP_DEBUG": "false"}  # PHP's debug mode adds the exception and tra
 
 SONGS = ["{{song.sigur}}", "{{song.sakamoto}}"]
 
+
+def equalizer(case: str, **body) -> Case:
+    """POST me/equalizer-presets with a valid body changed by `body` (None removes a field)."""
+    data = {"name": "Odd", "preamp": 0, "gains": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], **body}
+    return write("/api/me/equalizer-presets", json={k: v for k, v in data.items() if v is not None},
+                 name=f"me/equalizer-presets store {case}", scrub=[ULID])
+
+
+# #160: StoreEqualizerPresetRequest's quirks (every failing rule reported, sizes as a value, a count or a text's
+# length, `(string)` floats at 14 digits, gains as an object) and where presets sort among admin's.
+EQUALIZER_ODD_INPUTS = [
+    equalizer("numeric text", name="  Padded  ", preamp=" 1.5 ", gains=["1", " 2 ", "3.0", "+4", "5.", ".5", "1e1",
+                                                                       "-0", "-20", "20"]),
+    equalizer("tiny and boundary floats", preamp=0.00001, gains=[1e-7, -2.5e-5, 0.0001, 19.999999999999,
+                                                                  20.00000000000001, 0, 0, 0, 0, -0.0]),
+    equalizer("gains as an object", gains={str(i): i for i in range(10)}),
+    equalizer("sorted before uppercase", name="_underscore"),
+    equalizer("sorted after letters", name="Ébène"),
+    equalizer("case-insensitive sort", name="parity preset"),
+    write("/api/me/equalizer-presets", form={"name": "Form", "preamp": "2", "gains[]": [str(i) for i in range(10)]},
+          name="me/equalizer-presets store form body", scrub=[ULID]),
+    write("/api/me/equalizer-presets", json={"name": "Alice", "preamp": 0, "gains": [0] * 10}, auth="alice",
+          name="me/equalizer-presets store as alice", scrub=[ULID]),
+    write("/api/me/equalizer-presets", json={"name": "Guest", "preamp": 0, "gains": [0] * 10}, auth=None,
+          name="me/equalizer-presets store as guest"),
+    write("/api/me/equalizer-presets", json={}, name="me/equalizer-presets store 422 empty"),
+    equalizer("422 blank", name="   ", preamp="", gains=[]),
+    equalizer("422 not strings or arrays", name=5, preamp=True, gains="abcdefghij"),
+    equalizer("422 arrays", name=["x"], preamp=list(range(25)), gains=1234567890),
+    equalizer("422 long text", name={"a": 1}, preamp="abcdefghijklmnopqrstuvwxyz", gains=1.23456789),
+    equalizer("422 out of range", preamp="20.0000000000000000001", gains=[50, -21, "1e2000", "1e-1001", 20.0001,
+                                                                         [1], [], None, "x", {"a": 1, "b": 2}]),
+    equalizer("422 eleven gains", preamp=-50, gains=[0] * 11),
+    equalizer("422 odd keys", gains={"myKey": "x", "a.b": 1, "": 2, "with space": None, "c.d": "y",
+                                     **{str(i): 0 for i in range(5)}}),
+    equalizer("422 empty key", gains={"": "x", "a.b": 1, **{str(i): 0 for i in range(8)}}),
+    write("/api/me/equalizer-presets/{{equalizer_preset.admin}}", "DELETE", auth="alice",
+          name="me/equalizer-presets destroy another user's preset"),
+    write("/api/me/equalizer-presets/{{equalizer_preset.admin}}", "DELETE", auth=None,
+          name="me/equalizer-presets destroy as guest"),
+    write("/api/me/equalizer-presets/parity%20equalizer%20preset", "DELETE",
+          name="me/equalizer-presets destroy encoded id"),
+    # The methods Rust doesn't serve on these paths stay PHP's (SERVED_BY_RUST).
+    Case("/api/me/equalizer-presets", name="me/equalizer-presets other methods/GET", env=NO_DEBUG),
+    write("/api/me/equalizer-presets/{{equalizer_preset.admin}}", "PUT", json={"name": "X"},
+          name="me/equalizer-presets other methods/PUT", env=NO_DEBUG),
+]
+
 # #162: a subfolder of admin's folder holding the smart playlist, a second top-level folder of admin's, and a
 # folder of alice's.
 CHILD_FOLDER = "9b1e2c3d-0000-4000-8000-0000000000f1"
@@ -541,6 +589,7 @@ CASES = [
           name="me/equalizer-presets store 422"),
     write("/api/me/equalizer-presets/{{equalizer_preset.admin}}", "DELETE", name="me/equalizer-presets destroy"),
     write("/api/me/equalizer-presets/unknown", "DELETE", name="me/equalizer-presets destroy unknown"),
+    *EQUALIZER_ODD_INPUTS,
 
     # Themes (Plus), without PHP's debug mode, which adds a trace to the Community edition's 404s
     Case("/api/themes", name="themes", env=NO_DEBUG),
