@@ -2,6 +2,7 @@
 
 mod admin;
 mod announce_update;
+mod library;
 pub mod output;
 mod parity_scan_tags;
 mod podcasts_sync;

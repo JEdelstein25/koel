@@ -61,7 +61,9 @@ pub async fn delete_non_existing_records_post_scan(summary: &ScanSummary) -> lar
         library_summary_service::mark_library_changed().await?;
     }
 
-    library_manager::prune().await
+    library_manager::prune(false).await?;
+
+    Ok(())
 }
 
 /// `WriteScanLog`: writes the scan's errors, or every result when `SYNC_LOG_LEVEL` is `all`, to

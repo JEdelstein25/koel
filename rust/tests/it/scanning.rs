@@ -1278,7 +1278,7 @@ async fn parallel_scans_write_the_same_rows_as_sequential_ones(_app: Application
     for jobs in [1, 4] {
         laravel::db::table("songs").delete().await?;
         laravel::db::table("folders").delete().await?;
-        library_manager::prune().await?;
+        library_manager::prune(false).await?;
 
         let summary = directory_scanner::scan(&fixtures, &config, jobs, |_| {}).await?;
         snapshots.push((summary.success_count, summary.error_count, library_snapshot().await?));

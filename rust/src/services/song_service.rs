@@ -1,5 +1,6 @@
 //! The scan functions of `App\Services\SongService` (`createOrUpdateSongFromScan` and its helpers)
-//! and `App\Services\Concerns\ScansAndStoresSong`: turning a scanned file into library rows.
+//! and `App\Services\Concerns\ScansAndStoresSong`: turning a scanned file into library rows, plus
+//! `fillMissingFileSize`.
 
 use std::path::Path;
 
@@ -452,4 +453,28 @@ async fn number_labeled_tracks_in_label_order(album: &Album, disc: i32) -> larav
 
 fn to_i32(value: i64) -> i32 {
     i32::try_from(value).unwrap_or(if value < 0 { i32::MIN } else { i32::MAX })
+}
+
+/// `fillMissingFileSize`: records the size of the song's file, saved without the song's events
+/// (`updateQuietly`). Returns whether the file was found.
+///
+/// # Errors
+///
+/// Fails when the song's storage isn't ported yet, or the storage or database fails.
+pub async fn fill_missing_file_size(song: &mut Song) -> laravel::Result<bool> {
+    let metadata = song.storage_metadata();
+    let Some(file_size) = crate::media::storage::make(song.storage)?
+        .file_size(metadata.path())
+        .await?
+    else {
+        return Ok(false);
+    };
+
+    update!(song {
+        file_size: Some(file_size as i64)
+    })
+    .quietly()
+    .await?;
+
+    Ok(true)
 }
