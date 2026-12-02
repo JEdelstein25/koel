@@ -62,7 +62,7 @@ pub async fn scan(
         on_progress(ScanProgress::PathsGathered(paths.len()));
 
         laravel::search::without_syncing(async || {
-            scan_paths(&paths, config, jobs, &mut recorder, &mut on_progress).await
+            Box::pin(scan_paths(&paths, config, jobs, &mut recorder, &mut on_progress)).await
         })
         .await?;
 
@@ -128,8 +128,8 @@ async fn finish(
     on_progress: &mut impl FnMut(ScanProgress<'_>),
 ) -> laravel::Result<()> {
     let result = match prepared {
-        Some(prepared) => handler.finish(prepared, config).await,
-        None => handler.handle(path, config).await,
+        Some(prepared) => Box::pin(handler.finish(prepared, config)).await,
+        None => Box::pin(handler.handle(path, config)).await,
     };
     on_progress(ScanProgress::Scanned(&result));
 

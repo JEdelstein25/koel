@@ -297,7 +297,8 @@ impl SongService {
 
     /// `ScansAndStoresSong::scanAndStore`, for uploads: scans the local copy, writes it as the
     /// owner's (public when they make uploads public), and points the song at its location in the
-    /// storage.
+    /// storage. Run it through [`scanning::thread::run`](crate::media::scanning::thread::run),
+    /// as every scan a request or job starts.
     ///
     /// # Errors
     ///

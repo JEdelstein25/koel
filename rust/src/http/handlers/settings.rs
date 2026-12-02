@@ -6,7 +6,7 @@
 //! them on the input after koel's `TrimStrings` and `ConvertEmptyStringsToNull`, every failure
 //! reported.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use laravel::http::{Request, Response};
 use laravel::prelude::*;
@@ -17,7 +17,7 @@ use crate::config::koel::Koel;
 use crate::helpers::php;
 use crate::http::normalize_input;
 use crate::media::scanning::configuration::ScanConfiguration;
-use crate::media::scanning::directory_scanner;
+use crate::media::scanning::{directory_scanner, thread};
 use crate::models::{Organization, Permission, User};
 use crate::rules::is_image_data;
 use crate::services::{license, setting_service};
@@ -55,8 +55,8 @@ pub async fn update_media_path(
         edition: license::edition().await?,
         ..ScanConfiguration::new(user.id)
     };
-    // Boxed: the scan's future is too big for a request task's stack.
-    Box::pin(directory_scanner::scan(Path::new(&directory), &config, 1, |_| {})).await?;
+    let directory = PathBuf::from(directory);
+    thread::run(move || async move { directory_scanner::scan(&directory, &config, 1, |_| {}).await }).await?;
 
     Ok(StatusCode::NO_CONTENT.into_response())
 }

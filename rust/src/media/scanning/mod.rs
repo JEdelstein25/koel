@@ -8,6 +8,7 @@ pub mod file_handler;
 pub mod recorder;
 pub mod result;
 pub mod tags;
+pub mod thread;
 pub mod watch_record;
 
 pub use configuration::ScanConfiguration;

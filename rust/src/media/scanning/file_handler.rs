@@ -94,8 +94,9 @@ impl IndividualFileHandler {
         config: &ScanConfiguration,
     ) -> laravel::Result<ScanResult> {
         let info = read.await.map_err(|error| laravel::Error::msg(error.to_string()))??;
-        let song = self.songs.create_or_update_song_from_scan(&info, config).await?;
-        transcode_and_analyze_song(&song, Path::new(&info.path)).await;
+        // Boxed, as are the scan's other large futures, so a debug build's poll frames stay small.
+        let song = Box::pin(self.songs.create_or_update_song_from_scan(&info, config)).await?;
+        Box::pin(transcode_and_analyze_song(&song, Path::new(&info.path))).await;
 
         Ok(ScanResult::success(info.path))
     }

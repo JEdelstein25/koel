@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use app::enums::Edition;
 use app::media::scanning::completion::MediaScanCompleted;
-use app::models::{Organization, Setting, User};
+use app::models::{Organization, Setting, Song, User};
 use app::services::license::LicenseStatus;
 use app::services::{setting_service, token_manager};
 use laravel::event;
@@ -72,15 +72,21 @@ async fn save_the_media_path_and_scan_it(app: Application) -> laravel::Result<()
     let path = std::fs::canonicalize(media.path())?.to_string_lossy().into_owned();
     let admin = User::factory().admin().create().await?;
 
-    // Repeated and trailing separators go. The folder is empty: scanning songs through a request
-    // needs more than a test thread's 2 MB stack in a debug build, so the parity check's
-    // `admin/media-path/new-song` covers the songs a scan writes (public, owned by the admin).
+    let _images = storage::fake("images")?;
+    std::fs::copy(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/songs/full.mp3"),
+        media.path().join("full.mp3"),
+    )?;
+
+    // Repeated and trailing separators go. New songs are public and owned by the admin.
     put(&app, "/api/settings/media-path", &admin, json!({ "path": format!("{path}//") }))
         .await?
         .assert_status(204);
 
     assert_eq!(media_path_setting().await?, Some(json!(path)));
     events.assert_dispatched::<MediaScanCompleted>();
+    let song = Song::query().first_or_fail().await?;
+    assert_eq!((song.owner_id, song.is_public), (Some(admin.id), true));
 
     Ok(())
 }
