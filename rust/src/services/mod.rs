@@ -2,6 +2,7 @@
 
 pub mod integrations;
 pub mod network;
+pub mod personal_data;
 pub mod rich_text_sanitizer;
 pub mod safe_http;
 pub mod security_notice_service;
