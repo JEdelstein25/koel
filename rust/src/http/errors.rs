@@ -51,6 +51,16 @@ fn respond(mut response: Response, error: &laravel::Error, request: &Request, de
         return response;
     }
 
+    if !expects_json(request)
+        && error
+            .chain()
+            .next()
+            .is_some_and(|outer| outer.to_string() == MODEL_NOT_FOUND)
+    {
+        let message = error.chain().last().map(ToString::to_string).unwrap_or_default();
+        return not_found_page(&message);
+    }
+
     if error.is::<TooManyAttempts>()
         || error
             .chain()
@@ -146,6 +156,15 @@ pub fn route_model_not_found(request: &Request, model: &str, id: &str) -> larave
     let mut page = not_found_page(&message);
     page.extensions_mut().insert(SkipBuildHeader);
     Ok(page)
+}
+
+/// The context that marks [`model_not_found_error`]'s error.
+const MODEL_NOT_FOUND: &str = "a lookup found no model";
+
+/// PHP's `ModelNotFoundException` where only an error can be returned, such as in a request guard:
+/// rendered as [`model_not_found`] renders it, koel's 404 page with the message for a browser.
+pub fn model_not_found_error(model: &str, id: &str) -> laravel::Error {
+    laravel::abort_with(404, model_not_found_message(model, id)).context(MODEL_NOT_FOUND)
 }
 
 /// PHP's answer to a `findOrFail` in a controller, such as a repository's `getOne` of a model the

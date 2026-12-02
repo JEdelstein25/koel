@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use app::http::auth::{ApiToken, ApiTokenOrQuery, audio_token_user};
+use app::http::auth::{ApiToken, ApiTokenOrQuery, AudioRequest};
 use app::models::{PersonalAccessToken, User};
 use app::services::token_manager;
 use app::testing::SharedDatabase;
@@ -34,11 +34,10 @@ fn test_routes(route: &mut Router) {
                 Json(json!({ "id": user.id }))
             })
             .middleware(Authenticate::via::<ApiTokenOrQuery>());
-        // The token check of `audio.auth` on song.play, radio.stream and songs.download...
-        route.get("/play", async |request: Request| -> laravel::Result<Json<Value>> {
-            let user = audio_token_user(&request).await?.ok_or_else(|| laravel::abort(401))?;
-            Ok(Json(json!({ "id": user.id })))
-        });
+        // `audio.auth` on song.play, radio.stream and songs.download...
+        route
+            .get("/play", async |user: Authenticated<User>| Json(json!({ "id": user.id })))
+            .middleware(Authenticate::via::<AudioRequest>());
         // A route without auth, which still logs the token's user...
         route.get("/open", async || {
             Json(json!({ "user_id": laravel::context::get::<i64>("user_id") }))

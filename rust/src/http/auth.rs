@@ -9,8 +9,8 @@
 //!
 //! Protect a route the way PHP's `auth` middleware does with
 //! `Authenticate::via::<ApiToken>()` (or [`ApiTokenOrQuery`] on `iTunes.viewSong`): only tokens
-//! with the `*` ability pass, so the audio token gets the guest's `401`. `audio.auth` (#35) checks
-//! the `audio` ability with [`audio_token_user`].
+//! with the `*` ability pass, so the audio token gets the guest's `401`. PHP's `audio.auth` is
+//! `Authenticate::via::<AudioRequest>()`: a signed URL, or a token with the `audio` ability.
 
 use laravel::auth::RequestGuard;
 use laravel::container::singleton;
@@ -59,6 +59,42 @@ impl RequestGuard for ApiTokenOrQuery {
             .await?
             .filter(|found| found.token.can("*"))
             .map(|found| found.user))
+    }
+}
+
+/// PHP's `audio.auth` (app/Http/Middleware/AuthenticateAudioRequests.php) on `song.play`,
+/// `radio.stream` and `songs.download`, as `Authenticate::via::<AudioRequest>()`.
+///
+/// A URL signed by `audio_url_signer` (a relative signature, ignoring `time`) acts as the user its
+/// `user` parameter names; a signature of a user who no longer exists gets `firstOrFail`'s `404`,
+/// and one of a user pending deletion `abort(401)`. Any other request needs a token with the
+/// `audio` ability ([`audio_token_user`]), or gets `abort(401)`, which isn't the guest's `401` of
+/// `auth`: no redirect, Laravel's errors.401 page for a browser and `{"message": ""}` for JSON.
+#[singleton]
+pub struct AudioRequest;
+
+impl RequestGuard for AudioRequest {
+    type User = User;
+
+    async fn user(&self, request: &Request) -> laravel::Result<Option<User>> {
+        use crate::services::streamer::audio_url_signer::has_valid_relative_signature_while_ignoring;
+
+        if has_valid_relative_signature_while_ignoring(request, &["time"]) {
+            // `$request->string('user')`, so a URL without one looks up `''`...
+            let public_id = query_value(request, "user").unwrap_or_default();
+            let Some(user) = User::first_where(User::public_id.eq(public_id)).await? else {
+                return Err(super::errors::model_not_found_error("User", ""));
+            };
+            if user.is_pending_deletion() {
+                return Err(laravel::abort(401));
+            }
+            return Ok(Some(user));
+        }
+
+        match audio_token_user(request).await? {
+            Some(user) => Ok(Some(user)),
+            None => Err(laravel::abort(401)),
+        }
     }
 }
 
@@ -135,17 +171,20 @@ pub fn bearer_token(request: &Request) -> Option<&str> {
 /// `$request->query('api_token') ?: $request->query('t')`, the token of the routes that take it
 /// from the query.
 fn query_token(request: &Request) -> Option<String> {
-    let query = request.uri().query()?;
-    // PHP keeps the last of repeated keys, and reads `.` and spaces in a key as `_`...
-    let value = |name: &str| {
-        url::form_urlencoded::parse(query.as_bytes())
-            .filter(|(key, _)| key.replace(['.', ' '], "_") == name)
-            .last()
-            .map(|(_, value)| value.into_owned())
-            .filter(|value| php_truthy(value))
-    };
+    let value = |name: &str| query_value(request, name).filter(|value| php_truthy(value));
 
     value("api_token").or_else(|| value("t"))
+}
+
+/// `$request->query($name)` for a plain value: PHP keeps the last of repeated keys, and reads `.`
+/// and spaces in a key as `_`.
+fn query_value(request: &Request, name: &str) -> Option<String> {
+    let query = request.uri().query()?;
+
+    url::form_urlencoded::parse(query.as_bytes())
+        .filter(|(key, _)| key.replace(['.', ' '], "_") == name)
+        .last()
+        .map(|(_, value)| value.into_owned())
 }
 
 /// Whether PHP's `?:` keeps the string: anything but `""` and `"0"`.
