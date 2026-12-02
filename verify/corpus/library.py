@@ -361,13 +361,31 @@ CASES = [
     Case("/api/songs/{{song.noyear}}", name="song/hidden, no year or track"),
     Case("/api/songs/{{song.file.no-name}}", name="song/unknown artist"),
     Case("/api/songs/{{song.alice_private}}", auth="alice", name="song/own private song"),
-    Case("/api/songs/{{song.bob_private}}", auth="alice", name="song/private song of another user"),
-    Case("/api/songs/{{song.carol}}", name="song/of another organization"),
+    Case("/api/songs/{{song.bob_private}}", auth="alice", name="song/private song of another user",
+         env={"APP_DEBUG": "false"}),
+    Case("/api/songs/{{song.carol}}", name="song/of another organization",
+         env={"APP_DEBUG": "false"}),
     Case("/api/songs/{{episode.1}}", name="song/podcast episode"),
     Case("/api/songs/by-ids", method="POST", json={"songs": ["{{song.sigur}}", "{{song.motor}}"]},
          write=False, name="songs/by-ids"),
     Case("/api/songs/by-ids", method="POST", write=False, auth="alice", name="songs/by-ids with inaccessible ids",
          json={"songs": ["{{song.alice_private}}", "{{song.bob_private}}", "{{song.carol}}", "{{song.motor}}"]}),
+    # FetchSongsByIdsController reads `ids`; the two cases above send `songs`, which it ignores.
+    Case("/api/songs/by-ids", method="POST", json={"ids": ["{{song.sigur}}", "{{song.motor}}"]}, write=False,
+         unordered=["$"], name="songs/by-ids, ids"),
+    Case("/api/songs/by-ids", method="POST", write=False, auth="alice", unordered=["$"],
+         name="songs/by-ids, ids with inaccessible ids",
+         json={"ids": ["{{song.alice_private}}", "{{song.bob_private}}", "{{song.bob_public}}", "{{song.carol}}"]}),
+    Case("/api/songs/by-ids", method="POST", write=False, auth="bob", unordered=["$"],
+         name="songs/by-ids, ids as owner", json={"ids": ["{{song.bob_private}}", "{{song.alice_private}}"]}),
+    Case("/api/songs", query={"sort": "", "order": ""}, name="songs/blank sort and order 422"),
+    Case("/api/songs", query={"sort[]": "title", "cursor[]": "x"}, name="songs/array sort and cursor 422"),
+    Case("/api/songs", query={"sort": "title", "order": "asc", "cursor": "not-a-cursor"}, name="songs/garbage cursor"),
+    Case("/api/songs/{{song.bob_private}}", auth="bob", name="song/own private song as bob"),
+    Case("/api/songs/{{song.alice_private}}", auth="carol", name="song/private song of another organization",
+         env={"APP_DEBUG": "false"}),
+    Case("/api/songs/00000000-0000-0000-0000-000000000000", name="song/unknown 404", env={"APP_DEBUG": "false"}),
+    Case("/api/songs/not-a-uuid", name="song/not a UUID 404 (no route)", compare="status"),
 
     # ---- queue
     Case("/api/queue/fetch", query={"order": "rand", "limit": 500}, unordered=["$"], check=accessible(),
@@ -377,6 +395,18 @@ CASES = [
     Case("/api/queue/fetch", query={"order": "rand", "limit": 3}, compare="shape", check=accessible(),
          name="queue/fetch/random 3"),
     Case("/api/queue/fetch", query={"order": "asc", "limit": 10}, name="queue/fetch/missing sort 422"),
+    Case("/api/queue/fetch", name="queue/fetch/nothing 422"),
+    *[Case("/api/queue/fetch", query={"order": "rand", "limit": limit}, name=f"queue/fetch/limit {limit} 422")
+      for limit in ["abc", "0", "1.5", "05", "1e1", "-2"]],
+    Case("/api/queue/fetch", query={"order": "rand", "limit": "+2"}, compare="shape", check=accessible(),
+         name="queue/fetch/limit +2"),
+    Case("/api/queue/fetch", query={"order": "ASC", "limit": 2, "sort": "title"},
+         name="queue/fetch/upper-case order 422"),
+    Case("/api/queue/fetch", query={"order": "rand", "limit": 2, "sort": ""},
+         name="queue/fetch/random, blank sort 422"),
+    Case("/api/queue/fetch", query={"order": "asc", "limit": 2, "sort": ""}, name="queue/fetch/blank sort 422"),
+    Case("/api/queue/fetch", query={"order": "asc", "limit": 10, "sort": "title"}, auth="alice",
+         name="queue/fetch/title as alice"),
 
     # ---- albums
     *[Case("/api/albums", query={"sort": s, "order": o, **p}, name=f"albums/{kind}/{s}/{o}")
@@ -397,6 +427,9 @@ CASES = [
     Case("/api/albums/{{album.various}}/songs", name="album songs/compilation"),
     Case("/api/albums/{{album.filler}}/songs", name="album songs/two discs, NULL tracks"),
     Case("/api/albums/{{album.alice_private}}/songs", auth="bob", name="album songs/with a private song"),
+    Case("/api/albums/{{album.alice_private}}/songs", auth="alice", name="album songs/own private song"),
+    Case("/api/albums/{{album.carol}}/songs", name="album songs/of another organization"),
+    Case("/api/albums/nope/songs", name="album songs/unknown 404", env={"APP_DEBUG": "false"}),
 
     # ---- artists
     *[Case("/api/artists", query={"sort": s, "order": o, **p}, name=f"artists/{kind}/{s}/{o}",
@@ -418,6 +451,8 @@ CASES = [
     Case("/api/artists/{{artist.motor}}/songs", name="artist songs/motor, with a compilation song"),
     Case("/api/artists/{{artist.unknown}}/songs", name="artist songs/Unknown Artist"),
     Case("/api/artists/{{artist.bob_public}}/songs", auth="alice", name="artist songs/with a private song"),
+    Case("/api/artists/{{artist.carol}}/songs", name="artist songs/of another organization"),
+    Case("/api/artists/nope/songs", name="artist songs/unknown 404", env={"APP_DEBUG": "false"}),
 
     # ---- genres
     Case("/api/genres", name="genres"),

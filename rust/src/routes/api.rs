@@ -5,7 +5,7 @@ use crate::http::auth::ApiToken;
 use crate::http::handlers::{
     albums, artist_events, artists, auth, broadcasting, embed, favorites, genres, hidden_songs, interactions, lastfm,
     library_statistics, listenbrainz, media_browser, playlist_folders, profile, ratings, scrobble, song_waveform,
-    subsonic_api_key, themes, youtube,
+    songs, subsonic_api_key, themes, youtube,
 };
 use crate::http::middleware::{disabled_in_demo, embeds_enabled, embeds_throttle, requires_plus, strict_throttle};
 use crate::http::proxy::php_unless_song_uuid;
@@ -29,7 +29,7 @@ pub fn routes(route: &mut Router) {
         route.get("/me/library-statistics", library_statistics::index);
         route.put("/settings/youtube", youtube::update_settings);
         route.get("/youtube/search/song/{song}", youtube::search);
-        // Its other methods stay in PHP (`app::http::proxy`).
+        // Their other methods stay in PHP (`app::http::proxy`).
         route.get("/me", profile::show);
         // `#[DisabledInDemo(Response::HTTP_NO_CONTENT)]` pretends to succeed...
         route
@@ -59,6 +59,11 @@ pub fn routes(route: &mut Router) {
         route.get("/genres/{genre}", genres::show);
         route.get("/genres/{genre}/songs", genres::songs);
         route.get("/genres/{genre}/songs/queue", genres::queue);
+        route.get("/songs", songs::index);
+        route.post("/songs/by-ids", songs::by_ids);
+        route.get("/queue/fetch", songs::queue);
+        route.get("/albums/{album}/songs", songs::album);
+        route.get("/artists/{artist}/songs", songs::artist);
 
         // `#[RequiresPlus]`; their other methods go to PHP (`app::http::proxy`).
         route.middleware(requires_plus(404)).group(|route| {
@@ -116,6 +121,7 @@ pub fn routes(route: &mut Router) {
     // PHP's `{song}` routes match only UUIDs; PHP answers the rest, before authentication.
     route.middleware(php_unless_song_uuid).group(|route| {
         route.middleware(Authenticate::via::<ApiToken>()).group(|route| {
+            route.get("/songs/{song}", songs::show);
             route.post("/songs/{song}/scrobble", scrobble::store);
             route.put("/songs/{song}/rating", ratings::song);
             // `#[RequiresPlus]`, checked in the handler after the song is bound, as PHP does.

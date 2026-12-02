@@ -129,8 +129,9 @@ fn is_address_or_network(entry: &str) -> bool {
 /// the errors the other global middleware raise, such as an untrusted host's `400`.
 #[middleware]
 pub async fn php_responses(request: Request, next: Next) -> Response {
-    let response = next.run(request).await;
-    if response.extensions().get::<super::proxy::Proxied>().is_some() {
+    let mut response = next.run(request).await;
+    if let Some(super::proxy::Proxied(headers)) = response.extensions().get::<super::proxy::Proxied>().cloned() {
+        *response.headers_mut() = headers;
         return response;
     }
 

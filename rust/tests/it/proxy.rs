@@ -104,6 +104,32 @@ async fn methods_rust_does_not_serve_on_a_path_it_serves_reach_php() {
     }
 }
 
+/// Rust's `GET api/songs/{song}` takes only a UUID, as PHP's route does, so PHP's other `songs/*`
+/// paths, with or without a user, and the methods Rust doesn't serve on the song routes reach PHP.
+#[tokio::test]
+async fn php_keeps_its_paths_and_methods_beside_the_song_routes() {
+    for (method, path) in [
+        ("GET", "/api/songs/publicize"),
+        ("GET", "/api/songs/0A23605-not-a-uuid"),
+        ("GET", "/api/songs/01A23605-3830-739F-A79A-9E697D399C4D"),
+        ("PUT", "/api/songs/publicize"),
+        ("PUT", "/api/songs"),
+        ("DELETE", "/api/songs"),
+        ("GET", "/api/songs/by-ids"),
+        ("POST", "/api/queue/fetch"),
+        ("POST", "/api/albums/some-album/songs"),
+    ] {
+        let (url, received) = legacy("HTTP/1.1 418 I'm a teapot\r\nContent-Length: 3\r\n\r\nphp").await;
+        let app = app::testing::configure().with_env("KOEL_LEGACY_URL", &url).create();
+
+        let response = app.request(method.parse().unwrap(), path).await;
+
+        response.assert_status(418);
+        let request = String::from_utf8(received.await.unwrap()).unwrap();
+        assert!(request.starts_with(&format!("{method} {path} HTTP/1.1")), "{request}");
+    }
+}
+
 #[tokio::test]
 async fn php_being_down_is_a_bad_gateway() {
     // Nothing listens on port 9 (discard) here...
@@ -111,5 +137,5 @@ async fn php_being_down_is_a_bad_gateway() {
         .with_env("KOEL_LEGACY_URL", "http://127.0.0.1:9")
         .create();
 
-    app.get("/api/songs").await.assert_status(502);
+    app.get("/api/playlists").await.assert_status(502);
 }

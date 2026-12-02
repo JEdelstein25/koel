@@ -39,9 +39,12 @@ const HOP_BY_HOP: [&str; 8] = [
     "upgrade",
 ];
 
-/// Marks a response that PHP sent, which koel's middleware must leave alone.
-#[derive(Clone, Copy)]
-pub struct Proxied;
+/// Marks a response that PHP sent, which koel's middleware must leave alone, with the headers PHP
+/// sent, which `php_responses` puts back after the middleware of a Rust route that handed the
+/// request to PHP (such as [`php_unless_song_uuid`] on `GET api/songs/{song}`, which PHP's
+/// `songs/favorites` and friends match) added their own.
+#[derive(Clone)]
+pub struct Proxied(pub header::HeaderMap);
 
 /// The method the client sent, before Laravel Rust's `SpoofMethods` turns a `POST` with `_method`
 /// into a `PUT`, `PATCH` or `DELETE`. PHP spoofs it again itself.
@@ -118,6 +121,13 @@ const SERVED_BY_RUST: &[(&str, &[Method])] = &[
     ("/api/broadcasting/auth", &[Method::POST]),
     ("/api/songs/{song}/waveform", &[Method::GET]),
     ("/api/embed-options", &[Method::POST]),
+    ("/api/songs", &[Method::GET]),
+    // `songs/{song}` also matches PHP's other `songs/*` paths, such as `POST songs/hide`.
+    ("/api/songs/{song}", &[Method::GET]),
+    ("/api/songs/by-ids", &[Method::POST]),
+    ("/api/queue/fetch", &[Method::GET]),
+    ("/api/albums/{album}/songs", &[Method::GET]),
+    ("/api/artists/{artist}/songs", &[Method::GET]),
 ];
 
 const METHODS: [Method; 6] = [
@@ -225,7 +235,7 @@ pub async fn forward(request: Request) -> Response {
             }
             strip_hop_by_hop(&mut parts.headers);
             parts.extensions.clear();
-            parts.extensions.insert(Proxied);
+            parts.extensions.insert(Proxied(parts.headers.clone()));
             Response::from_http(axum::http::Response::from_parts(parts, Body::new(body)))
         }
         Err(error) => {

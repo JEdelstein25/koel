@@ -20,6 +20,7 @@ pub mod profile;
 pub mod ratings;
 pub mod scrobble;
 pub mod song_waveform;
+pub mod songs;
 pub mod subsonic;
 pub mod subsonic_api_key;
 pub mod themes;

@@ -19,7 +19,9 @@ CASES = [
     Case("/api/me", auth=None, name="guest gets 401", ignore_headers=RUST_FRAMEWORK_HEADERS),
     Case("/api/does-not-exist", name="unknown api route 404"),
     Case("/does-not-exist", auth=None, name="unknown web route 404"),
-    Case("/api/songs/00000000-0000-0000-0000-000000000000", name="unknown model 404"),
+    # Rust serves GET api/songs/{song} (#214); its 404 runs as in production, without PHP's debug trace.
+    Case("/api/songs/00000000-0000-0000-0000-000000000000", name="unknown model 404",
+         env={"APP_DEBUG": "false"}, ignore_headers=RUST_FRAMEWORK_HEADERS),
     Case("/api/data", name="gzip response", headers={"Accept-Encoding": "gzip"}),
     Case("/sanctum/csrf-cookie", auth=None, name="set-cookie"),
     Case("/auth/google/redirect", auth=None, name="redirect", location="path", scrub=[r"state=\w+"]),
@@ -140,7 +142,10 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               # #220: album and artist editing.
               "PUT api/albums/{album}", "PUT api/artists/{artist}",
               # #16: regenerating the Subsonic API key.
-              "POST api/me/subsonic-api-key/regenerate"]:
+              "POST api/me/subsonic-api-key/regenerate",
+              # #214: song lists and lookups.
+              "GET api/songs", "GET api/songs/{song}", "POST api/songs/by-ids", "GET api/queue/fetch",
+              "GET api/albums/{album}/songs", "GET api/artists/{artist}/songs"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 
