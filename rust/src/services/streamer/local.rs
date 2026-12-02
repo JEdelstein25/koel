@@ -3,7 +3,7 @@
 //! `XAccelRedirectStreamerAdapter`, header for header.
 
 use std::io::SeekFrom;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use axum::body::Body;
 use futures_util::stream;
@@ -28,13 +28,74 @@ const CHUNK_SIZE: u64 = 16 * 1024;
 /// `StreamedFileResponse`). Any other range, such as an open-ended one past the end, a reversed one,
 /// several ranges or another unit, gets the whole file with `200`, as in PHP.
 pub async fn stream_local_path(path: &str, request: &Request) -> laravel::Result<Response> {
-    let Some((file, size, modified)) = open_readable(path).await else {
+    let Some(file) = open_readable(path).await else {
         return if errors::expects_json(request) {
             Err(laravel::abort(404))
         } else {
             Ok(errors::not_found_page(""))
         };
     };
+
+    send_file(
+        file,
+        request,
+        Sending {
+            disposition: disposition("inline", basename(path), None)?,
+            empty_unsatisfiable: true,
+            delete_after_send: None,
+        },
+    )
+    .await
+}
+
+/// Laravel's `response()->download($path, $name)->deleteFileAfterSend($deleteAfterSend)`: Symfony's
+/// `BinaryFileResponse` as [`stream_local_path`] sends it, but as an `attachment` named `name` (with
+/// Laravel's transliterated fallback) or after the file, and with Symfony's own `416`, which keeps
+/// the file's length in `Content-Length` though it sends no body. A file that can't be read is the
+/// constructor's `FileException`, a `500`. With `delete_after_send`, the file is deleted once the
+/// response is sent or the client goes away, whatever was sent.
+pub async fn download_local_path(
+    path: &str,
+    name: Option<&str>,
+    delete_after_send: bool,
+    request: &Request,
+) -> laravel::Result<Response> {
+    let Some(file) = open_readable(path).await else {
+        return Err(laravel::Error::msg("File must be readable."));
+    };
+    let disposition = match name {
+        Some(name) => disposition("attachment", name, Some(download_fallback_name(name)))?,
+        None => disposition("attachment", basename(path), None)?,
+    };
+
+    send_file(
+        file,
+        request,
+        Sending {
+            disposition,
+            empty_unsatisfiable: false,
+            delete_after_send: delete_after_send.then(|| Path::new(path).to_owned()),
+        },
+    )
+    .await
+}
+
+/// How [`send_file`] differs between koel's `StreamedFileResponse` and Laravel's download.
+struct Sending {
+    disposition: HeaderValue,
+    /// koel's `StreamedFileResponse` sends a `416` with `Content-Length: 0`.
+    empty_unsatisfiable: bool,
+    delete_after_send: Option<PathBuf>,
+}
+
+/// `BinaryFileResponse::prepare` and `sendContent` for an opened file.
+async fn send_file(opened: Opened<'_>, request: &Request, sending: Sending) -> laravel::Result<Response> {
+    let Opened {
+        path,
+        file,
+        size,
+        modified,
+    } = opened;
     let content_type = mime_type(path, size).await?;
     let last_modified = Timestamp::from_second(modified)?
         .strftime("%a, %d %b %Y %H:%M:%S GMT")
@@ -59,7 +120,9 @@ pub async fn stream_local_path(path: &str, request: &Request) -> laravel::Result
             }
             ByteRange::Unsatisfiable => {
                 status = StatusCode::RANGE_NOT_SATISFIABLE;
-                length = 0;
+                if sending.empty_unsatisfiable {
+                    length = 0;
+                }
                 content_range = Some(format!("bytes */{size}"));
             }
             ByteRange::Whole => {}
@@ -72,20 +135,57 @@ pub async fn stream_local_path(path: &str, request: &Request) -> laravel::Result
         .header(header::CONTENT_TYPE, content_type)
         .header(header::CACHE_CONTROL, "public")
         .header(header::LAST_MODIFIED, last_modified)
-        .header(header::CONTENT_DISPOSITION, inline_disposition(basename(path))?)
+        .header(header::CONTENT_DISPOSITION, sending.disposition)
         .header(header::CONTENT_LENGTH, length)
         .header(header::ACCEPT_RANGES, if safe { "bytes" } else { "none" });
     if let Some(content_range) = content_range {
         builder = builder.header(header::CONTENT_RANGE, content_range);
     }
 
-    let body = if status == StatusCode::RANGE_NOT_SATISFIABLE || !is_get {
+    let deletion = sending.delete_after_send.map(DeleteOnDrop);
+    let body = if status == StatusCode::RANGE_NOT_SATISFIABLE && length > 0 {
+        // Symfony's 416 promises the file's length and sends nothing, so the client sees the connection
+        // close after the headers, as from PHP. A body of unknown length keeps hyper from correcting
+        // the header, and waiting once before it ends lets hyper send the headers first.
+        Body::from_stream(stream::once(async {
+            tokio::task::yield_now().await;
+            Ok::<_, std::io::Error>(Vec::new())
+        }))
+    } else if status == StatusCode::RANGE_NOT_SATISFIABLE || !is_get {
+        // Nothing to send, so nothing to wait for: `deletion` goes now.
         Body::empty()
     } else {
-        file_body(file, offset, length).await?
+        file_body(file, offset, length, deletion).await?
     };
 
     Ok(Response::from_http(builder.body(body)?))
+}
+
+/// Deletes a file sent with `deleteFileAfterSend` once the body that holds it is dropped: sent, or
+/// abandoned by the client, as PHP's `finally` deletes it either way.
+struct DeleteOnDrop(PathBuf);
+
+impl Drop for DeleteOnDrop {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// `ResponseFactory::fallbackName`: `Str::ascii` without `%`, or a `_` per character when nothing
+/// is left. Laravel Rust's `Str::ascii` transliterates as PHP's portable-ascii does for the common
+/// scripts; a character neither knows is dropped, as portable-ascii drops it.
+fn download_fallback_name(name: &str) -> String {
+    let fallback: String = deunicode::deunicode_with_tofu(name, "")
+        .chars()
+        .map(|c| if matches!(c, '\t' | '\n' | '\r') { ' ' } else { c })
+        .filter(|&c| (' '..='~').contains(&c) && c != '%')
+        .collect();
+
+    if fallback.is_empty() {
+        "_".repeat(name.chars().count())
+    } else {
+        fallback
+    }
 }
 
 /// `XSendFileStreamerAdapter`: only the headers for Apache's mod_xsendfile, which serves the file.
@@ -154,8 +254,16 @@ fn basename(path: &str) -> &str {
     trimmed.rsplit('/').next().unwrap_or(trimmed)
 }
 
+/// An opened file with its path, size and modification time.
+struct Opened<'a> {
+    path: &'a str,
+    file: tokio::fs::File,
+    size: u64,
+    modified: i64,
+}
+
 /// `File::isReadable` and the size and modification time `BinaryFileResponse` reads.
-async fn open_readable(path: &str) -> Option<(tokio::fs::File, u64, i64)> {
+async fn open_readable(path: &str) -> Option<Opened<'_>> {
     let file = tokio::fs::File::open(path).await.ok()?;
     let metadata = file.metadata().await.ok()?;
     let modified = metadata
@@ -165,7 +273,12 @@ async fn open_readable(path: &str) -> Option<(tokio::fs::File, u64, i64)> {
         .ok()?
         .as_secs();
 
-    Some((file, metadata.len(), i64::try_from(modified).ok()?))
+    Some(Opened {
+        path,
+        file,
+        size: metadata.len(),
+        modified: i64::try_from(modified).ok()?,
+    })
 }
 
 /// `File::mimeType`: finfo's `FILEINFO_MIME_TYPE`, from the file's content. PHP's bundled libmagic
@@ -245,19 +358,20 @@ fn satisfiable(range: &str, size: u64) -> Option<ByteRange> {
     })
 }
 
-/// `setContentDisposition(DISPOSITION_INLINE, $name)` with `HeaderUtils::makeDisposition`: the name
-/// as it is when it's printable ASCII without `%`, else an ASCII fallback (`_` for each other
-/// character) plus `filename*=utf-8''<rawurlencoded name>`; quoted when it isn't a token.
-fn inline_disposition(name: &str) -> laravel::Result<HeaderValue> {
+/// `setContentDisposition($kind, $name, $fallback)` with `HeaderUtils::makeDisposition`. Without a
+/// fallback, the name as it is when it's printable ASCII without `%`, else `_` for each other
+/// character; `filename*=utf-8''<rawurlencoded name>` follows when the fallback differs; each is
+/// quoted when it isn't a token.
+fn disposition(kind: &str, name: &str, fallback: Option<String>) -> laravel::Result<HeaderValue> {
     let plain = |c: char| (' '..='~').contains(&c) && c != '%';
-    let fallback: String = name.chars().map(|c| if plain(c) { c } else { '_' }).collect();
-    if name.contains(['/', '\\']) {
+    let fallback = fallback.unwrap_or_else(|| name.chars().map(|c| if plain(c) { c } else { '_' }).collect());
+    if name.contains(['/', '\\']) || fallback.contains(['/', '\\']) {
         return Err(laravel::Error::msg(
             "The filename and the fallback cannot contain the \"/\" and \"\\\" characters.",
         ));
     }
 
-    let mut value = format!("inline; filename={}", quote(&fallback));
+    let mut value = format!("{kind}; filename={}", quote(&fallback));
     if fallback != name {
         value.push_str("; filename*=");
         value.push_str(&quote(&format!("utf-8''{}", raw_url_encode(name))));
@@ -288,12 +402,17 @@ fn raw_url_encode(value: &str) -> String {
 }
 
 /// `length` bytes of the file from `offset`, read in Symfony's chunks as the client takes them.
-async fn file_body(mut file: tokio::fs::File, offset: u64, length: u64) -> laravel::Result<Body> {
+async fn file_body(
+    mut file: tokio::fs::File,
+    offset: u64,
+    length: u64,
+    deletion: Option<DeleteOnDrop>,
+) -> laravel::Result<Body> {
     if offset > 0 {
         file.seek(SeekFrom::Start(offset)).await?;
     }
 
-    let chunks = stream::try_unfold((file, length), |(mut file, left)| async move {
+    let chunks = stream::try_unfold((file, length, deletion), |(mut file, left, deletion)| async move {
         if left == 0 {
             return Ok(None);
         }
@@ -303,7 +422,7 @@ async fn file_body(mut file: tokio::fs::File, offset: u64, length: u64) -> larav
             return Ok(None);
         }
 
-        Ok::<_, std::io::Error>(Some((chunk, (file, left - read as u64))))
+        Ok::<_, std::io::Error>(Some((chunk, (file, left - read as u64, deletion))))
     });
 
     Ok(Body::from_stream(chunks))
@@ -346,7 +465,7 @@ mod tests {
 
     #[test]
     fn disposition_matches_symfony() {
-        let value = |name: &str| inline_disposition(name).unwrap().to_str().unwrap().to_owned();
+        let value = |name: &str| disposition("inline", name, None).unwrap().to_str().unwrap().to_owned();
 
         assert_eq!(value("full.mp3"), "inline; filename=full.mp3");
         assert_eq!(value("Back In Black.ogg"), "inline; filename=\"Back In Black.ogg\"");

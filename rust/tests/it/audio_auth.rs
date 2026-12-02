@@ -1,7 +1,7 @@
 //! PHP's `audio.auth` (`app::http::auth::AudioRequest`) on `song.play`, `radio.stream` and
 //! `songs.download`: tests/Feature/SignedAudioUrlTest.php's signature cases and the token cases of
-//! tests/Feature/SongPlayTest.php, on the real `song.play` (#36) and stand-in routes for the others
-//! until they move to Rust. Under Plus, `song.play` plays a private song only for its owner, so a
+//! tests/Feature/SongPlayTest.php, on the real `song.play` (#36) and `songs.download` (#40) and a
+//! stand-in route for `radio.stream` until it moves to Rust. Under Plus, `song.play` plays a private song only for its owner, so a
 //! `200` shows the guard found the right user.
 
 use std::sync::Arc;
@@ -23,7 +23,6 @@ fn test_routes(route: &mut Router) {
 
     route.middleware(Authenticate::via::<AudioRequest>()).group(|route| {
         route.get("/radio/stream/{station}", acting_as);
-        route.get("/download/songs", acting_as);
     });
 }
 
@@ -64,6 +63,13 @@ fn assert_plays(response: TestResponse) {
     response.assert_ok().assert_header("content-type", "audio/mpeg");
 }
 
+/// `songs.download` sent the song: the guard authenticated its owner.
+fn assert_downloads(response: TestResponse) {
+    response
+        .assert_ok()
+        .assert_header("content-disposition", "attachment; filename=blank.mp3");
+}
+
 #[laravel::test(app = testing)]
 async fn play_with_signed_url(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
@@ -90,10 +96,10 @@ async fn play_with_signed_url(app: Application) -> laravel::Result<()> {
 #[laravel::test(app = testing)]
 async fn stream_radio_and_download_with_signed_urls(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let song = Song::factory().create().await?;
+    let song = private_song_of(&app, &user).await?;
     let station = create!(RadioStation::factory() { user: &user }).await?;
 
-    assert_acts_as(get(&app, &audio_url_signer::sign_song_download_url(&song, &user)).await, &user);
+    assert_downloads(get(&app, &audio_url_signer::sign_song_download_url(&song, &user)).await);
     assert_acts_as(get(&app, &audio_url_signer::sign_radio_stream_url(&station, &user)).await, &user);
     Ok(())
 }
@@ -182,10 +188,7 @@ async fn play_with_audio_or_api_token(app: Application) -> laravel::Result<()> {
     // Another user's token authenticates them, who may not play it.
     let other = token_manager::create_composite_token(&User::factory().create().await?).await?;
     app.get(format!("{play}?t={}", other.audio_token)).await.assert_forbidden();
-    assert_acts_as(
-        app.get(format!("/download/songs?songs[]={}&t={}", song.id, token.audio_token)).await,
-        &user,
-    );
+    assert_downloads(app.get(format!("/download/songs?songs[]={}&t={}", song.id, token.audio_token)).await);
     Ok(())
 }
 

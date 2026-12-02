@@ -160,6 +160,21 @@ CASES = [
          name="play/episode whose host answers 404",
          sql=[f"UPDATE songs SET path = '{FEEDS}/missing-episode' WHERE id = '{{{{episode.2}}}}'"]),
 
+    # Downloading an episode (#40): always koel's own copy, even from a CORS host, as an attachment.
+    *[Case("/download/songs", query={"songs[]": f"{{{{episode.{n}}}}}", **AUDIO}, headers=headers, compare="bytes",
+           compare_headers=DOWNLOADED, write=True, name=f"download/episode {name}")
+      for name, n, headers in [
+          ("on a CORS host", 1, {}),
+          ("koel streams", 2, {}),
+          ("range", 2, {"Range": "bytes=100-199"}),
+      ]],
+    # Only subscribers may download an episode, with Plus; Community lets everyone.
+    Case("/download/songs", query={"songs[]": "{{episode.2}}", "t": "{{audio.alice}}"}, auth=None, compare="status",
+         write=True, env=NO_DEBUG, name="download/episode as a non-subscriber"),
+    Case("/download/songs", query={"songs[]": "{{episode.2}}", **AUDIO}, compare="status", env=NO_DEBUG,
+         name="download/episode whose host answers 404",
+         sql=[f"UPDATE songs SET path = '{FEEDS}/missing-episode' WHERE id = '{{{{episode.2}}}}'"]),
+
     # Radio stations: listing
     Case("/api/radio/stations", name="stations"),
     Case("/api/radio/stations", auth="alice", name="stations as alice"),

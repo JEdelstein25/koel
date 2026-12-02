@@ -6,12 +6,14 @@ signature; signed URLs are issued by one backend and played on the other (`cross
 signature must be rejected by both."""
 
 import hashlib
+import shutil
+from pathlib import Path
 import hmac
 import subprocess
 import time
 import urllib.parse
 
-from parity import LEGACY, RUST_FRAMEWORK_HEADERS, STATE, Case, probe, read_env_value
+from parity import BYTE_HEADERS, LEGACY, RUST_FRAMEWORK_HEADERS, STATE, Case, probe, read_env_value
 
 PLAY = "/play/{{song.file.full}}"
 FLAC = "/play/{{song.file.full-vorbis-comments}}"
@@ -36,6 +38,18 @@ ON_HIRES = [f"UPDATE songs SET path = '{HIRES}' WHERE id = '{{{{song.file.full-v
 # A signed URL's expiry follows the clock, so it and the signature differ when a second passes between the sides.
 SIGNED = [r"expires=\d+", r"signature=\w+"]
 ON_S3 = ["UPDATE songs SET storage = 's3', path = 's3://koel/parity/full.mp3' WHERE id = '{{song.file.full}}'"]
+DOWNLOAD = "/download/songs"
+# A copy of tests/songs/full.mp3 under a name Content-Disposition has to fall back from.
+NON_ASCII = STATE / "fixtures" / "Sigur Rós – 100%.mp3"
+# Copies on the orb's SFTP server, under storage keys (`<public id>__<ULID>__<original name>`).
+SFTP_ROOT = Path("/home/user/workspace/storage-servers/sftp")
+SFTP_PLAIN = "parity/01abc__01xyz__My Song.mp3"
+SFTP_NON_ASCII = "parity/01abc__01xyz__Sigur Rós – 100%.mp3"
+SFTP_ENV = {"SFTP_HOST": "127.0.0.2", "SFTP_USERNAME": "koel", "SFTP_PASSWORD": "koel-sftp", "SFTP_ROOT": "/"}
+for copy in (NON_ASCII, SFTP_ROOT / SFTP_PLAIN, SFTP_ROOT / SFTP_NON_ASCII):
+    if not copy.exists() and copy.parent.parent.exists():
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(LEGACY / "tests" / "songs" / "full.mp3", copy)
 
 
 WAVEFORM = "/api/songs/{}/waveform"
@@ -280,6 +294,92 @@ CASES = [
          name="download without a token"),
     Case("/download/songs", query={"songs[]": "{{song.file.full}}", "t": "{{audio.carol}}"}, auth=None,
          env=NO_DEBUG, name="download another organization's song"),
+    # Section #5's download route (#40). Laravel's `download()` is Symfony's BinaryFileResponse as an attachment,
+    # whose 416 keeps the file's length in Content-Length (koel's StreamedFileResponse, for /play, sends 0).
+    *[Case(DOWNLOAD, query={"songs[]": "{{song.file.full}}", **AUDIO}, headers=headers, compare="bytes",
+           name=f"download {name}")
+      for name, headers in [
+          ("range past the end", {"Range": "bytes=99999999-99999999"}),
+          ("open-ended range", {"Range": "bytes=100-"}),
+          ("suffix range", {"Range": "bytes=-100"}),
+          ("several ranges", {"Range": "bytes=0-1,5-6"}),
+      ]],
+    Case(DOWNLOAD, method="HEAD", query={"songs[]": "{{song.file.full}}", **AUDIO}, compare="bytes",
+         name="download HEAD"),
+    Case(DOWNLOAD, query={"songs[]": "{{song.file.back-in-black}}", **AUDIO}, compare="bytes",
+         name="download Ogg Vorbis"),
+    Case(DOWNLOAD, query={"songs[]": "{{song.file.full}}", "api_token": "{{token.admin}}"}, compare="bytes",
+         name="download with an api token"),
+    Case(DOWNLOAD, query={"songs[]": "{{song.file.full}}"}, headers={"Authorization": "Bearer {{audio.admin}}"},
+         auth=None, compare="bytes", name="download with a bearer token"),
+    Case(DOWNLOAD, query={"songs[]": "{{song.file.full}}", "t": "{{audio.alice}}"}, auth=None, compare="bytes",
+         name="download as alice"),
+    # A non-ASCII file name: an ASCII fallback plus filename*.
+    Case(DOWNLOAD, query={"songs[]": "{{song.file.full}}", **AUDIO}, compare="bytes",
+         sql=[f"UPDATE songs SET path = '{NON_ASCII}' WHERE id = '{{{{song.file.full}}}}'"],
+         name="download a file with a non-ASCII name"),
+    # A missing file is BinaryFileResponse's FileException.
+    Case(DOWNLOAD, query={"songs[]": "{{song.file.full}}", **AUDIO}, env=NO_DEBUG, compare="status",
+         sql=["UPDATE songs SET path = '/nonexistent/song.mp3' WHERE id = '{{song.file.full}}'"],
+         name="download a missing file"),
+    # Another user's private song: everyone may download it in Community, only its owner with Plus.
+    Case(DOWNLOAD, query={"songs[]": "{{song.alice_private}}", **AUDIO}, env=NO_DEBUG, compare="status",
+         sql=[f"UPDATE songs SET path = '{LEGACY / 'tests' / 'songs' / 'full.mp3'}' "
+              "WHERE id = '{{song.alice_private}}'"],
+         name="download another user's private song"),
+    Case(DOWNLOAD, query={"songs[]": "01a2366f-0000-7000-8000-000000000000", **AUDIO}, env=NO_DEBUG,
+         name="download an unknown song"),
+    Case(DOWNLOAD, query={"songs[]": "01a2366f-0000-7000-8000-000000000000", **AUDIO}, env=NO_DEBUG,
+         headers={"Accept": "text/html"}, name="download an unknown song as a browser"),
+    # DownloadSongRequest: `songs` is required|array|size:1, in Laravel's order (a browser is sent back).
+    *[Case(DOWNLOAD, query={**query, **AUDIO}, headers=headers, env=NO_DEBUG, name=f"download/validation/{name}")
+      for name, query, headers in [
+          ("missing", {}, {"Accept": "application/json"}),
+          ("missing, as a browser", {}, {"Referer": "http://parity.koel.test/#/songs"}),
+          ("blank", {"songs": " "}, {"Accept": "application/json"}),
+          ("a string of one character", {"songs": "x"}, {"Accept": "application/json"}),
+          ("a string", {"songs": "{{song.file.full}}"}, {"Accept": "application/json"}),
+          ("two songs", {"songs[]": ["{{song.file.full}}", "{{song.file.blank}}"]}, {"Accept": "application/json"}),
+          ("an array replaced by a string", {"songs[]": "{{song.file.full}}", "songs": "y"},
+           {"Accept": "application/json"}),
+      ]],
+    # PHP's answers to odd arrays: a blank item is findOrFail(null), an item under another key has no item 0, and
+    # a list item is findMany, whose collection only an admin gets past the policy with (then a TypeError).
+    *[Case(DOWNLOAD, query={**query, "t": f"{{{{audio.{user}}}}}"}, auth=None, env=NO_DEBUG,
+           headers={"Accept": "application/json"}, name=f"download/odd/{name}")
+      for name, query, user in [
+          ("blank item", {"songs[]": ""}, "admin"),
+          ("item under another key", {"songs[x]": "{{song.file.full}}"}, "admin"),
+          ("item 0 by its key", {"songs[0]": "{{song.file.full}}"}, "admin"),
+          ("list item", {"songs[0][]": "{{song.file.full}}"}, "admin"),
+          ("list item as alice", {"songs[0][]": "{{song.file.full}}"}, "alice"),
+          ("list item of an unknown song", {"songs[0][]": ["{{song.file.full}}", "unknown"]}, "admin"),
+          ("list item with a blank", {"songs[0][]": ""}, "admin"),
+          ("list of two songs", {"songs[0][]": ["{{song.file.full}}", "{{song.file.blank}}"]}, "admin"),
+          ("nested list item", {"songs[0][0][]": "{{song.file.full}}"}, "admin"),
+          ("nested list items", {"songs[0][0][]": ["{{song.file.full}}", "{{song.file.blank}}"]}, "admin"),
+      ]],
+    Case(DOWNLOAD, query={"songs[]": "{{song.file.full}}", **AUDIO}, env={**NO_DEBUG, "ALLOW_DOWNLOAD": "false"},
+         name="download with downloads off"),
+    *[Case(DOWNLOAD, method=method, query={"songs[]": "{{song.file.full}}", **AUDIO}, env=NO_DEBUG,
+           name=f"download/other methods/{method}") for method in ("POST", "PUT", "DELETE")],
+    # Cloud songs redirect to their presigned URL (Plus); SFTP songs send a copy under the original file name.
+    Case(DOWNLOAD, query={"songs[]": "{{song.file.full}}", **AUDIO}, plus=True, sql=ON_S3, env=S3_ENV,
+         location="path", expect=302, scrub=[r"\?X-Amz-[^'\"<\s]*&amp;[^'\"<\s]*"], check=same_query_names,
+         name="download/redirect to S3"),
+    Case(DOWNLOAD, query={"songs[]": "{{song.file.full}}", **AUDIO}, plus=False, sql=ON_S3,
+         env={**S3_ENV, **NO_DEBUG}, name="download/S3 song in Community"),
+    *[Case(DOWNLOAD, query={"songs[]": "{{song.file.full}}", **AUDIO}, plus=plus, compare="bytes" if plus else "json",
+           env={**SFTP_ENV, **NO_DEBUG},
+           # Each download is a fresh copy, whose Last-Modified is the second it was made.
+           compare_headers=[h for h in BYTE_HEADERS if h != "last-modified"] if plus else None,
+           sql=[f"UPDATE songs SET storage = 'sftp', path = 'sftp://{key}' WHERE id = '{{{{song.file.full}}}}'"],
+           name=f"download/SFTP song {name}")
+      for name, key, plus in [
+          ("named after the original file", SFTP_PLAIN, True),
+          ("with a non-ASCII name", SFTP_NON_ASCII, True),
+          ("in Community", SFTP_PLAIN, False),
+      ]],
 
     # ---------------------------------------------------------------- transcodes (ffprobe)
     Case(FLAC, query=AUDIO, compare="probe", rows=TRANSCODES, check=aac(128, at_most=True), name="transcode FLAC"),

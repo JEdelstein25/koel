@@ -111,6 +111,7 @@ const SERVED_BY_RUST: &[(&str, &[Method])] = &[
     ("/play/{song_id}", &[Method::GET]),
     ("/play/{song_id}/{transcode}", &[Method::GET]),
     ("/play/{song_id}/{transcode}/{bit_rate}", &[Method::GET]),
+    ("/download/songs", &[Method::GET]),
     ("/dropbox/authorize/{key}", &[Method::GET]),
     ("/api/settings/youtube", &[Method::PUT]),
     ("/api/settings/ai", &[Method::PUT]),
@@ -195,7 +196,8 @@ const METHODS: [Method; 6] = [
 pub fn routes(route: &mut Router, config: &Config) {
     for &(path, served) in SERVED_BY_RUST {
         // Neither backend has the route when downloads are off, so every method goes to PHP's 404.
-        if path == "/api/songs/{song}/download-url" && !config.section::<Koel>().allow_download {
+        let download = matches!(path, "/api/songs/{song}/download-url" | "/download/songs");
+        if download && !config.section::<Koel>().allow_download {
             continue;
         }
         let others: Vec<Method> = METHODS.into_iter().filter(|method| !served.contains(method)).collect();

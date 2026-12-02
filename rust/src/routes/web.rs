@@ -5,8 +5,9 @@ use laravel::prelude::*;
 use laravel::session::StartSession;
 
 use crate::config::integrations::ITunes;
+use crate::config::koel::Koel;
 use crate::http::auth::{ApiTokenOrQuery, AudioRequest};
-use crate::http::handlers::{dropbox, embed, itunes, lastfm, play, sso};
+use crate::http::handlers::{download, dropbox, embed, itunes, lastfm, play, sso};
 use crate::http::middleware::{add_request_context, embeds_throttle, requires_plus};
 use crate::http::proxy::php_if_encoded_slash;
 
@@ -54,5 +55,12 @@ pub fn routes(route: &mut Router, config: &Config) {
         route
             .get("/embeds/{embed}/stream/{song}/{options}", embed::stream)
             .middleware(embeds_throttle());
+        // PHP registers the route only when downloads are allowed; otherwise the request goes on
+        // to PHP, which doesn't have it either.
+        if config.section::<Koel>().allow_download {
+            route
+                .get("/download/songs", download::show)
+                .middleware(Authenticate::via::<AudioRequest>());
+        }
     });
 }

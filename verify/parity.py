@@ -920,7 +920,12 @@ def send(port: int, method: str, path: str, headers: dict[str, str], body: bytes
     try:
         conn.request(method, path, body=body, headers=headers)
         res = conn.getresponse()
-        data = res.read()
+        try:
+            data = res.read()
+        except http.client.IncompleteRead as e:
+            # A response shorter than its Content-Length, such as Symfony's 416 for a download, which keeps the
+            # file's length but sends no body: compare what arrived.
+            data = e.partial
         return Response(res.status, [(k.lower(), v) for k, v in res.getheaders()], data,
                         (time.perf_counter() - started) * 1000)
     finally:

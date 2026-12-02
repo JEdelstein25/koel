@@ -3074,6 +3074,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "crc32fast",
+ "deunicode",
  "encoding_rs",
  "futures-util",
  "getrandom 0.4.3",

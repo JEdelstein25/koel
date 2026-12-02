@@ -6,6 +6,7 @@ pub mod artist_service;
 pub mod authentication_service;
 pub mod build_identifier;
 pub mod dotenv_editor;
+pub mod download_service;
 pub mod email_change_service;
 pub mod embed;
 pub mod equalizer_preset_service;

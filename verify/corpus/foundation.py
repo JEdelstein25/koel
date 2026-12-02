@@ -134,10 +134,10 @@ OVERRIDES: dict[str, dict] = {
        for route in ["POST api/os/s3/song", "DELETE api/os/s3/song"] for auth in ["admin", "guest"]},
     # Rust serves it (#180); PHP's debug mode adds the trace to the invalid signature's 403.
     **{f"POST api/email-change/confirm/{{user}}/{auth}": {"env": {"APP_DEBUG": "false"}} for auth in ["admin", "guest"]},
-    # Rust answers it (#36): Laravel's errors.401 page, into which Laravel Boost (a PHP dev dependency) injects
-    # its browser logger on PHP's side.
-    "GET play/{songId}/{transcode?}/{bitRate?}/guest": {
-        "scrub": [r'(?s)\s*(<script id="browser-logger-active">.*?</script>\s*)?</head>']},
+    # Rust answers them (#36, #40): Laravel's errors.401 page, into which Laravel Boost (a PHP dev dependency)
+    # injects its browser logger on PHP's side.
+    **{f"GET {route}/guest": {"scrub": [r'(?s)\s*(<script id="browser-logger-active">.*?</script>\s*)?</head>']}
+       for route in ["play/{songId}/{transcode?}/{bitRate?}", "download/songs"]},
 }
 # Routes Rust serves aren't passed through, so --strict leaves out the headers only the frameworks differ in.
 for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key", "DELETE api/lastfm/disconnect",
@@ -195,6 +195,8 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               "PUT api/me", "PATCH api/me/preferences", "POST api/email-change/confirm/{user}",
               # #36: streaming local songs.
               "GET play/{songId}/{transcode?}/{bitRate?}",
+              # #40: downloading songs.
+              "GET download/songs",
               # #159: queue state and playback status.
               "GET api/queue/state", "PUT api/queue/state", "PUT api/queue/playback-status",
               # #110: Dropbox authorization.
