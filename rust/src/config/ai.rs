@@ -1,5 +1,5 @@
-//! config/ai.php's `providers`, for the text models koel's assistant uses. The API key comes from
-//! the organization's AI settings, not from here.
+//! config/ai.php's `providers`, for the text models koel's assistant uses, and its
+//! `conversations` options. The API key comes from the organization's AI settings, not from here.
 
 use std::collections::BTreeMap;
 
@@ -14,6 +14,11 @@ pub struct Ai {
     /// it, such as `AI_PROVIDERS_DEEPSEEK_MODELS_TEXT_CHEAPEST=deepseek-reasoner`.
     #[env(with = cheapest_text_models)]
     pub cheapest_text_models: BTreeMap<Lab, String>,
+    /// `ai.conversations.generate_title`: whether a new conversation's title comes from the model
+    /// or is the prompt cut to 50 characters. PHP reads it from config/ai.php only, where koel
+    /// doesn't set it, so it is on; here `AI_CONVERSATIONS_GENERATE_TITLE` sets it.
+    #[env("AI_CONVERSATIONS_GENERATE_TITLE", default = true)]
+    pub generate_title: bool,
 }
 
 fn cheapest_text_models(env: &Env) -> Option<BTreeMap<Lab, String>> {

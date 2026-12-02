@@ -16,6 +16,7 @@
 //! tools, failing tools) for what PHP lets through as a plain 500.
 
 pub mod chat_completions;
+pub mod conversations;
 pub mod fake;
 
 use std::fmt;
@@ -501,7 +502,7 @@ impl Agent {
 }
 
 /// The swapped-in `Arc<dyn TextGateway>` when a test registered one, else the lab's gateway.
-async fn gateway_for(lab: Lab) -> laravel::Result<Arc<dyn TextGateway>> {
+pub(crate) async fn gateway_for(lab: Lab) -> laravel::Result<Arc<dyn TextGateway>> {
     if let Ok(gateway) = laravel::resolve::<dyn TextGateway>().await {
         return Ok(gateway.into());
     }
