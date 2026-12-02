@@ -61,6 +61,10 @@ pub trait ArtisanOutput {
     /// `$this->line($text)`.
     fn plain_line(&mut self, text: impl AsRef<str>);
 
+    /// One line written as given, terminal escape sequences included, as PHP writes text it
+    /// formats itself, such as Collision's error report.
+    fn raw_line(&mut self, text: impl AsRef<str>);
+
     /// `$this->newLine()`.
     fn blank_line(&mut self);
 
@@ -161,6 +165,13 @@ impl ArtisanOutput for Console {
 
     fn plain_line(&mut self, text: impl AsRef<str>) {
         self.markup_line(escape_markup(text));
+    }
+
+    fn raw_line(&mut self, text: impl AsRef<str>) {
+        let text = text.as_ref();
+        take_line_ended_early();
+        self.line(text);
+        set_new_lines_written(trailing_newlines(text) + 1);
     }
 
     fn blank_line(&mut self) {

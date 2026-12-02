@@ -201,16 +201,17 @@ async fn seed() -> laravel::Result<Vec<(String, i64)>> {
     Ok(ids)
 }
 
-/// Rust's `model:prune <options>` on `shared`, with `KOEL_DEMO` as asked: its stdout.
+/// Rust's `model:prune <options>` on `shared`, with `KOEL_DEMO` as asked: its stdout, then its
+/// exit code as `[exit N]`, as the PHP script prints them.
 async fn rust_prune(shared: &SharedDatabase, demo: bool, options: &[&str]) -> String {
     let app = shared
         .configure()
         .with_envs([("KOEL_DEMO", if demo { "true" } else { "false" }), ("COLUMNS", "80")])
         .create();
     let result = app.command_args([&["model:prune"], options].concat()).await;
-    result.assert_successful();
+    assert_eq!(result.error_output(), "", "model:prune {options:?} writes nothing to stderr");
 
-    result.output().to_owned()
+    format!("{}[exit {}]", result.output(), result.exit_code())
 }
 
 /// Dot leaders follow the terminal's width, which the Rust test can't set for its own process.
@@ -235,7 +236,20 @@ async fn php_and_rust_prune_the_same_rows(_app: Application) -> laravel::Result<
     let mut pruned_counts = Vec::new();
     for demo in [false, true] {
         let flag = if demo { "1" } else { "0" };
-        let runs: [&[&str]; 3] = [&["--pretend"], &["--pretend", "--model=\\App\\Models\\User", "--model=Nope"], &[]];
+        // A model that isn't prunable: --pretend fails on it after the models before it, and a
+        // prune finds nothing to prune in it.
+        let runs: [&[&str]; 5] = [
+            &["--pretend"],
+            &["--pretend", "--model=\\App\\Models\\User", "--model=Nope"],
+            &[
+                "--pretend",
+                "--model=App\\Models\\Audit",
+                "--model=\\App\\Models\\Song",
+                "--model=App\\Models\\User",
+            ],
+            &["--model=App\\Models\\Song", "--model=App\\Models\\Audit"],
+            &[],
+        ];
         for options in runs {
             let php_output = php.php(&prune_script(), &[&[flag], options].concat(), "");
             let rust_output = rust_prune(&rust, demo, options).await;
@@ -248,11 +262,11 @@ async fn php_and_rust_prune_the_same_rows(_app: Application) -> laravel::Result<
             pruned_counts.push(rust_output);
         }
     }
-    assert!(
-        pruned_counts[2].contains("Pruning [App\\Models\\User] records."),
-        "{}",
-        pruned_counts[2]
-    );
+    assert!(pruned_counts[2].contains("Call to undefined method App\\Models\\Song::prunable()"));
+    assert!(pruned_counts[2].ends_with("[exit 1]"), "{}", pruned_counts[2]);
+    assert!(pruned_counts[3].contains("No prunable [App\\Models\\Song] records found."));
+    assert!(pruned_counts[3].contains("Pruning [App\\Models\\Audit] records."));
+    assert!(pruned_counts[4].contains("Pruning [App\\Models\\User] records."), "{}", pruned_counts[4]);
 
     let after = dump(&rust)?;
     let has = |table: &str, column: &str, value: &str| {

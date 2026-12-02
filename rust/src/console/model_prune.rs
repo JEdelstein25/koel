@@ -4,8 +4,10 @@
 //! and, in the demo, inactive demo accounts).
 //!
 //! `--model` names classes as PHP spells them (a leading backslash allowed, as `class_exists`
-//! allows it, and printed as given); names that aren't one of the two are dropped, as PHP drops
-//! classes that don't exist. `--path` isn't supported: there are no PHP model files to look in.
+//! allows it, and printed as given). Koel's other models are found but not prunable, as in PHP:
+//! a prune reports nothing to prune for them, and `--pretend` fails on the first one with the
+//! error PHP prints. Other names are dropped, as PHP drops classes that don't exist. `--path`
+//! isn't supported: there are no PHP model files to look in.
 
 use laravel::console::{Console, command};
 use laravel::db::{self, col};
@@ -19,6 +21,65 @@ use crate::services::user_service;
 
 const AUDIT: &str = "App\\Models\\Audit";
 const USER: &str = "App\\Models\\User";
+
+/// The rest of app/Models' classes: models PHP finds, without `prunable()`.
+const NOT_PRUNABLE: [&str; 27] = [
+    "App\\Models\\Album",
+    "App\\Models\\Artist",
+    "App\\Models\\DuplicateUpload",
+    "App\\Models\\Embed",
+    "App\\Models\\Favorite",
+    "App\\Models\\Folder",
+    "App\\Models\\Genre",
+    "App\\Models\\Interaction",
+    "App\\Models\\License",
+    "App\\Models\\Organization",
+    "App\\Models\\Passkey",
+    "App\\Models\\PersonalAccessToken",
+    "App\\Models\\Play",
+    "App\\Models\\Playlist",
+    "App\\Models\\PlaylistCollaborationToken",
+    "App\\Models\\PlaylistFolder",
+    "App\\Models\\Podcast",
+    "App\\Models\\PodcastUserPivot",
+    "App\\Models\\QueueState",
+    "App\\Models\\RadioStation",
+    "App\\Models\\Rating",
+    "App\\Models\\ScannedFile",
+    "App\\Models\\Setting",
+    "App\\Models\\Song",
+    "App\\Models\\SongAnalysis",
+    "App\\Models\\Theme",
+    "App\\Models\\Transcode",
+];
+
+/// What `php artisan model:prune --pretend` prints for a model without `prunable()`: Collision's
+/// report of the BadMethodCallException, on stdout as artisan writes it when not on a terminal.
+const UNDEFINED_PRUNABLE: &str = "
+   BadMethodCallException 
+
+  Call to undefined method {class}::prunable()
+
+  at vendor/laravel/framework/src/Illuminate/Support/Traits/ForwardsCalls.php:67
+     63▕      * @throws \\BadMethodCallException
+     64▕      */
+     65▕     protected static function throwBadMethodCallException($method)
+     66▕     {
+  ➜  67▕         throw new BadMethodCallException(sprintf(
+     68▕             'Call to undefined method %s::%s()', static::class, $method
+     69▕         ));
+     70▕     }
+     71▕ }
+
+      \x1b[2m+19 vendor frames \x1b[22m
+
+  20  artisan:16
+      Illuminate\\Foundation\\Application::handleCommand()
+
+";
+
+/// Symfony's `Command::FAILURE`, artisan's exit code for an uncaught exception.
+const FAILURE: u8 = 1;
 
 /// Prune models that are no longer needed
 #[command("model:prune")]
@@ -36,7 +97,7 @@ pub async fn prune_models(
     #[arg(long)]
     pretend: bool,
     console: &mut Console,
-) -> laravel::Result<()> {
+) -> laravel::Result<u8> {
     if !model.is_empty() && !except.is_empty() {
         return Err(laravel::Error::msg(
             "The --model and --except options cannot be combined.",
@@ -56,17 +117,29 @@ pub async fn prune_models(
     if models.is_empty() {
         console.components_info("No prunable models found.");
 
-        return Ok(());
+        return Ok(0);
     }
 
     let mut pruning: Vec<String> = Vec::new();
     for name in &models {
         let total = match (class(name), pretend) {
             (Some(AUDIT), true) => Audit::query().filter(Audit::is_prunable()).count().await?,
-            (Some(_), true) => User::query().filter(user_is_prunable()).count().await?,
+            (Some(USER), true) => User::query().filter(user_is_prunable()).count().await?,
             (Some(AUDIT), false) => prune_audits(name, chunk, &mut pruning, console).await?,
-            (_, false) => prune_users(name, chunk, &mut pruning, console).await?,
-            (None, true) => unreachable!("unknown models are dropped"),
+            (Some(USER), false) => prune_users(name, chunk, &mut pruning, console).await?,
+            (class, true) => {
+                let class = class.unwrap_or(name);
+                for line in UNDEFINED_PRUNABLE.replace("{class}", class).lines() {
+                    if line.is_empty() {
+                        console.blank_line();
+                    } else {
+                        console.raw_line(line);
+                    }
+                }
+
+                return Ok(FAILURE);
+            }
+            (_, false) => 0,
         };
 
         if total == 0 {
@@ -76,13 +149,14 @@ pub async fn prune_models(
         }
     }
 
-    Ok(())
+    Ok(0)
 }
 
 /// The class `name` names, as PHP's `class_exists` finds it.
 fn class(name: &str) -> Option<&'static str> {
     [AUDIT, USER]
         .into_iter()
+        .chain(NOT_PRUNABLE)
         .find(|class| name.strip_prefix('\\').unwrap_or(name) == *class)
 }
 
