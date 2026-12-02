@@ -633,9 +633,18 @@ async fn raw_rows() -> laravel::Result<Value> {
     Ok(Value::Object(tables))
 }
 
+/// A table's rows in `account_models.php`'s order, which inserts them in the order given: without
+/// `ORDER BY`, PostgreSQL returns them in heap order, which the rolled-back rows of earlier runs
+/// shuffle, and a user can then come before the user who invited them.
 async fn select_all(table: &str) -> laravel::Result<Vec<AnyRow>> {
+    let order = match table {
+        "model_has_roles" => "model_id, role_id",
+        "model_has_permissions" => "model_id, permission_id",
+        "password_resets" => "email",
+        _ => "id",
+    };
     db::default_connection()?
-        .query(db::sqlx::AssertSqlSafe(format!("SELECT * FROM {table}")))
+        .query(db::sqlx::AssertSqlSafe(format!("SELECT * FROM {table} ORDER BY {order}")))
         .select()
         .await
 }
