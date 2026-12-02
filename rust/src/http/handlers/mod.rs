@@ -13,6 +13,7 @@ pub mod favorites;
 pub mod genres;
 pub mod hidden_songs;
 pub mod interactions;
+pub mod invitations;
 pub mod itunes;
 pub mod lastfm;
 pub mod library_statistics;
@@ -33,6 +34,7 @@ pub mod subsonic;
 pub mod subsonic_api_key;
 pub mod themes;
 pub mod two_factor;
+pub mod users;
 pub mod youtube;
 
 use laravel::http::Request;

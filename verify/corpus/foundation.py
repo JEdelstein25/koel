@@ -200,7 +200,11 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               "POST api/me/two-factor-challenge", "POST api/me/two-factor", "POST api/me/two-factor/confirm",
               "POST api/me/two-factor/recovery-codes", "DELETE api/me/two-factor",
               # #218: song editing and visibility.
-              "PUT api/songs", "PUT api/songs/publicize", "PUT api/songs/privatize"]:
+              "PUT api/songs", "PUT api/songs/publicize", "PUT api/songs/privatize",
+              # #182: user management and invitations.
+              "GET api/users", "POST api/users", "PUT api/users/{user}", "GET api/user", "POST api/user",
+              "PUT api/user/{user}", "GET api/invitations", "POST api/invitations", "DELETE api/invitations",
+              "POST api/invitations/accept"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 

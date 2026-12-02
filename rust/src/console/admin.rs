@@ -1,10 +1,11 @@
 //! The admin user commands of app/Console/Commands/Admin.
 
-use laravel::console::{Console, command};
+use laravel::console::{Choice, Console, command};
 
 use super::output::ArtisanOutput;
+use crate::models::Role;
 use crate::repositories::users;
-use crate::services::{authentication_service, token_manager};
+use crate::services::{authentication_service, license, token_manager};
 
 /// Change a user's password
 #[command("koel:admin:change-password")]
@@ -33,6 +34,34 @@ pub async fn change_password(
     token_manager::destroy_tokens(&user).await?;
 
     console.comment_line("Alrighty, the new password has been saved. Enjoy! 👌");
+
+    Ok(0)
+}
+
+/// Set a user's role
+#[command("koel:admin:set-user-role")]
+pub async fn set_user_role(
+    /// The user's email
+    email: String,
+    console: &mut Console,
+) -> laravel::Result<u8> {
+    let Some(user) = users::find_one_by_email(&email).await? else {
+        console.components_error("The user account cannot be found.");
+
+        return Ok(1);
+    };
+
+    let roles: Vec<Choice<Role>> = Role::all_available(license::edition().await?)
+        .into_iter()
+        .map(|role| Choice::new(role, role.label()))
+        .collect();
+    let role = console
+        .choice("What role should the user have?", roles)
+        .default(user.role().await?)
+        .await?;
+
+    user.sync_role(role).await?;
+    console.info_line(format!("The user's role has been set to '{role}'."));
 
     Ok(0)
 }

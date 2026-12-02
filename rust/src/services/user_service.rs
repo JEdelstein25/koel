@@ -1,14 +1,113 @@
-//! Port of the parts of app/Services/UserService.php that a user changes on their own account:
-//! their profile and their preferences.
+//! Port of app/Services/UserService.php: creating users, updating another user, and what a user
+//! changes on their own account: their profile and their preferences. Deleting a user is #183's,
+//! and SSO the SSO tasks'.
+
+use std::fmt;
 
 use laravel::db;
 use laravel::model::update;
 use serde_json::Value;
 
 use crate::media::image::{ImageStorage, ImageWritingConfig};
-use crate::models::User;
+use crate::models::{Organization, Role, User};
 use crate::repositories::users;
-use crate::services::email_change_service;
+use crate::services::{email_change_service, license, security_notice_service, token_manager};
+
+/// `UserCreateData`. A blank password is no password, as in PHP.
+pub struct UserCreateData {
+    pub name: String,
+    pub email: String,
+    pub password: Option<String>,
+    pub role: Role,
+}
+
+/// `UserUpdateData`. A blank password keeps the current one.
+pub struct UserUpdateData {
+    pub name: String,
+    pub email: String,
+    pub password: Option<String>,
+    pub role: Option<Role>,
+}
+
+/// PHP's `UserProspectUpdateDeniedException`: an invited user who hasn't accepted can't be updated.
+#[derive(Debug)]
+pub struct UserProspectUpdateDenied;
+
+impl fmt::Display for UserProspectUpdateDenied {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Cannot update a user prospect.")
+    }
+}
+
+impl std::error::Error for UserProspectUpdateDenied {}
+
+/// Creates a user in the organization with the role, and makes them its owner when it has none
+/// (PHP's `createUser`, with the organization `OrganizationService::getCurrentOrganization()`
+/// gives). The `creating` hook gives them a public ID and a Subsonic API key.
+pub async fn create_user(data: UserCreateData, mut organization: Organization) -> laravel::Result<User> {
+    data.role.assert_available(license::edition().await?)?;
+
+    let mut create = User::create()
+        .name(data.name)
+        .email(data.email)
+        .organization_id(organization.id.clone());
+    if let Some(password) = data.password.filter(|password| !password.is_empty()) {
+        create = create.password(password);
+    }
+    let user = create.await?;
+
+    organization.claim_ownership(&user).await?;
+    user.sync_role(data.role).await?;
+
+    Ok(user)
+}
+
+/// Updates another user (PHP's `updateUser`): a new password revokes their tokens and tells them
+/// by mail, and a new email tells both addresses. Returns the user as stored, with fresh roles.
+pub async fn update_user(mut user: User, data: UserUpdateData) -> laravel::Result<User> {
+    if user.is_prospect() {
+        return Err(UserProspectUpdateDenied.into());
+    }
+    if let Some(role) = data.role {
+        role.assert_available(license::edition().await?)?;
+    }
+
+    let previous_email = user.email.clone();
+    let password = data
+        .password
+        .filter(|password| !password.is_empty())
+        .filter(|_| user.sso_provider.as_deref() != Some("Reverse Proxy"));
+    let password_changed = password.is_some();
+    // An SSO provider owns the email of the users it signs in.
+    let keeps_email = user.sso_provider.is_some();
+
+    let mut update = user.update().name(data.name);
+    if !keeps_email {
+        update = update.email(data.email);
+    }
+    if let Some(password) = password {
+        update = update.password(password);
+    }
+    update.await?;
+
+    if password_changed {
+        security_notice_service::notify_password_changed(&user).await;
+    }
+    if let Some(role) = data.role
+        && user.role().await? != role
+    {
+        user.sync_role(role).await?;
+    }
+
+    if password_changed {
+        token_manager::destroy_tokens(&user).await?;
+    }
+    if user.email != previous_email {
+        email_change_service::notify_change(&user, &previous_email).await?;
+    }
+
+    User::with_acl(User::query()).filter(User::id.eq(user.id)).sole().await
+}
 
 /// `UserUpdateData` as the profile form sends it.
 pub struct ProfileUpdate {

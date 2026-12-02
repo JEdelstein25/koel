@@ -6,9 +6,9 @@ use crate::config::koel::Koel;
 use crate::http::auth::ApiToken;
 use crate::http::handlers::{
     ai_settings, albums, artist_events, artists, auth, broadcasting, email_change, embed, favorites, genres,
-    hidden_songs, interactions, lastfm, library_statistics, listenbrainz, media_browser, object_storage,
+    hidden_songs, interactions, invitations, lastfm, library_statistics, listenbrainz, media_browser, object_storage,
     playlist_folders, playlists, profile, queue, ratings, scrobble, song_urls, song_waveform, songs, subsonic_api_key,
-    themes, two_factor, youtube,
+    themes, two_factor, users, youtube,
 };
 use crate::http::middleware::{disabled_in_demo, embeds_enabled, embeds_throttle, requires_plus, strict_throttle};
 use crate::http::proxy::php_unless_song_uuid;
@@ -28,6 +28,8 @@ pub fn routes(route: &mut Router, config: &Config) {
             .post("/reset-password", auth::reset_password)
             .middleware(disabled_in_demo(403, true));
         route.post("/email-change/confirm/{user}", email_change::confirm);
+        route.get("/invitations", invitations::show);
+        route.post("/invitations/accept", invitations::accept);
     });
     route.middleware(Authenticate::via::<ApiToken>()).group(|route| {
         route.post("/broadcasting/auth", broadcasting::auth);
@@ -64,6 +66,16 @@ pub fn routes(route: &mut Router, config: &Config) {
             .post("/me/two-factor/recovery-codes", two_factor::regenerate_recovery_codes)
             .middleware(disabled_in_demo(403, true));
         route.delete("/me/two-factor", two_factor::disable);
+
+        // `api/users` and its `api/user` alias; deleting a user stays in PHP (`app::http::proxy`).
+        for path in ["/users", "/user"] {
+            route.get(path, users::index);
+            route.post(path, users::store);
+            route.put(&format!("{path}/{{user}}"), users::update);
+            route.patch(&format!("{path}/{{user}}"), users::update);
+        }
+        route.post("/invitations", invitations::invite);
+        route.delete("/invitations", invitations::revoke);
 
         // Section #3's browsing and editing routes.
         route.get("/albums", albums::index);
