@@ -18,7 +18,10 @@ CASES = [
     Case("/api/albums/{{album.sakamoto}}", name="album with non-ASCII name"),
     Case("/api/albums/{{album.sigur}}/songs", name="album songs"),
     Case("/api/albums/random", query={"limit": 3}, name="random albums", compare="shape"),
-    Case("/api/artists", query={"sort": "name", "order": "asc", "page": 1}, name="artists"),
+    # album_cover is the artist's most played album's cover; PHP breaks ties between unplayed albums in no
+    # particular order (ArtistBuilder::withAlbumCover), so it can differ between two identical requests.
+    Case("/api/artists", query={"sort": "name", "order": "asc", "page": 1}, name="artists",
+         ignore=["**.album_cover"]),
     Case("/api/artists/{{artist.motor}}", name="artist"),
     Case("/api/artists/{{artist.motor}}/albums", name="artist albums"),
     Case("/api/genres", name="genres"),

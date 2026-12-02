@@ -53,7 +53,7 @@ A route moves to Rust only when two checks pass: its ported PHP tests (`decision
 
 - `verify/parity.py --b php`: the control, PHP against PHP. It must report zero differences; a difference here means the case is not deterministic and needs `ignore`, `scrub` or another compare mode.
 - `verify/parity.py`: PHP (A) against the Rust front door (B). Rust is built first (`--no-build` skips it). Routes Rust doesn't serve yet go through its proxy, so this is also the passthrough check of #64 once #65 lands; until then Rust answers 404 for everything but `/up`.
-- `--strict`: every non-volatile header and the raw body bytes must match (cases with `ignore` or `scrub` compare the masked JSON instead). #64 runs the whole corpus this way.
+- `--strict`: every non-volatile header and the raw body bytes must match (cases with `ignore` or `scrub` compare the masked JSON instead; `shape`, `status` and `probe` cases keep their mode). #64 runs the whole corpus this way.
 - `--engine mariadb|pgsql|sqlite` (default mariadb) and `--plus` (seeds a Plus license and primes PHP's license cache; PHP otherwise validates licenses online).
 - `--corpus subsonic,library` runs those areas; `--only 'subsonic/getAlbum*'` (repeatable) runs matching case names. Each task runs only the cases of the routes it moves.
 - `--plant header:Name=value`, `--plant json:path=value`, `--plant body` or `--plant 'sql:UPDATE ...'` (applied after side B's request, before its rows are read) alters side B on purpose. Use it to prove a new case fails when B differs.
