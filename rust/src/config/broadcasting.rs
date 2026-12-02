@@ -1,0 +1,59 @@
+use laravel::config::broadcasting::{Broadcasting, ConnectionConfig, Reverb};
+use laravel::config::{self, Env};
+
+/// Reads koel's `BROADCAST_CONNECTION`, which defaults to `pusher` when `PUSHER_APP_KEY` is set
+/// and to `null` otherwise, and config/broadcasting.php's Reverb and Pusher defaults...
+#[config::section]
+fn broadcasting(env: &Env) -> Broadcasting {
+    let mut broadcasting = Broadcasting::from_env(env);
+    let pusher_key = env.get::<String>("PUSHER_APP_KEY");
+    broadcasting.default = env
+        .get("BROADCAST_CONNECTION")
+        .unwrap_or_else(|| if pusher_key.is_some() { "pusher" } else { "null" }.into());
+
+    broadcasting
+        .add_connection("reverb", reverb(env))
+        .add_connection("pusher", pusher(env, pusher_key.unwrap_or_default()))
+        .add_connection("null", ConnectionConfig::Discard);
+
+    broadcasting
+}
+
+fn reverb(env: &Env) -> Reverb {
+    let host = env.get::<String>("REVERB_HOST").unwrap_or_else(|| "localhost".into());
+    let port = env.get::<u16>("REVERB_PORT").unwrap_or(443);
+    let scheme = env.get::<String>("REVERB_SCHEME").unwrap_or_else(|| "https".into());
+
+    Reverb::new(
+        env.get::<String>("REVERB_APP_ID").unwrap_or_default(),
+        env.get::<String>("REVERB_APP_KEY").unwrap_or_default(),
+        env.get::<String>("REVERB_APP_SECRET").unwrap_or_default(),
+    )
+    .endpoint(format!("{scheme}://{}:{port}", bracket_ipv6(host)))
+}
+
+/// Pusher speaks the protocol Reverb implements, so a Reverb connection publishes to it...
+fn pusher(env: &Env, key: String) -> Reverb {
+    let host = env.get::<String>("PUSHER_HOST").unwrap_or_else(|| {
+        let cluster = env.get::<String>("PUSHER_APP_CLUSTER").unwrap_or_else(|| "mt1".into());
+
+        format!("api-{cluster}.pusher.com")
+    });
+    let port = env.get::<u16>("PUSHER_PORT").unwrap_or(443);
+    let scheme = env.get::<String>("PUSHER_SCHEME").unwrap_or_else(|| "https".into());
+
+    Reverb::new(
+        env.get::<String>("PUSHER_APP_ID").unwrap_or_default(),
+        key,
+        env.get::<String>("PUSHER_APP_SECRET").unwrap_or_default(),
+    )
+    .endpoint(format!("{scheme}://{}:{port}", bracket_ipv6(host)))
+}
+
+fn bracket_ipv6(host: String) -> String {
+    if host.parse::<std::net::Ipv6Addr>().is_ok() {
+        format!("[{host}]")
+    } else {
+        host
+    }
+}
