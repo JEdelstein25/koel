@@ -73,6 +73,10 @@ OVERRIDES: dict[str, dict] = {
     "GET auth/google/redirect": {"scrub": [r"state=\w+"]},
     # Its embed_stream_url expires "now + 1 day" in seconds, so the sides differ when a second passes.
     "GET api/embeds/{embed}/{options}": {"scrub": [r"expires=\d+", r"signature=\w+"]},
+    # Signed audio URLs expire a fixed time after "now" in seconds, so these differ too when a second passes.
+    **{route: {"scrub": [r"expires=\d+", r"signature=\w+"]}
+       for route in ["GET api/songs/{song}/play-url", "GET api/songs/{song}/download-url",
+                     "GET api/radio/stations/{radioStation}/stream-url"]},
     "POST api/playlists/{playlist}/collaborators/invite": {"scrub": [r'"token":"[^"]+"']},
     # SSO isn't configured, so PHP answers these with its debug error page, which lists query timings and the
     # request headers (a proxy's X-Forwarded-* headers change it); compare the status only.
