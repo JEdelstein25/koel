@@ -2,7 +2,7 @@ use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 
 use crate::mail::smtp::{SmtpSettings, SmtpTransport};
-use crate::{cache, config, http, jobs, logging, media, models, routes};
+use crate::{cache, config, error_reporting, http, jobs, logging, media, models, routes};
 
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
@@ -17,7 +17,13 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_middleware(http::middleware::configure)
         .with_errors(http::errors::configure)
-        .with_logging(logging::configure)
+        .with_config(error_reporting::export_traces)
+        .with_logging(|logging, config| {
+            logging::configure(logging, config);
+            if let Some(layer) = error_reporting::layer(config) {
+                logging.layer(layer);
+            }
+        })
         .with_views(|views, _| {
             // The footer year of koel's emails, PHP's `date('Y')`.
             views.minijinja(|environment| {

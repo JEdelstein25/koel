@@ -11,4 +11,5 @@ mod mail;
 pub mod queue;
 mod redis;
 pub mod search;
+pub mod sentry;
 pub mod services;
