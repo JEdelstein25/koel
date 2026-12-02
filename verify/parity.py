@@ -63,6 +63,8 @@ VOLATILE_HEADERS = {"date", "host", "x-request-id", "set-cookie", "connection", 
 CORE_HEADERS = ["content-type", "location", "content-disposition", "content-range", "accept-ranges",
                 "content-encoding", "www-authenticate", "allow", "cache-control"]
 BYTE_HEADERS = CORE_HEADERS + ["content-length", "etag", "last-modified"]
+# Settings both sides get. The media browser is off by default and needs Plus too (MediaBrowser::used).
+SHARED_ENV = {"MEDIA_BROWSER_ENABLED": "true"}
 # Columns masked (only null vs set is compared) in row diffs unless a case says otherwise.
 VOLATILE_COLUMNS = {"created_at", "updated_at", "last_used_at"}
 
@@ -97,7 +99,7 @@ class Case:
     auth: str | None = "admin"  # a seed user (admin, alice, bob, carol, gina) or None for a guest
     compare: str = "json"
     ignore: list[str] = dataclasses.field(default_factory=list)  # JSON paths: a.b, a.*.c, **.created_at
-    unordered: list[str] = dataclasses.field(default_factory=list)  # JSON paths of arrays compared as sets
+    unordered: list[str] = dataclasses.field(default_factory=list)  # JSON paths of arrays compared as sets; $ = root
     scrub: list[str] = dataclasses.field(default_factory=list)  # regexes blanked in bodies and headers first
     compare_headers: list[str] | None = None  # replaces the mode's header list
     ignore_headers: list[str] = dataclasses.field(default_factory=list)
@@ -108,6 +110,7 @@ class Case:
     env: dict[str, str] | None = None  # extra environment for both apps; they restart with it, after other cases
     known_diff: str = ""  # an approved difference: reported as KNOWN, not as a failure
     check: Callable[["Response", "Response"], list[str]] | None = None  # extra problems to report
+    follow: str | None = None  # JSON path of a cursor: each side then fetches the page it points to (compared)
     tags: list[str] = dataclasses.field(default_factory=list)
 
     @property
@@ -288,7 +291,7 @@ class Environment:
         self.app_key = read_env_value(LEGACY / ".env", "APP_KEY")
 
     def php_env(self) -> dict[str, str]:
-        return {**os.environ, **self.engine.php_env(), "APP_URL": APP_URL, "APP_ENV": "local",
+        return {**os.environ, **self.engine.php_env(), **SHARED_ENV, "APP_URL": APP_URL, "APP_ENV": "local",
                 "LARAVEL_STORAGE_PATH": str(self.storage), "MEDIA_PATH": str(self.media),
                 "PHP_CLI_SERVER_WORKERS": "4",
                 "KOEL_LEGACY_DIR": str(LEGACY), **({"PARITY_PLUS": "1"} if self.args.plus else {}),
@@ -375,7 +378,7 @@ class Environment:
         self._spawn(label, cmd, LEGACY, self.php_env())
 
     def _start_rust(self, label: str, port: int, upstream: int) -> None:
-        env = {**os.environ, **self.engine.rust_env(), "APP_URL": APP_URL, "APP_KEY": self.app_key,
+        env = {**os.environ, **self.engine.rust_env(), **SHARED_ENV, "APP_URL": APP_URL, "APP_KEY": self.app_key,
                "SERVER_HOST": "127.0.0.1", "SERVER_PORT": str(port),
                # The front door proxies every route it does not serve to this PHP instance (#65).
                "KOEL_LEGACY_URL": f"http://127.0.0.1:{upstream}", **self.extra_env}
@@ -437,6 +440,9 @@ class Response:
     body: bytes
     ms: float
     rows: dict[str, list[dict[str, Any]]] = dataclasses.field(default_factory=dict)
+    # For checks: the seed manifest and the case's auth user, such as manifest[f"user.{auth}.public_id"].
+    manifest: dict[str, Any] = dataclasses.field(default_factory=dict, repr=False)
+    auth: str | None = None
 
     def header(self, name: str) -> str | None:
         values = [v for k, v in self.headers if k == name]
@@ -526,6 +532,20 @@ def send(port: int, method: str, path: str, headers: dict[str, str], body: bytes
                         (time.perf_counter() - started) * 1000)
     finally:
         conn.close()
+
+
+def follow_cursor(res: Response, path: str, port: int, method: str, url: str, headers: dict[str, str],
+                  body: bytes | None) -> Response:
+    """Fetch the page the cursor at `path` in res points to, with this side's own cursor value."""
+    value = res.json()
+    for key in path.split("."):
+        value = value.get(key) if isinstance(value, dict) else None
+    if not isinstance(value, str):
+        return res  # no next page: compare the first one, so a missing cursor on one side still shows
+    split = urllib.parse.urlsplit(url)
+    query = [(k, v) for k, v in urllib.parse.parse_qsl(split.query, keep_blank_values=True) if k != "cursor"]
+    url = urllib.parse.urlunsplit(("", "", split.path, urllib.parse.urlencode(query + [("cursor", value)]), ""))
+    return send(port, method, url, headers, body)
 
 
 # -------------------------------------------------------------------------------------------- comparison
@@ -657,7 +677,7 @@ def compare(case: Case, a: Response, b: Response, strict: bool) -> list[str]:
                 problems.append(text_diff(safe_text(a.decoded_body()), safe_text(b.decoded_body()), "body"))
         else:
             ig = [p.split(".") for p in case.ignore]
-            un = [p.split(".") for p in case.unordered]
+            un = [[] if p == "$" else p.split(".") for p in case.unordered]
             ta, tb = transform(ja, ig, un), transform(jb, ig, un)
             if ta != tb:
                 problems.append(text_diff(pretty(ta), pretty(tb), "body"))
@@ -789,6 +809,9 @@ def run_cases(env: Environment, ports: dict[str, int], cases: list[Case], args: 
                     env.restore()
                     dirty = False
                 res = send(ports[side], method, path, headers, body)
+                if case.follow:
+                    res = follow_cursor(res, case.follow, ports[side], method, path, headers, body)
+                res.manifest, res.auth = env.manifest, case.auth
                 if side == "b":
                     for spec in args.plant:
                         apply_plant(spec, res, env, after_request=True)

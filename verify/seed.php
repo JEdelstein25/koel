@@ -30,10 +30,13 @@ use App\Models\Podcast;
 use App\Models\QueueState;
 use App\Models\RadioStation;
 use App\Models\Rating;
+use App\Models\Setting;
 use App\Models\Song;
 use App\Models\Theme;
 use App\Models\User;
+use App\Repositories\FolderRepository;
 use App\Services\Image\ImageStorage;
+use App\Services\MediaBrowser;
 use App\Services\Subsonic\AuthenticationService;
 use App\Values\EmbedOptions;
 use App\Values\License\LicenseStatus;
@@ -147,6 +150,7 @@ $catalog = [
     ['sigur',         'admin', 'Sigur Rós',         'Ágætis byrjun',       1999, 1,    true,  $rock, 'Svefn-g-englar'],
     ['sakamoto',      'admin', '坂本龍一',          '音楽図鑑',            1984, 2,    true,  $jazz, 'Tibetan Dance'],
     ['motor',         'admin', 'Motörhead',         'Ace of Spades',       1980, null, true,  null,  'Ace of Spades'],
+    ['motor_remorse', 'admin', 'Motörhead',         'No Remorse',          1984, 3,    true,  $rock, 'Killed by Death'],
     ['noyear',        'admin', 'Unknown Year Band', 'Undated',             null, null, true,  null,  'No Year No Track'],
     ['alice_private', 'alice', 'Alice Band',        'Alice Private Album', 2020, 1,    false, $rock, 'Alice Secret'],
     ['alice_public',  'alice', 'Alice Band',        'Alice Private Album', 2020, 2,    true,  $rock, 'Alice Shared'],
@@ -158,9 +162,15 @@ $catalog = [
 $artists = [];
 $albums = [];
 
+// Generated songs live under the media path (the files don't exist), so the media browser has nested
+// folders: parity/<artist>/<album>. alice's songs are in her uploads folder, which only she can browse.
+$mediaPath = rtrim(Setting::get('media_path'), '/');
+$browser = app(MediaBrowser::class);
+
 foreach ($catalog as [$key, $owner, $artistName, $albumName, $year, $track, $public, $genre, $title]) {
     $artists[$artistName] ??= $makeArtist($users[$owner], $artistName);
     $albums[$albumName] ??= $makeAlbum($artists[$artistName], $albumName, $year);
+    $dir = $owner === 'alice' ? '__KOEL_UPLOADS_$' . $users['alice']->id . '__' : "parity/$artistName/$albumName";
     $song = Song::factory()->create([
         'album_id' => $albums[$albumName]->id,
         'owner_id' => $users[$owner]->id,
@@ -171,8 +181,9 @@ foreach ($catalog as [$key, $owner, $artistName, $albumName, $year, $track, $pub
         'is_public' => $public,
         'length' => 100 + count($m),
         'lyrics' => $key === 'sigur' ? $lrc : '',
-        'path' => "/parity/$key.mp3",
+        'path' => "$mediaPath/$dir/$key.mp3",
     ]);
+    $browser->maybeCreateFolderStructureForSong($song);
     if ($genre) {
         $song->genres()->attach($genre);
     }
@@ -181,8 +192,69 @@ foreach ($catalog as [$key, $owner, $artistName, $albumName, $year, $track, $pub
     $m["album.$key"] = $albums[$albumName]->id;
 }
 
+// A compilation: the album artist is Various Artists, each song has its own artist.
+$various = $makeArtist($admin, Artist::VARIOUS_NAME);
+$compilationAlbum = $makeAlbum($various, 'Parity Compilation', 2001);
+foreach ([
+    ['various_sigur', 'Sigur Rós', 'Hoppípolla', 1],
+    ['various_motor', 'Motörhead', 'Overkill',   2],
+] as [$key, $artistName, $title, $track]) {
+    $song = Song::factory()->create([
+        'album_id' => $compilationAlbum->id,
+        'album_name' => $compilationAlbum->name,
+        'artist_id' => $artists[$artistName]->id,
+        'artist_name' => $artistName,
+        'owner_id' => $admin->id,
+        'title' => $title,
+        'year' => 2001,
+        'track' => $track,
+        'disc' => 1,
+        'is_public' => true,
+        'length' => 200 + $track,
+        'lyrics' => '',
+        'path' => "$mediaPath/parity/Various Artists/Parity Compilation/$key.mp3",
+    ]);
+    $browser->maybeCreateFolderStructureForSong($song);
+    $m["song.$key"] = $song->id;
+}
+$m['album.various'] = $compilationAlbum->id;
+
+// Filler, so song lists span two pages of 50 and a page boundary falls among NULL years and tracks
+// (cursor pagination handles NULLs differently on PostgreSQL, where they sort last ascending).
+$filler = $makeArtist($admin, 'Filler Ensemble');
+$fillerAlbum = $makeAlbum($filler, 'Filler Sessions', null);
+for ($n = 1; $n <= 48; ++$n) {
+    $song = Song::factory()->create([
+        'album_id' => $fillerAlbum->id,
+        'owner_id' => $admin->id,
+        'title' => sprintf('Filler %02d', $n),
+        'year' => $n % 2 ? null : 1990 + ($n % 7),
+        'track' => $n % 3 ? $n % 5 : null,
+        'disc' => 1 + ($n % 2),
+        'is_public' => true,
+        'length' => 60 + ($n % 9),
+        'lyrics' => '',
+        'path' => sprintf('%s/parity/Filler Ensemble/Filler Sessions/filler-%02d.mp3', $mediaPath, $n),
+        'created_at' => now()->subMinutes($n % 4),
+    ]);
+    $browser->maybeCreateFolderStructureForSong($song);
+}
+$m['album.filler'] = $fillerAlbum->id;
+$m['artist.filler'] = $filler->id;
+
+foreach ([
+    'subdir' => 'subdir',
+    'parity' => 'parity',
+    'sigur_artist' => 'parity/Sigur Rós',
+    'sigur_album' => 'parity/Sigur Rós/Ágætis byrjun',
+    'filler_album' => 'parity/Filler Ensemble/Filler Sessions',
+    'alice_uploads' => '__KOEL_UPLOADS_$' . $users['alice']->id . '__',
+] as $key => $path) {
+    $m["folder.$key"] = app(FolderRepository::class)->findByPath($path)?->id;
+}
+
 $m['artist.unknown'] = Artist::query()->where('name', Artist::UNKNOWN_NAME)->value('id');
-$m['artist.various'] = Artist::query()->where('name', Artist::VARIOUS_NAME)->value('id');
+$m['artist.various'] = $various->id;
 
 // Listening activity of admin.
 foreach (['sigur', 'sakamoto'] as $key) {
