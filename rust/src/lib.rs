@@ -1,5 +1,6 @@
 pub mod ai;
 mod app;
+pub mod cache;
 pub mod config;
 pub mod console;
 pub mod crypt;

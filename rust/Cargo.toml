@@ -11,6 +11,7 @@ publish = false
 name = "app"
 
 [dependencies]
+ammonia = "=4.2.5"
 async-trait = "=0.1.92"
 base64 = "=0.22.1"
 encoding_rs = "=0.8.44"
@@ -20,6 +21,7 @@ indexmap = "=2.14.2"
 laravel-rust = { version = "=0.1.4", default-features = false, features = ["database-sqlite", "database-mysql", "database-postgres", "minijinja", "redis", "sqs"] }
 axum = { version = "=0.8.9", default-features = false }
 lettre = { version = "=0.11.24", default-features = false, features = ["smtp-transport", "tokio1", "tokio1-rustls", "ring", "rustls-platform-verifier", "hostname"] }
+futures-util = "=0.3.34"
 lofty = "=0.25.5"
 md-5 = "=0.11.0"
 mimalloc = "=0.1.52"

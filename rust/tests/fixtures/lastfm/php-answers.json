@@ -1,0 +1,307 @@
+{
+    "requests": {
+        "artist_info": {
+            "method": "GET",
+            "uri": "https://ws.audioscrobbler.com/2.0/?method=artist.getInfo&artist=Sigur+R%C3%B3s&autocorrect=1&format=json&api_key=key",
+            "body": ""
+        },
+        "album_info": {
+            "method": "GET",
+            "uri": "https://ws.audioscrobbler.com/2.0/?method=album.getInfo&artist=Kamelot&album=Epica&autocorrect=1&format=json&api_key=key",
+            "body": ""
+        },
+        "session_key": {
+            "method": "GET",
+            "uri": "https://ws.audioscrobbler.com/2.0/?method=auth.getSession&token=foo&format=json&api_key=key&api_sig=d3f7f1704926810b723d7ddd76cfbfd2",
+            "body": ""
+        },
+        "scrobble": {
+            "method": "POST",
+            "uri": "https://ws.audioscrobbler.com/2.0/",
+            "body": "method=track.scrobble&artist=Sigur+R%C3%B3s&track=Gl%C3%B3s%C3%B3li+%26+more&timestamp=100&sk=my_key&album=Takk...&api_key=key&api_sig=0cbf222908e87a7125b014dea5d4c67e"
+        },
+        "scrobble_unknown_album": {
+            "method": "POST",
+            "uri": "https://ws.audioscrobbler.com/2.0/",
+            "body": "method=track.scrobble&artist=Sigur+R%C3%B3s&track=Gl%C3%B3s%C3%B3li+%26+more&timestamp=100&sk=my_key&api_key=key&api_sig=15b51721922f671a605e1787ff4773dc"
+        },
+        "love": {
+            "method": "POST",
+            "uri": "https://ws.audioscrobbler.com/2.0/",
+            "body": "method=track.love&sk=my_key&artist=Sigur+R%C3%B3s&track=Gl%C3%B3s%C3%B3li+%26+more&api_key=key&api_sig=d427c3bff0004f302574dcf15dadafa9"
+        },
+        "unlove": {
+            "method": "POST",
+            "uri": "https://ws.audioscrobbler.com/2.0/",
+            "body": "method=track.unlove&sk=my_key&artist=Sigur+R%C3%B3s&track=Gl%C3%B3s%C3%B3li+%26+more&api_key=key&api_sig=db7c3a32b0be29460ead1b9968532cdb"
+        },
+        "update_now_playing": {
+            "method": "POST",
+            "uri": "https://ws.audioscrobbler.com/2.0/",
+            "body": "method=track.updateNowPlaying&artist=Sigur+R%C3%B3s&track=Gl%C3%B3s%C3%B3li+%26+more&duration=225.123&sk=my_key&album=Takk...&api_key=key&api_sig=6346348741dc66fb1654082d6f416faf"
+        },
+        "update_now_playing_unknown_album": {
+            "method": "POST",
+            "uri": "https://ws.audioscrobbler.com/2.0/",
+            "body": "method=track.updateNowPlaying&artist=Sigur+R%C3%B3s&track=Gl%C3%B3s%C3%B3li+%26+more&duration=225.123&sk=my_key&api_key=key&api_sig=08a34b8b6d2c75df597c4bd0f1f14929"
+        }
+    },
+    "signatures": [
+        {
+            "secret": "secret",
+            "parameters": {
+                "method": "auth.getSession",
+                "token": "foo",
+                "format": "json",
+                "api_key": "key"
+            },
+            "signature": "d3f7f1704926810b723d7ddd76cfbfd2"
+        },
+        {
+            "secret": "secret",
+            "parameters": {
+                "method": "track.scrobble",
+                "artist": "Sigur Rós",
+                "track": "Glósóli & more",
+                "timestamp": 100,
+                "sk": "my_key",
+                "album": "Takk...",
+                "api_key": "key"
+            },
+            "signature": "0cbf222908e87a7125b014dea5d4c67e"
+        },
+        {
+            "secret": "s3cr3t with spaces",
+            "parameters": {
+                "method": "track.updateNowPlaying",
+                "artist": "foo",
+                "track": "bar",
+                "duration": 225.123,
+                "sk": "my_key",
+                "api_key": "key"
+            },
+            "signature": "c2516aae3b1be39c112249046f6a8ed0"
+        },
+        {
+            "secret": "secret",
+            "parameters": {
+                "method": "track.updateNowPlaying",
+                "artist": "foo",
+                "track": "bar",
+                "duration": 10,
+                "sk": "my_key",
+                "api_key": "key"
+            },
+            "signature": "59f2ddcb5d910b12c3ae479a8181d0b7"
+        }
+    ],
+    "lastfm_text": [
+        {
+            "input": null,
+            "formatted": "",
+            "output": ""
+        },
+        {
+            "input": "",
+            "formatted": "",
+            "output": ""
+        },
+        {
+            "input": "Quisque ut nisi. <a href=\"https://www.last.fm/music/Kamelot\">Read more on Last.fm</a>",
+            "formatted": "Quisque ut nisi.",
+            "output": "Quisque ut nisi."
+        },
+        {
+            "input": "First line\nSecond line\r\nThird line\n\nNew paragraph. Read more on Last.fm.",
+            "formatted": "First line<br />\nSecond line<br />\r\nThird line<br />\n<br />\nNew paragraph.",
+            "output": "First line<br />\nSecond line<br />\nThird line<br />\n<br />\nNew paragraph."
+        },
+        {
+            "input": "Tom &amp; Jerry &quot;quoted&quot; &#39;single&#39; &eacute;t&eacute; &hellip; &apos;apos&apos; &nbsp;nbsp",
+            "formatted": "Tom & Jerry \"quoted\" 'single' été … &apos;apos&apos;  nbsp",
+            "output": "Tom &amp; Jerry \"quoted\" 'single' été … 'apos'  nbsp"
+        },
+        {
+            "input": "<b>Bold</b> and <i>italic</i> and a < b and c > d <!-- comment --> end",
+            "formatted": "Bold and italic and a < b and c > d  end",
+            "output": "Bold and italic and a &lt; b and c &gt; d  end"
+        },
+        {
+            "input": "  padded text  \n",
+            "formatted": "padded text  <br />",
+            "output": "padded text  <br />"
+        },
+        {
+            "input": "Kamelot is a band. User-contributed text is available under the Creative Commons By-SA License; additional terms may apply.",
+            "formatted": "Kamelot is a band.",
+            "output": "Kamelot is a band."
+        },
+        {
+            "input": "&lt;script&gt;alert(1)&lt;/script&gt;Escaped markup",
+            "formatted": "alert(1)Escaped markup",
+            "output": "alert(1)Escaped markup"
+        },
+        {
+            "input": "Sigur Rós — 日本語 🎵",
+            "formatted": "Sigur Rós — 日本語 🎵",
+            "output": "Sigur Rós — 日本語 🎵"
+        },
+        {
+            "input": "<a href=\"https://www.last.fm/music/X\">Read more on Last.fm</a>. User-contributed text is available under the Creative Commons By-SA License; additional terms may apply.",
+            "formatted": "",
+            "output": ""
+        },
+        {
+            "input": "Line with tab\tand\u000bvertical tab",
+            "formatted": "Line with tab\tand\u000bvertical tab",
+            "output": "Line with tab\tandvertical tab"
+        }
+    ],
+    "sanitized": [
+        {
+            "input": "",
+            "output": null
+        },
+        {
+            "input": "   ",
+            "output": null
+        },
+        {
+            "input": "Plain text",
+            "output": "Plain text"
+        },
+        {
+            "input": "<p>Hi <b>there</b></p>",
+            "output": "<p>Hi <b>there</b></p>"
+        },
+        {
+            "input": "<p>One</p><p>Two</p>",
+            "output": "<p>One</p><p>Two</p>"
+        },
+        {
+            "input": "<script>alert(1)</script>ok",
+            "output": "ok"
+        },
+        {
+            "input": "<style>p{}</style>styled",
+            "output": "styled"
+        },
+        {
+            "input": "<a href=\"javascript:alert(1)\">x</a>",
+            "output": "<a>x</a>"
+        },
+        {
+            "input": "<a href=\"https://example.com/?a=1&b=2\" target=\"_blank\" rel=\"nofollow\">link</a>",
+            "output": "<a href=\"https://example.com/?a=1&amp;b=2\">link</a>"
+        },
+        {
+            "input": "<a href=\"mailto:a@b.c\">mail</a>",
+            "output": "<a href=\"mailto:a@b.c\">mail</a>"
+        },
+        {
+            "input": "<a href=\"ftp://example.com\">ftp</a>",
+            "output": "<a>ftp</a>"
+        },
+        {
+            "input": "<a>no href</a>",
+            "output": "<a>no href</a>"
+        },
+        {
+            "input": "<div>block</div>",
+            "output": "block"
+        },
+        {
+            "input": "<img src=\"x.png\" alt=\"x\">",
+            "output": null
+        },
+        {
+            "input": "Tom & Jerry",
+            "output": "Tom &amp; Jerry"
+        },
+        {
+            "input": "5 < 6 and 7 > 3",
+            "output": "5 &lt; 6 and 7 &gt; 3"
+        },
+        {
+            "input": "line<br>break<br/>again<br />end",
+            "output": "line<br />break<br />again<br />end"
+        },
+        {
+            "input": "nbsp here",
+            "output": "nbsp here"
+        },
+        {
+            "input": "<h1>Title</h1><h2>Sub</h2><h3>Subsub</h3><h4>Deep</h4>",
+            "output": "Title<h2>Sub</h2><h3>Subsub</h3>Deep"
+        },
+        {
+            "input": "<ul><li>a</li><li>b</li></ul><ol><li>c</li></ol>",
+            "output": "<ul><li>a</li><li>b</li></ul><ol><li>c</li></ol>"
+        },
+        {
+            "input": "<b>unclosed bold",
+            "output": "<b>unclosed bold</b>"
+        },
+        {
+            "input": "<p></p>",
+            "output": null
+        },
+        {
+            "input": "<p> </p>",
+            "output": null
+        },
+        {
+            "input": "<br>",
+            "output": null
+        },
+        {
+            "input": "\"double\" and 'single' quotes",
+            "output": "\"double\" and 'single' quotes"
+        },
+        {
+            "input": "<span style=\"color:red\">styled span</span>",
+            "output": "styled span"
+        },
+        {
+            "input": "<!-- comment -->text",
+            "output": "text"
+        },
+        {
+            "input": "<strong>s</strong><em>e</em><i>i</i><u>u</u><s>s</s>",
+            "output": "<strong>s</strong><em>e</em><i>i</i><u>u</u><s>s</s>"
+        },
+        {
+            "input": "<P CLASS=\"x\">Upper</P>",
+            "output": "<p>Upper</p>"
+        },
+        {
+            "input": "Multi\nline\n\ntext",
+            "output": "Multi\nline\n\ntext"
+        },
+        {
+            "input": "Sigur Rós — 日本語 🎵",
+            "output": "Sigur Rós — 日本語 🎵"
+        },
+        {
+            "input": "<p onclick=\"x()\">handler</p>",
+            "output": "<p>handler</p>"
+        },
+        {
+            "input": "<a href=\"https://e.com/x\"><b>bold link</b></a>",
+            "output": "<a href=\"https://e.com/x\"><b>bold link</b></a>"
+        },
+        {
+            "input": "&amp; &lt; &gt; &quot; &copy; &#169; &unknown;",
+            "output": "&amp; &lt; &gt; \" © © &amp;unknown;"
+        },
+        {
+            "input": "<table><tr><td>cell</td></tr></table>",
+            "output": "cell"
+        }
+    ],
+    "authorization_url": {
+        "key": "key",
+        "callback": "http://localhost/lastfm/callback?state=abc+/def",
+        "url": "https://www.last.fm/api/auth/?api_key=key&cb=http%3A%2F%2Flocalhost%2Flastfm%2Fcallback%3Fstate%3Dabc%2B%2Fdef"
+    }
+}

@@ -2,7 +2,7 @@ use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 
 use crate::mail::smtp::{SmtpSettings, SmtpTransport};
-use crate::{http, jobs, logging, models, routes};
+use crate::{cache, http, jobs, logging, models, routes};
 
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
@@ -24,6 +24,8 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_events(|events, _| models::writes::listen(events))
         .with_services(|app| {
+            app.cache()
+                .extend(cache::ENCYCLOPEDIA, async |_, _| Ok(cache::EncyclopediaStore));
             app.mail().extend("smtp", async |_, mailer| {
                 SmtpTransport::new(mailer.settings::<SmtpSettings>()?)
             });

@@ -8,9 +8,10 @@
 //! answers them in tests; `app::testing::http_fixture` turns a PHP fixture under
 //! `tests/fixtures/<service>/` into a fake response.
 //!
-//! Spotify's SDK client, Last.fm's request signing, and LemonSqueezy (#10) are not here: their
-//! tasks build them on this base.
+//! The MusicBrainz and Last.fm connectors, with their rate limiting and request signing, are in
+//! the submodules; Spotify's client is `crate::services::spotify`, and LemonSqueezy belongs to #10.
 
+pub mod lastfm;
 pub mod musicbrainz;
 
 use laravel::http::Method;

@@ -223,3 +223,22 @@ pub(crate) fn strip_tags(value: &str) -> String {
 
     out
 }
+
+/// PHP's `(string)` of a float, with the default `precision` of 14 significant digits, for the
+/// magnitudes koel formats (song lengths): no exponent notation.
+pub(crate) fn float_to_string(value: f64) -> String {
+    if value == 0.0 || !value.is_finite() {
+        return value.to_string();
+    }
+
+    #[allow(clippy::cast_possible_truncation)]
+    let integer_digits = value.abs().log10().floor() as i32 + 1;
+    let decimals = usize::try_from(14 - integer_digits).unwrap_or(0);
+    let formatted = format!("{value:.decimals$}");
+
+    if formatted.contains('.') {
+        formatted.trim_end_matches('0').trim_end_matches('.').to_owned()
+    } else {
+        formatted
+    }
+}

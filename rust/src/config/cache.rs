@@ -20,7 +20,11 @@ fn cache(env: &Env) -> Cache {
         .add_store("memcached", database)
         .add_store("apc", StoreConfig::Memory)
         .add_store("array", StoreConfig::Memory)
-        .add_store("null", StoreConfig::Discard);
+        .add_store("null", StoreConfig::Discard)
+        .add_store(
+            crate::cache::ENCYCLOPEDIA,
+            StoreConfig::custom(crate::cache::ENCYCLOPEDIA),
+        );
 
     cache
 }
