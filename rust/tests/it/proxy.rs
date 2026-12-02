@@ -119,6 +119,8 @@ async fn php_keeps_its_paths_and_methods_beside_the_song_routes() {
         ("GET", "/api/songs/by-ids"),
         ("POST", "/api/queue/fetch"),
         ("POST", "/api/albums/some-album/songs"),
+        // PHP's `public/storage`, where album covers and avatars are, not Laravel Rust's disk.
+        ("GET", "/storage/images/cover.avif"),
     ] {
         let (url, received) = legacy("HTTP/1.1 418 I'm a teapot\r\nContent-Length: 3\r\n\r\nphp").await;
         let app = app::testing::configure().with_env("KOEL_LEGACY_URL", &url).create();

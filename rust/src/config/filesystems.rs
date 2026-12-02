@@ -10,6 +10,9 @@ use crate::media::image::storage::DISK as IMAGES;
 #[config::section]
 fn filesystems(env: &Env) -> Filesystems {
     let mut filesystems = Filesystems::from_env(env);
+    // Laravel Rust serves its `public` disk at `/storage` and answers 404 for files it lacks there.
+    // koel's `/storage` is PHP's `public/storage` (album covers, avatars), so it must reach PHP.
+    filesystems.add_disk("public", LocalDisk::new("storage/app/public"));
     filesystems.add_disk(IMAGES, images(env));
     filesystems.add_disk("s3", s3(env, env.get("AWS_BUCKET").unwrap_or_default()));
 
