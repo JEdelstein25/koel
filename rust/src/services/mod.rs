@@ -5,6 +5,7 @@ pub mod application_information_service;
 pub mod artist_service;
 pub mod authentication_service;
 pub mod build_identifier;
+pub mod dotenv_editor;
 pub mod email_change_service;
 pub mod favorite_service;
 pub mod geolocation;

@@ -3094,6 +3094,7 @@ dependencies = [
  "roxmltree",
  "russh",
  "russh-sftp",
+ "rustix",
  "sentry",
  "serde",
  "serde_json",

@@ -12,7 +12,7 @@ use crate::media::scanning::directory_scanner::{self, ScanProgress};
 use crate::media::scanning::watch_record::{self, InotifyWatchRecord};
 use crate::models::{Setting, User};
 use crate::repositories::users;
-use crate::services::license;
+use crate::services::{license, setting_service};
 
 /// Symfony's `Command::INVALID`.
 const INVALID: u8 = 2;
@@ -153,35 +153,13 @@ async fn media_path(console: &mut Console) -> laravel::Result<Option<String>> {
         };
 
         if Path::new(&path).is_dir() && std::fs::read_dir(&path).is_ok() {
-            let path = canonicalize_media_path(&path);
-            Setting::set("media_path", &path, None).await?;
+            let path = setting_service::update_media_path(&path).await?;
 
             return Ok(Some(path));
         }
 
         console.error_line("The path does not exist or is not readable. Try again.");
     }
-}
-
-/// `SettingService::canonicalizeMediaPath`: single separators, no trailing one, and the real
-/// path when there is one.
-fn canonicalize_media_path(path: &str) -> String {
-    let mut collapsed = String::with_capacity(path.len());
-    for character in path
-        .chars()
-        .map(|character| if character == '\\' { '/' } else { character })
-    {
-        if !(character == '/' && collapsed.ends_with('/')) {
-            collapsed.push(character);
-        }
-    }
-
-    if collapsed == "/" {
-        return collapsed;
-    }
-
-    let trimmed = collapsed.trim_end_matches('/');
-    std::fs::canonicalize(trimmed).map_or_else(|_| trimmed.to_owned(), |real| real.to_string_lossy().into_owned())
 }
 
 /// The `--owner` user, or the first admin (created when there's none). `None` when `--owner`

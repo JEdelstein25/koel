@@ -104,6 +104,40 @@ pub trait ArtisanOutput {
         components_line(self, "ERROR", "fg=white;bg=red", text.as_ref());
     }
 
+    /// `$this->components->twoColumnDetail($first, $second)`: both texts on one line, joined by
+    /// gray dots across the terminal's width (at most 150 columns).
+    fn components_two_column_detail(&mut self, first: impl AsRef<str>, second: impl AsRef<str>) {
+        let mutate = |text: &str| relative_paths(no_punctuation(text));
+        let (first, second) = (mutate(first.as_ref()), mutate(second.as_ref()));
+        let dots = terminal_width()
+            .min(150)
+            .saturating_sub(first.chars().count() + second.chars().count() + 6);
+        self.markup_line(format!(
+            "  {} <fg=gray>{}</> {}  ",
+            highlight_dynamic_content(&escape_markup(&first)),
+            ".".repeat(dots),
+            highlight_dynamic_content(&escape_markup(&second))
+        ));
+    }
+
+    /// `$this->output->success($text)`: Symfony's `[OK]` block, one line padded to the terminal's
+    /// width (at most 120 columns), after a blank line unless one was just written, and before
+    /// one. Text longer than the line isn't wrapped as Symfony would wrap it.
+    fn success_block(&mut self, text: impl AsRef<str>) {
+        for _ in 0..2usize.saturating_sub(new_lines_written()) {
+            self.blank_line();
+        }
+
+        let line = format!(" [OK] {}", text.as_ref());
+        let padding = terminal_width().min(120).saturating_sub(line.chars().count());
+        self.markup_line(format!(
+            "<fg=black;bg=green>{}{}</>",
+            escape_markup(&line),
+            " ".repeat(padding)
+        ));
+        self.blank_line();
+    }
+
     /// `$this->components->bulletList($markup)`: one gray `⇂` line per item.
     fn components_bullet_list<I, S>(&mut self, items: I)
     where
@@ -282,6 +316,28 @@ impl ProgressBar {
         }
         set_new_lines_written(0);
     }
+}
+
+/// Symfony's `Terminal::getWidth()`: `COLUMNS`, else the width `stty` reports for the terminal
+/// on stdin, else 80.
+fn terminal_width() -> usize {
+    if let Ok(columns) = std::env::var("COLUMNS") {
+        return columns.trim().parse().unwrap_or(0);
+    }
+
+    std::process::Command::new("stty")
+        .arg("size")
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()
+        .and_then(|output| {
+            String::from_utf8_lossy(&output.stdout)
+                .split_whitespace()
+                .nth(1)
+                .and_then(|columns| columns.parse().ok())
+        })
+        .filter(|columns| *columns > 0)
+        .unwrap_or(80)
 }
 
 /// Symfony's `StreamOutput::hasColorSupport()` for stdout on Linux, which decides whether its

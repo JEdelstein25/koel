@@ -52,8 +52,13 @@ pub struct DropboxStorage {
 impl DropboxStorage {
     /// The storage on the configured `dropbox` disk. Its access token is fetched on first use.
     pub fn new() -> Self {
+        Self::with_config(laravel::config().section::<Config>().clone())
+    }
+
+    /// The storage on the Dropbox app and account `config` names.
+    pub fn with_config(config: Config) -> Self {
         Self {
-            config: laravel::config().section::<Config>().clone(),
+            config,
             access_token: OnceCell::new(),
         }
     }

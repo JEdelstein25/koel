@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use futures_util::TryStreamExt as _;
-use laravel::config::filesystems::DiskConfig;
+use laravel::config::filesystems::{DiskConfig, S3Disk};
 use laravel::prelude::*;
 use laravel::storage::{self, Disk, NotFound};
 use tokio::io::AsyncReadExt as _;
@@ -54,6 +54,26 @@ impl S3CompatibleStorage {
     /// Fails when the disk is misconfigured, such as a bucket without a name.
     pub fn disk() -> laravel::Result<Disk> {
         storage::disk(DISK)
+    }
+
+    /// The `s3` disk's configuration.
+    pub fn disk_config() -> Option<S3Disk> {
+        match laravel::config().filesystems.disks.get(DISK) {
+            Some(DiskConfig::S3(disk)) => Some(disk.clone()),
+            _ => None,
+        }
+    }
+
+    /// `testSetup` on `disk`: writes a test file and deletes it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when either request fails.
+    pub async fn test_setup_on(disk: &Disk) -> laravel::Result<()> {
+        disk.put("test.txt", "Koel test file").await?;
+        disk.delete("test.txt").await?;
+
+        Ok(())
     }
 
     fn location_prefix(&self) -> String {
@@ -105,11 +125,7 @@ impl SongStorage for S3CompatibleStorage {
     }
 
     async fn test_setup(&self) -> laravel::Result<()> {
-        let disk = Self::disk()?;
-        disk.put("test.txt", "Koel test file").await?;
-        disk.delete("test.txt").await?;
-
-        Ok(())
+        Self::test_setup_on(&Self::disk()?).await
     }
 
     async fn local_path(&self, location: &str) -> laravel::Result<PathBuf> {

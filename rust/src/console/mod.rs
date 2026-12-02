@@ -9,6 +9,7 @@ mod podcasts_sync;
 mod release;
 mod scan;
 mod search_import;
+mod storage;
 mod subsonic_api_key;
 
 use laravel::config::Config;

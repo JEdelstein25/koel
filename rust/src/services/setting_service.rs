@@ -119,3 +119,32 @@ pub async fn update_ai_settings(
     )
     .await
 }
+
+/// `updateMediaPath`: stores the path, canonicalized, as the `media_path` setting and returns it.
+pub async fn update_media_path(path: &str) -> laravel::Result<String> {
+    let path = canonicalize_media_path(path);
+    Setting::set("media_path", &path, None).await?;
+
+    Ok(path)
+}
+
+/// `SettingService::canonicalizeMediaPath`: single separators, no trailing one, and the real
+/// path when there is one.
+fn canonicalize_media_path(path: &str) -> String {
+    let mut collapsed = String::with_capacity(path.len());
+    for character in path
+        .chars()
+        .map(|character| if character == '\\' { '/' } else { character })
+    {
+        if !(character == '/' && collapsed.ends_with('/')) {
+            collapsed.push(character);
+        }
+    }
+
+    if collapsed == "/" {
+        return collapsed;
+    }
+
+    let trimmed = collapsed.trim_end_matches('/');
+    std::fs::canonicalize(trimmed).map_or_else(|_| trimmed.to_owned(), |real| real.to_string_lossy().into_owned())
+}
