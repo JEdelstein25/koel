@@ -3,9 +3,13 @@
 mod album_information;
 mod artist_information;
 mod episode_metadata;
+mod genre_summary;
+mod library_statistic;
 mod song_storage_metadata;
 
 pub use album_information::{AlbumInformation, Track};
 pub use artist_information::{ArtistInformation, Text};
 pub use episode_metadata::{EpisodeMetadata, EpisodeType, Transcript};
+pub use genre_summary::GenreSummary;
+pub use library_statistic::{LibraryStatistic, LibraryStatisticUnit};
 pub use song_storage_metadata::SongStorageMetadata;
