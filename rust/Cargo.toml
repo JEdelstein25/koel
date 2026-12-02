@@ -29,6 +29,7 @@ tracing-subscriber = { version = "=0.3.23", default-features = false, features =
 url = "=2.5.9"
 
 [dev-dependencies]
+hmac = "=0.13.0"
 tempfile = "=3.27.0"
 
 [profile.dev]

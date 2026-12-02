@@ -2,6 +2,7 @@ pub mod ai;
 mod app;
 pub mod config;
 pub mod console;
+pub mod crypt;
 pub mod enums;
 pub mod events;
 pub mod helpers;

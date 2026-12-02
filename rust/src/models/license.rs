@@ -1,17 +1,19 @@
+use laravel::crypt::Encrypted;
 use laravel::model::{Changes, Draft, Hooks, model};
 use laravel::time::civil::DateTime;
 use serde_json::{Value, json};
 
+use crate::crypt::SerializedString;
 use crate::models::now;
 
-/// A row of `licenses` (app/Models/License.php). `key` holds PHP's Crypt ciphertext of the license
-/// key, unchanged. `instance` and `meta` are JSON; read and write them with [`LicenseInstance`] and
+/// A row of `licenses` (app/Models/License.php). `key` is the license key, decrypted on load and
+/// encrypted on write like `EncryptedValueCast` (`Crypt::encrypt`, which serializes it). `instance` and `meta` are JSON; read and write them with [`LicenseInstance`] and
 /// [`LicenseMeta`].
 #[model(hooks)]
 pub struct License {
     pub id: i64,
     #[serde(skip)]
-    pub key: String,
+    pub key: Encrypted<SerializedString>,
     pub hash: Option<String>,
     pub instance: Option<String>,
     pub meta: Option<String>,

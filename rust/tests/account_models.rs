@@ -9,6 +9,7 @@ use std::net::IpAddr;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use app::crypt::SerializedString;
 use app::helpers::{TestableIdentifier, Ulid};
 use app::models::{
     Audit, License, LicenseInstance, LicenseMeta, Organization, Passkey, PasswordReset, Permission,
@@ -182,6 +183,7 @@ async fn write_account_models() -> laravel::Result<()> {
         email: "rust-admin@koel.test",
         password: "secret-password",
         preferences: preferences.to_column()?,
+        subsonic_api_key: "rust-subsonic-key",
         subsonic_api_key_hash: "subsonic-hash",
     })
     .await?;
@@ -199,6 +201,8 @@ async fn write_account_models() -> laravel::Result<()> {
         avatar: "rust-avatar.webp",
         sso_provider: "Google",
         sso_id: "google-456",
+        two_factor_secret: "RUSTSECRET234567",
+        two_factor_recovery_codes: vec!["rust1-codes".to_owned(), "rust2-ünï/code".to_owned()],
         two_factor_confirmed_at: invited_at,
     })
     .await?;
@@ -231,9 +235,8 @@ async fn write_account_models() -> laravel::Result<()> {
     })
     .await?;
 
-    let php_license_key = fixture()["rows"]["licenses"][0]["key"].as_str().unwrap().to_owned();
     create!(License {
-        key: php_license_key,
+        key: SerializedString::from("RUST-LICE-NSE-KEY/ü"),
         hash: "rust-license-hash",
         instance: LicenseInstance {
             id: "instance-r".into(),
@@ -337,8 +340,10 @@ async fn views() -> laravel::Result<Value> {
             "avatar": user.avatar,
             "sso_provider": user.sso_provider,
             "sso_id": user.sso_id,
-            "subsonic_api_key": user.subsonic_api_key,
+            "subsonic_api_key": user.subsonic_api_key.as_deref(),
             "subsonic_api_key_hash": user.subsonic_api_key_hash,
+            "two_factor_secret": user.two_factor_secret.as_deref(),
+            "two_factor_recovery_codes": user.two_factor_recovery_codes.as_deref(),
             "two_factor_confirmed_at": time(user.two_factor_confirmed_at),
             "deletion_requested_at": time(user.deletion_requested_at),
             "created_at": time(user.created),
@@ -412,7 +417,7 @@ async fn views() -> laravel::Result<Value> {
         .map(|license| {
             json!({
                 "id": license.id,
-                "key": license.key,
+                "key": license.key.0,
                 "hash": license.hash,
                 "instance": license.decoded_instance().map(|instance| json!({
                     "id": instance.id,

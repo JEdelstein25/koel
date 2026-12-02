@@ -2,7 +2,7 @@
     "rows": {
         "organizations": [
             {
-                "id": "01m8tmszr2z7m5c9yacnrpt2jc",
+                "id": "01m8tnxepj4gv72xzj2hb6adty",
                 "name": "Fixture Örg/Ünïcode",
                 "slug": "fixture-org",
                 "created_at": "2026-11-30 12:34:56",
@@ -15,11 +15,11 @@
                 "id": 1,
                 "name": "Fixture Admin",
                 "email": "fixture-admin@koel.test",
-                "password": "$2y$10$VOQrQfyt3BOHG4Aga9/2uu0ex22IY.fDxOpKx29zxRlMyYRvzvkKq",
+                "password": "$2y$10$7J5PCuDOtkE4FNTNA0PegeDjr2OYuCB1FDE50D3f68bcm9fMiFNYK",
                 "remember_token": null,
                 "created_at": "2026-11-30 12:34:56",
                 "updated_at": "2026-11-30 12:34:56",
-                "preferences": "{\"active_extra_panel_tab\":null,\"albums_favorites_only\":false,\"albums_sort_field\":\"name\",\"albums_sort_order\":\"asc\",\"albums_view_mode\":\"table\",\"artists_favorites_only\":false,\"artists_sort_field\":\"name\",\"artists_sort_order\":\"desc\",\"artists_view_mode\":\"grid\",\"confirm_before_closing\":false,\"continuous_playback\":false,\"crossfade_duration\":5,\"current_equalizer_preset\":{\"id\":\"eq-1\",\"name\":\"Rock\",\"preamp\":-1.5,\"gains\":[1,2,3,4,5,4,3,2,1,0.5]},\"detect_duplicate_uploads\":true,\"equalizer_presets\":[{\"id\":\"eq-1\",\"name\":\"Rock\",\"preamp\":-1.5,\"gains\":[1,2,3,4,5,4,3,2,1,0.5]}],\"genres_sort_field\":\"name\",\"genres_sort_order\":\"asc\",\"home_blocks_order\":[\"recently-played\",\"most-played\"],\"include_public_media\":true,\"lastfm_session_key\":\"eyJpdiI6ImVzcU1SRkc4NU5aWTkzTndXL0s4OXc9PSIsInZhbHVlIjoiZUFrRXEweERudGRZNjBnQTZtMXdDcVd4MENCNW11YmJRdGZVM2JjcFNIcz0iLCJtYWMiOiJhMWY5YTJhYzFlOWY5ZTE0ZjgyMWVhYjM2MGU1ZjQxZGY0YWI0MDk3ZTMyNDAwM2IwMjZiODM5Yjk4ZTMyYTRhIiwidGFnIjoiIn0=\",\"listenbrainz_token\":\"eyJpdiI6IktDYjVzeDFzQjNxSFJiY0pLdDJ3aEE9PSIsInZhbHVlIjoiYkY4N2JETUdZcFhrQnh6SkdZNDZnTGYvbk1uOFpuT2dUT2ZOYzdLNnF1Zz0iLCJtYWMiOiJjMTcxZjQzZGE1MWE5ODVhODg0OTRiYThmZTQwNmZiOTI0Yzc3M2FkNzA0YWRhM2UxMmMxMjhhODc5ZGYzZTgxIiwidGFnIjoiIn0=\",\"lyrics_zoom_level\":1,\"make_uploads_public\":true,\"music_playback_speed\":1.25,\"normalize_volume\":true,\"podcast_playback_speed\":1,\"podcasts_favorites_only\":false,\"podcasts_sort_field\":\"title\",\"podcasts_sort_order\":\"asc\",\"radio_stations_favorites_only\":false,\"radio_stations_sort_field\":\"name\",\"radio_stations_sort_order\":\"asc\",\"radio_stations_view_mode\":\"grid\",\"repeat_mode\":\"REPEAT_ALL\",\"show_album_art_overlay\":true,\"show_now_playing_notification\":true,\"show_waveform\":true,\"stream_lossless_when_supported\":true,\"support_bar_no_bugging\":false,\"theme\":\"violet\",\"transcode_on_mobile\":true,\"transcode_quality\":320,\"visualizer\":\"default\",\"volume\":3.5}",
+                "preferences": "{\"active_extra_panel_tab\":null,\"albums_favorites_only\":false,\"albums_sort_field\":\"name\",\"albums_sort_order\":\"asc\",\"albums_view_mode\":\"table\",\"artists_favorites_only\":false,\"artists_sort_field\":\"name\",\"artists_sort_order\":\"desc\",\"artists_view_mode\":\"grid\",\"confirm_before_closing\":false,\"continuous_playback\":false,\"crossfade_duration\":5,\"current_equalizer_preset\":{\"id\":\"eq-1\",\"name\":\"Rock\",\"preamp\":-1.5,\"gains\":[1,2,3,4,5,4,3,2,1,0.5]},\"detect_duplicate_uploads\":true,\"equalizer_presets\":[{\"id\":\"eq-1\",\"name\":\"Rock\",\"preamp\":-1.5,\"gains\":[1,2,3,4,5,4,3,2,1,0.5]}],\"genres_sort_field\":\"name\",\"genres_sort_order\":\"asc\",\"home_blocks_order\":[\"recently-played\",\"most-played\"],\"include_public_media\":true,\"lastfm_session_key\":\"eyJpdiI6ImFQREhSRmJXdjVmenVUd0xDSjlEQVE9PSIsInZhbHVlIjoiU3BTZXQ0Um5yNUVKeE1XVmtjWFpJNkFOS0dJMjcxQmJPRWYwbzFtUm44QT0iLCJtYWMiOiJjNmQ1YmY3ZGRjMTllMGExY2M3OGM1ZDM0MzQ0YmVlMmU3M2Q0OGMxMzYyZjhmN2U1YmUzOWY5ZTVjMzMwMjNhIiwidGFnIjoiIn0=\",\"listenbrainz_token\":\"eyJpdiI6Ik50UkdKNmsvU1RKaXhmbzZoMUdwcnc9PSIsInZhbHVlIjoiaHBPVk1JTEl2eHBscEdwcVFPVlRNV2NUczlzVzlKa1Q1NGNDaVQ1L290bz0iLCJtYWMiOiJhZjViZGRmMDQxMTRhN2NmMGIyOWY1NDU0OWI4YmE4MzdhYjc2OWFkMTY5YzFhNWMyNzY2MWU5OGUzYjk5NmI0IiwidGFnIjoiIn0=\",\"lyrics_zoom_level\":1,\"make_uploads_public\":true,\"music_playback_speed\":1.25,\"normalize_volume\":true,\"podcast_playback_speed\":1,\"podcasts_favorites_only\":false,\"podcasts_sort_field\":\"title\",\"podcasts_sort_order\":\"asc\",\"radio_stations_favorites_only\":false,\"radio_stations_sort_field\":\"name\",\"radio_stations_sort_order\":\"asc\",\"radio_stations_view_mode\":\"grid\",\"repeat_mode\":\"REPEAT_ALL\",\"show_album_art_overlay\":true,\"show_now_playing_notification\":true,\"show_waveform\":true,\"stream_lossless_when_supported\":true,\"support_bar_no_bugging\":false,\"theme\":\"violet\",\"transcode_on_mobile\":true,\"transcode_quality\":320,\"visualizer\":\"default\",\"volume\":3.5}",
                 "invitation_token": null,
                 "invited_at": null,
                 "invitation_accepted_at": null,
@@ -27,10 +27,10 @@
                 "avatar": null,
                 "sso_provider": null,
                 "sso_id": null,
-                "public_id": "952483d2-ffcf-4353-a3f6-7ca6d87458b8",
-                "organization_id": "01m8tmszr2z7m5c9yacnrpt2jc",
-                "subsonic_api_key": "eyJpdiI6ImYvUjYvNGxiRldVTU1HYnJaZUUvclE9PSIsInZhbHVlIjoiUVE1Z0kyTGs4L0JlbUgwQ1JWSkFGLzdmL2M1V1RCU01QVy9YUXVJT2JDU0J1V2ZIbGc0NFpVSmFYUVZIa0ZYcCIsIm1hYyI6IjAyMWZkZDEzNWI1MWYxYzE0ZTlmNTg4OWM2N2ZiMDBmZmE3OGE3MzBmODVlMzlkYWE4Y2E5ZjNlNmRjY2Y0MTEiLCJ0YWciOiIifQ==",
-                "subsonic_api_key_hash": "713454acce09b8fb1fd22d3e7c6a5d610af0d932630ce06474f30655a0566f79",
+                "public_id": "52654a3d-7e62-4b23-9e49-d3d20332d8da",
+                "organization_id": "01m8tnxepj4gv72xzj2hb6adty",
+                "subsonic_api_key": "eyJpdiI6IkhpWnRteGxpWVh4T0VFN1JHMEhQYWc9PSIsInZhbHVlIjoicGZINzVMZXlTZDJ6UlRleUJXUnRnVEljVlhzOHlLQXFJOEVaTElwdlM0eDY0SmRUcjltTVVTL2plV2V3SldiZiIsIm1hYyI6IjBiNGZmNDJiNDRiMWE0YjZhYmY5M2NlZTU1NmVmNTJhYmU4NTgwNzQwY2QwMTdiYTdlZmQ2Yzg4ZTNmZWVmZWMiLCJ0YWciOiIifQ==",
+                "subsonic_api_key_hash": "18db678e8d8876785217fba2153b84a234e0eb06dc8c962e816d6d7a183e9b60",
                 "two_factor_secret": null,
                 "two_factor_recovery_codes": null,
                 "two_factor_confirmed_at": null,
@@ -52,12 +52,12 @@
                 "avatar": "avatar-of-manager.webp",
                 "sso_provider": "Google",
                 "sso_id": "google-123",
-                "public_id": "9565903c-3b59-4c1c-9cdb-d3b14316ec13",
-                "organization_id": "01m8tmszr2z7m5c9yacnrpt2jc",
-                "subsonic_api_key": "eyJpdiI6ImRCMzZxVkhDeHR1NURBS0cyeFAzN1E9PSIsInZhbHVlIjoiU0NUQmttRWI1aXRwUTRrNlliYU82REtRdTFQNWo4Y0k5MllBSWFHV0lTckxEVTNTWWNuQXFZdXVHSS9ZTVhOWiIsIm1hYyI6ImQ4MmZmM2Q1OGYzMjAyMTczMTRkZGM3NzJjODZkYmViZWY1ODc3Mzg1ODI1MTcxOWZhNzAyZWRkMTk2ODM4NzIiLCJ0YWciOiIifQ==",
-                "subsonic_api_key_hash": "680c3f0a0f333dec86c535ae6e549a634d4d7a7d2154266b362261d3487be1ba",
-                "two_factor_secret": null,
-                "two_factor_recovery_codes": null,
+                "public_id": "9370e188-4fb0-45c2-aed6-5a449b6442ca",
+                "organization_id": "01m8tnxepj4gv72xzj2hb6adty",
+                "subsonic_api_key": "eyJpdiI6IjBLUldmblhCNkdTU2ZGMnlzalNGRlE9PSIsInZhbHVlIjoiSGMxcDNHdllpUUxHY1IwRERFUVptdHlmSjA2OGxBd25UeFl2anp1S1BCR2M3Y2RwQnBoSGIyeW1ETnJuREhlbCIsIm1hYyI6IjY3Njg1Y2RhMzA5OWU1NTQyMDdmNDU4NWU3MmRhNDcwOTcwNTg5OWViNDliNmQ3NjFhMzEzNWYwODYzY2E2OTgiLCJ0YWciOiIifQ==",
+                "subsonic_api_key_hash": "f8ce42831a805321392484f9a3445295e18f4b7b83b912ad0fa0df0b93b65538",
+                "two_factor_secret": "eyJpdiI6Im1QNnVTcWtGeXJ4WXd0Zk5RbnY3OHc9PSIsInZhbHVlIjoiVGR5MHhOQmFlVjM0LzM1cExualpMaWdJOUhFbnFLVTgyNEY0YzRFQUxTQT0iLCJtYWMiOiJlN2Q3YWQzMGUxMTA0MmMzNDhjZTlkZmUwMTg3ZjU1YWNlNTZmMjk2NDFiZWE3MDUyODc4MTI5YTI1MTVjZTBkIiwidGFnIjoiIn0=",
+                "two_factor_recovery_codes": "eyJpdiI6ImNEaStZVjk5c2UwaVBjRm1EdGVoQ2c9PSIsInZhbHVlIjoiSjBUMEVmQjhEN1Q5bXBVMGxOTUY5YU5BRWwvZ2luSmpuR0Q4WElNTzFJaz0iLCJtYWMiOiI0NTE0NWIwNmVhN2MxZmYwZmIwZmI4ZTkwZjA3YzliNTY2YzkwNzgxMWE1NjVlNDIxYTExMDhmNWUzNGNjZTFhIiwidGFnIjoiIn0=",
                 "two_factor_confirmed_at": "2026-11-30 13:00:00",
                 "deletion_requested_at": "2026-11-30 13:00:00"
             },
@@ -65,7 +65,7 @@
                 "id": 3,
                 "name": "Fixture Guest",
                 "email": "fixture-guest@koel.test",
-                "password": "$2y$10$X2yEf6k3WEoEPfyDTnxAkuzNg3SjPByCoP3BXjfo9KH9gLo6J64bi",
+                "password": "$2y$10$WUFrLQQv7shPvaRZ41W3d.7j4WDCHSz7/Av3YQCSvLsaSo/wLIuPu",
                 "remember_token": null,
                 "created_at": "2026-11-30 13:00:00",
                 "updated_at": "2026-11-30 13:00:00",
@@ -77,10 +77,10 @@
                 "avatar": null,
                 "sso_provider": null,
                 "sso_id": null,
-                "public_id": "88f01b0f-3cfa-42ce-86c0-025a3b676f6c",
-                "organization_id": "01m8tmszr2z7m5c9yacnrpt2jc",
-                "subsonic_api_key": "eyJpdiI6InplMWNFZ1Vvd1BDZmhRSm9zSVRNaGc9PSIsInZhbHVlIjoiVFlOcS9WTHU5cUxNNUpOMnRrT0xjalNoUEV2SFZKOXBQaTBNaUxEa1JYdHFHUkFRKzZtY2phbUZQWHQvUWJzUyIsIm1hYyI6ImUyMTA3M2Q1MWE1ODFkMmZkYzViNTZkOGEwZDBkYzA4ZTg4Nzk3NjFiM2RhN2YyMTk5NzlhNWI0ZTdjOWNiOGQiLCJ0YWciOiIifQ==",
-                "subsonic_api_key_hash": "98738599fbd16ef4a9106a12c1d7548b35892948fe4b0681f2b8317ba7bc9fb6",
+                "public_id": "9acf5e87-5244-4174-86b7-694e2421fd4c",
+                "organization_id": "01m8tnxepj4gv72xzj2hb6adty",
+                "subsonic_api_key": "eyJpdiI6IkNPMWZRdzZkbENSMGx0SGNlQmYzYnc9PSIsInZhbHVlIjoiM0ZlMjBSV1hmZVRQNTZTUHdmajdtYW5wdHplWVNBN0ltN0duejRPN0FVL21KazFuK3hGVlFlclZSek9EUkM4ciIsIm1hYyI6IjVlMDJkN2Q1YjA2ZmI4MDI2MmEyZDhmMTNlZjg2OWM2NjU5ZmU1YThjMzBmY2QxZDRkODhiZGYxNTIwOTMyZDUiLCJ0YWciOiIifQ==",
+                "subsonic_api_key_hash": "87b1823656ec5440b8dd1369bf91d106857cbc448dd9910de5bf726328b816d1",
                 "two_factor_secret": null,
                 "two_factor_recovery_codes": null,
                 "two_factor_confirmed_at": null,
@@ -90,7 +90,7 @@
                 "id": 4,
                 "name": "Fixture No Role",
                 "email": "fixture-norole@koel.test",
-                "password": "$2y$10$zm2sGQGjrzggNRRdId.xn.M1vQVk.l9Dxi7r7w.NpvhtkknVNPxy.",
+                "password": "$2y$10$fLUgU3P5HM3TS2ZBWLcQpeyJa/saojY1WFu91t2m2GefN.BLBON3u",
                 "remember_token": null,
                 "created_at": "2026-11-30 13:00:00",
                 "updated_at": "2026-11-30 13:00:00",
@@ -102,10 +102,10 @@
                 "avatar": null,
                 "sso_provider": null,
                 "sso_id": null,
-                "public_id": "3a36fff7-586b-4307-9036-9672029917f8",
-                "organization_id": "01m8tmszr2z7m5c9yacnrpt2jc",
-                "subsonic_api_key": "eyJpdiI6IlpBTEw2UUtHUTFuNG9McmpyN0RSTGc9PSIsInZhbHVlIjoiejNERDMrMkEyYjBjWElJaDhpMGVYc0o3R01abEUrdnl0Ym1TUklGY29rL3RqUHkzdW9wTVdUVDBpT2RYQlZ1aCIsIm1hYyI6Ijg0ZDc0OTY3NGNhYTZkOWQyMWRkNTA2OWQ0NWY1NTFlOTMxMjM5NzFhYTI0NmM0Yzk3NTQ1ZGRhNTVmNjI0YzQiLCJ0YWciOiIifQ==",
-                "subsonic_api_key_hash": "c3c04c84eebdd153c3c08ea48a07207fb051c7a40e3b3b098d9d44c10c271f35",
+                "public_id": "69138322-78d4-46f9-955b-031f27bc0095",
+                "organization_id": "01m8tnxepj4gv72xzj2hb6adty",
+                "subsonic_api_key": "eyJpdiI6Im4yYkE2Q2tDcGxiYkM3bU56ZlUxTUE9PSIsInZhbHVlIjoiUitWQXpoVE9KK0czaG1qUEZtSktFcHpHaFYxWkc1aVlybGJBQjJhSTdKMEZHVENtOFE4ZG9udWFPZFJMSlVKWiIsIm1hYyI6IjMzYzkyYjJmNmZiNTlmMDYyNTc3YzE1ZDQ4YmNiYTQ0MjJkNmQ3MDYyZDBjMWI2ZTZjOWM1YWY0NDE0YjdiOGIiLCJ0YWciOiIifQ==",
+                "subsonic_api_key_hash": "f56c01046b1b2a25c7405fb1f280f78ecd09c68e43cffc9ef6ebca15b611003c",
                 "two_factor_secret": null,
                 "two_factor_recovery_codes": null,
                 "two_factor_confirmed_at": null,
@@ -133,7 +133,7 @@
         "settings": [
             {
                 "id": 2,
-                "organization_id": "01m8tmszr2z7m5c9yacnrpt2jc",
+                "organization_id": "01m8tnxepj4gv72xzj2hb6adty",
                 "key": "fixture_string",
                 "value": "\"https:\\/\\/example.com\\/\\u00fcn\\u00efcode\""
             },
@@ -145,7 +145,7 @@
             },
             {
                 "id": 4,
-                "organization_id": "01m8tmszr2z7m5c9yacnrpt2jc",
+                "organization_id": "01m8tnxepj4gv72xzj2hb6adty",
                 "key": "fixture_float",
                 "value": "2"
             }
@@ -156,7 +156,7 @@
                 "tokenable_type": "App\\Models\\User",
                 "tokenable_id": 1,
                 "name": "Fixture token",
-                "token": "3446945ec2583fc08bcd221cd1995d83017f3758fbe1fb2933529ca3a0f276d8",
+                "token": "092717184949babc790dacbbb2cb1f1a16310e153c376e9f6ea2927b9e5f0765",
                 "abilities": "[\"read\",\"write\"]",
                 "last_used_at": null,
                 "created_at": "2026-11-30 13:00:00",
@@ -168,7 +168,7 @@
                 "tokenable_type": "App\\Models\\User",
                 "tokenable_id": 1,
                 "name": "Fixture wildcard token",
-                "token": "21ec71d24b3bc073542b90851c5d3a5268c6cbf1c35e35f3f45096a94ccda66c",
+                "token": "4c87aecf73a686c791d369c3b540c417617f67c4e5d7b918384e6f46517d3e8f",
                 "abilities": "[\"*\"]",
                 "last_used_at": "2026-11-30 13:00:00",
                 "created_at": "2026-11-30 13:00:00",
@@ -191,7 +191,7 @@
         "licenses": [
             {
                 "id": 1,
-                "key": "eyJpdiI6IlA4Vm9aUER0cHA0MDgrWDZaRHhhYUE9PSIsInZhbHVlIjoiVGFHVGowS3ZTbXRqQm4vcjBqV3pCY01DUjNLT015RkN1Zm56UitWZC9ETT0iLCJtYWMiOiJkMmI4MDI5MDUwMjQwZGNjOWI1YjdjODk0MDRkOWY5YzE2YTIxNDY2ZjdmMWI3YjE5Nzg4ZTk3YzcwMmQwYmMzIiwidGFnIjoiIn0=",
+                "key": "eyJpdiI6InF0MTlZMVBmTnBKSGp4ZndTd3Bxa0E9PSIsInZhbHVlIjoiVE94SGc2SXd2bUlNdFYxOGRqYnU0aGU5bTQ1NURpY2pwVGFQVGp0R05oWT0iLCJtYWMiOiJjNDYyOGY0NTExYjQ2MDM0ZmJhZWM5NTA5MTczNDNkNjc2NDlhOWQ5ZTk5NTU0NGE5NTZiMzEwZjAzNWE5MjE5IiwidGFnIjoiIn0=",
                 "hash": "fixture-license-hash",
                 "instance": "{\"id\":\"instance-1\",\"name\":\"Koel Plus\",\"created_at\":\"2024-01-05 10:26:51\"}",
                 "meta": "{\"customer_id\":\"42\",\"customer_name\":\"Fixture C\\u00fcstomer\",\"customer_email\":\"customer@koel.test\"}",
@@ -202,7 +202,7 @@
         ],
         "themes": [
             {
-                "id": "01m8tmszzya1ay6jr1kb40tbg7",
+                "id": "01m8tnxeyy2rz2c89q1kw1g6w7",
                 "user_id": 1,
                 "name": "Fixture Theme",
                 "thumbnail": "thumbnail.webp",
@@ -211,7 +211,7 @@
                 "updated_at": "2026-11-30 13:00:00"
             },
             {
-                "id": "01m8tmt0007r3368v7v8ga1x4f",
+                "id": "01m8tnxez0myht9zkjhvw67y4r",
                 "user_id": 1,
                 "name": "Fixture Plain Theme",
                 "thumbnail": null,
@@ -241,7 +241,7 @@
         "password_resets": [
             {
                 "email": "fixture-admin@koel.test",
-                "token": "$2y$10$lFOtTTL5PCkDEl4qKPq2F.4YGqE71uWZ87Rn5SpO.AWCmkA.dHD3C",
+                "token": "$2y$10$I9K0HkR0WGzJjRuqHf7TT.TFH43BQn8CBOToJvC4OnquWLG1NPbz.",
                 "created_at": "2026-11-30 13:00:00"
             }
         ]
@@ -249,7 +249,7 @@
     "views": {
         "organizations": [
             {
-                "id": "01m8tmszr2z7m5c9yacnrpt2jc",
+                "id": "01m8tnxepj4gv72xzj2hb6adty",
                 "name": "Fixture Örg/Ünïcode",
                 "slug": "fixture-org",
                 "owner_id": 1,
@@ -260,8 +260,8 @@
         "users": [
             {
                 "id": 1,
-                "organization_id": "01m8tmszr2z7m5c9yacnrpt2jc",
-                "public_id": "952483d2-ffcf-4353-a3f6-7ca6d87458b8",
+                "organization_id": "01m8tnxepj4gv72xzj2hb6adty",
+                "public_id": "52654a3d-7e62-4b23-9e49-d3d20332d8da",
                 "name": "Fixture Admin",
                 "email": "fixture-admin@koel.test",
                 "password_matches": true,
@@ -357,8 +357,10 @@
                 "avatar": null,
                 "sso_provider": null,
                 "sso_id": null,
-                "subsonic_api_key": "eyJpdiI6ImYvUjYvNGxiRldVTU1HYnJaZUUvclE9PSIsInZhbHVlIjoiUVE1Z0kyTGs4L0JlbUgwQ1JWSkFGLzdmL2M1V1RCU01QVy9YUXVJT2JDU0J1V2ZIbGc0NFpVSmFYUVZIa0ZYcCIsIm1hYyI6IjAyMWZkZDEzNWI1MWYxYzE0ZTlmNTg4OWM2N2ZiMDBmZmE3OGE3MzBmODVlMzlkYWE4Y2E5ZjNlNmRjY2Y0MTEiLCJ0YWciOiIifQ==",
-                "subsonic_api_key_hash": "713454acce09b8fb1fd22d3e7c6a5d610af0d932630ce06474f30655a0566f79",
+                "subsonic_api_key": "34fa83f4-1b74-4f51-8404-e9bb3ec28c9a",
+                "subsonic_api_key_hash": "18db678e8d8876785217fba2153b84a234e0eb06dc8c962e816d6d7a183e9b60",
+                "two_factor_secret": null,
+                "two_factor_recovery_codes": null,
                 "two_factor_confirmed_at": null,
                 "deletion_requested_at": null,
                 "created_at": "2026-11-30 12:34:56",
@@ -366,8 +368,8 @@
             },
             {
                 "id": 2,
-                "organization_id": "01m8tmszr2z7m5c9yacnrpt2jc",
-                "public_id": "9565903c-3b59-4c1c-9cdb-d3b14316ec13",
+                "organization_id": "01m8tnxepj4gv72xzj2hb6adty",
+                "public_id": "9370e188-4fb0-45c2-aed6-5a449b6442ca",
                 "name": "Fixture Mänager",
                 "email": "fixture-manager@koel.test",
                 "password_matches": null,
@@ -442,8 +444,13 @@
                 "avatar": "avatar-of-manager.webp",
                 "sso_provider": "Google",
                 "sso_id": "google-123",
-                "subsonic_api_key": "eyJpdiI6ImRCMzZxVkhDeHR1NURBS0cyeFAzN1E9PSIsInZhbHVlIjoiU0NUQmttRWI1aXRwUTRrNlliYU82REtRdTFQNWo4Y0k5MllBSWFHV0lTckxEVTNTWWNuQXFZdXVHSS9ZTVhOWiIsIm1hYyI6ImQ4MmZmM2Q1OGYzMjAyMTczMTRkZGM3NzJjODZkYmViZWY1ODc3Mzg1ODI1MTcxOWZhNzAyZWRkMTk2ODM4NzIiLCJ0YWciOiIifQ==",
-                "subsonic_api_key_hash": "680c3f0a0f333dec86c535ae6e549a634d4d7a7d2154266b362261d3487be1ba",
+                "subsonic_api_key": "6cddee71-6e7a-46ca-8fed-0e83580dbe48",
+                "subsonic_api_key_hash": "f8ce42831a805321392484f9a3445295e18f4b7b83b912ad0fa0df0b93b65538",
+                "two_factor_secret": "JBSWY3DPEHPK3PXP",
+                "two_factor_recovery_codes": [
+                    "abcde-12345",
+                    "fghij-67890"
+                ],
                 "two_factor_confirmed_at": "2026-11-30 13:00:00",
                 "deletion_requested_at": "2026-11-30 13:00:00",
                 "created_at": "2026-11-30 13:00:00",
@@ -451,8 +458,8 @@
             },
             {
                 "id": 3,
-                "organization_id": "01m8tmszr2z7m5c9yacnrpt2jc",
-                "public_id": "88f01b0f-3cfa-42ce-86c0-025a3b676f6c",
+                "organization_id": "01m8tnxepj4gv72xzj2hb6adty",
+                "public_id": "9acf5e87-5244-4174-86b7-694e2421fd4c",
                 "name": "Fixture Guest",
                 "email": "fixture-guest@koel.test",
                 "password_matches": true,
@@ -527,8 +534,10 @@
                 "avatar": null,
                 "sso_provider": null,
                 "sso_id": null,
-                "subsonic_api_key": "eyJpdiI6InplMWNFZ1Vvd1BDZmhRSm9zSVRNaGc9PSIsInZhbHVlIjoiVFlOcS9WTHU5cUxNNUpOMnRrT0xjalNoUEV2SFZKOXBQaTBNaUxEa1JYdHFHUkFRKzZtY2phbUZQWHQvUWJzUyIsIm1hYyI6ImUyMTA3M2Q1MWE1ODFkMmZkYzViNTZkOGEwZDBkYzA4ZTg4Nzk3NjFiM2RhN2YyMTk5NzlhNWI0ZTdjOWNiOGQiLCJ0YWciOiIifQ==",
-                "subsonic_api_key_hash": "98738599fbd16ef4a9106a12c1d7548b35892948fe4b0681f2b8317ba7bc9fb6",
+                "subsonic_api_key": "a7275ce4-ce20-44b9-8ed7-6d083ab7bbb9",
+                "subsonic_api_key_hash": "87b1823656ec5440b8dd1369bf91d106857cbc448dd9910de5bf726328b816d1",
+                "two_factor_secret": null,
+                "two_factor_recovery_codes": null,
                 "two_factor_confirmed_at": null,
                 "deletion_requested_at": null,
                 "created_at": "2026-11-30 13:00:00",
@@ -536,8 +545,8 @@
             },
             {
                 "id": 4,
-                "organization_id": "01m8tmszr2z7m5c9yacnrpt2jc",
-                "public_id": "3a36fff7-586b-4307-9036-9672029917f8",
+                "organization_id": "01m8tnxepj4gv72xzj2hb6adty",
+                "public_id": "69138322-78d4-46f9-955b-031f27bc0095",
                 "name": "Fixture No Role",
                 "email": "fixture-norole@koel.test",
                 "password_matches": true,
@@ -612,8 +621,10 @@
                 "avatar": null,
                 "sso_provider": null,
                 "sso_id": null,
-                "subsonic_api_key": "eyJpdiI6IlpBTEw2UUtHUTFuNG9McmpyN0RSTGc9PSIsInZhbHVlIjoiejNERDMrMkEyYjBjWElJaDhpMGVYc0o3R01abEUrdnl0Ym1TUklGY29rL3RqUHkzdW9wTVdUVDBpT2RYQlZ1aCIsIm1hYyI6Ijg0ZDc0OTY3NGNhYTZkOWQyMWRkNTA2OWQ0NWY1NTFlOTMxMjM5NzFhYTI0NmM0Yzk3NTQ1ZGRhNTVmNjI0YzQiLCJ0YWciOiIifQ==",
-                "subsonic_api_key_hash": "c3c04c84eebdd153c3c08ea48a07207fb051c7a40e3b3b098d9d44c10c271f35",
+                "subsonic_api_key": "26abb85d-4936-4fa1-a110-a71f6622b7a7",
+                "subsonic_api_key_hash": "f56c01046b1b2a25c7405fb1f280f78ecd09c68e43cffc9ef6ebca15b611003c",
+                "two_factor_secret": null,
+                "two_factor_recovery_codes": null,
                 "two_factor_confirmed_at": null,
                 "deletion_requested_at": null,
                 "created_at": "2026-11-30 13:00:00",
@@ -623,7 +634,7 @@
         "settings": [
             {
                 "id": 2,
-                "organization_id": "01m8tmszr2z7m5c9yacnrpt2jc",
+                "organization_id": "01m8tnxepj4gv72xzj2hb6adty",
                 "key": "fixture_string",
                 "value": "https://example.com/ünïcode"
             },
@@ -643,7 +654,7 @@
             },
             {
                 "id": 4,
-                "organization_id": "01m8tmszr2z7m5c9yacnrpt2jc",
+                "organization_id": "01m8tnxepj4gv72xzj2hb6adty",
                 "key": "fixture_float",
                 "value": 2
             }
@@ -654,7 +665,7 @@
                 "tokenable_type": "App\\Models\\User",
                 "tokenable_id": 1,
                 "name": "Fixture token",
-                "token": "3446945ec2583fc08bcd221cd1995d83017f3758fbe1fb2933529ca3a0f276d8",
+                "token": "092717184949babc790dacbbb2cb1f1a16310e153c376e9f6ea2927b9e5f0765",
                 "abilities": [
                     "read",
                     "write"
@@ -669,7 +680,7 @@
                 "tokenable_type": "App\\Models\\User",
                 "tokenable_id": 1,
                 "name": "Fixture wildcard token",
-                "token": "21ec71d24b3bc073542b90851c5d3a5268c6cbf1c35e35f3f45096a94ccda66c",
+                "token": "4c87aecf73a686c791d369c3b540c417617f67c4e5d7b918384e6f46517d3e8f",
                 "abilities": [
                     "*"
                 ],
@@ -697,7 +708,7 @@
         "licenses": [
             {
                 "id": 1,
-                "key": "eyJpdiI6IlA4Vm9aUER0cHA0MDgrWDZaRHhhYUE9PSIsInZhbHVlIjoiVGFHVGowS3ZTbXRqQm4vcjBqV3pCY01DUjNLT015RkN1Zm56UitWZC9ETT0iLCJtYWMiOiJkMmI4MDI5MDUwMjQwZGNjOWI1YjdjODk0MDRkOWY5YzE2YTIxNDY2ZjdmMWI3YjE5Nzg4ZTk3YzcwMmQwYmMzIiwidGFnIjoiIn0=",
+                "key": "ABCD-EFGH-IJKL-MNOP",
                 "hash": "fixture-license-hash",
                 "instance": {
                     "id": "instance-1",
@@ -715,7 +726,7 @@
         ],
         "themes": [
             {
-                "id": "01m8tmszzya1ay6jr1kb40tbg7",
+                "id": "01m8tnxeyy2rz2c89q1kw1g6w7",
                 "user_id": 1,
                 "name": "Fixture Theme",
                 "thumbnail": "thumbnail.webp",
@@ -730,7 +741,7 @@
                 "created_at": "2026-11-30 13:00:00"
             },
             {
-                "id": "01m8tmt0007r3368v7v8ga1x4f",
+                "id": "01m8tnxez0myht9zkjhvw67y4r",
                 "user_id": 1,
                 "name": "Fixture Plain Theme",
                 "thumbnail": null,

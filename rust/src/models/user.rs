@@ -1,3 +1,4 @@
+use laravel::crypt::Encrypted;
 use laravel::db::Builder;
 use laravel::hash::PasswordHash;
 use laravel::model::{BelongsTo, Changes, Draft, HasMany, Hooks, MorphToMany, model};
@@ -12,7 +13,8 @@ use crate::models::{
 /// A row of `users` (app/Models/User.php).
 ///
 /// `password` is the bcrypt hash PHP checks. `subsonic_api_key`, `two_factor_secret` and
-/// `two_factor_recovery_codes` hold PHP's Crypt ciphertext unchanged; nothing here decrypts them.
+/// `two_factor_recovery_codes` are decrypted on load and encrypted on write, like PHP's `encrypted`
+/// and `encrypted:array` casts (`Crypt::encryptString`); a value no key decrypts fails the query.
 /// The columns PHP hides from JSON are skipped when a user serializes.
 #[model(morph = "App\\Models\\User", hooks)]
 pub struct User {
@@ -44,13 +46,13 @@ pub struct User {
     pub sso_provider: Option<String>,
     pub sso_id: Option<String>,
     #[serde(skip)]
-    pub subsonic_api_key: Option<String>,
+    pub subsonic_api_key: Option<Encrypted<String>>,
     #[serde(skip)]
     pub subsonic_api_key_hash: Option<String>,
     #[serde(skip)]
-    pub two_factor_secret: Option<String>,
+    pub two_factor_secret: Option<Encrypted<String>>,
     #[serde(skip)]
-    pub two_factor_recovery_codes: Option<String>,
+    pub two_factor_recovery_codes: Option<Encrypted<Vec<String>>>,
     #[serde(skip)]
     pub two_factor_confirmed_at: Option<DateTime>,
     pub deletion_requested_at: Option<DateTime>,

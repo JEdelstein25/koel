@@ -2148,6 +2148,7 @@ dependencies = [
  "async-trait",
  "axum",
  "encoding_rs",
+ "hmac",
  "indexmap",
  "laravel-rust",
  "lettre",

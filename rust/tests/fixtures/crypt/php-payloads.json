@@ -1,0 +1,128 @@
+{
+    "keys": {
+        "base64": "base64:YKm1Z+32XyaCOcdoWnXO2zbIDdD+sErOmvZhCoe+X68=",
+        "raw": "koel-known-answer-raw-key-32byte"
+    },
+    "payloads": [
+        {
+            "key": "base64",
+            "method": "encryptString",
+            "plaintext": "ABCD-EFGH-IJKL-MNOP",
+            "payload": "eyJpdiI6IitYSk5Zcy8vSWdFRGNrNk9zMzgrWHc9PSIsInZhbHVlIjoiOHFqM0NlcWExVmo4S3BXSEhSdEJGSDdPSFZTV0ZvaURRVTY1ZGFMTzdhQT0iLCJtYWMiOiIzODE5ZTQ4MDU4YWNiMzM2NmYwNGYyNDgwMmNlMDUyZjU1MjZmN2M5NWFjMmFhNGE2MGZlZWJmZWJlYzk4ODNhIiwidGFnIjoiIn0="
+        },
+        {
+            "key": "base64",
+            "method": "encryptString",
+            "plaintext": "",
+            "payload": "eyJpdiI6IkViR0lFeVZ4RTJ0Z2ViNXR2eEJUdVE9PSIsInZhbHVlIjoiT1JVY3pEV2xyNjVzMTBRdndHM0svUT09IiwibWFjIjoiODljODViM2NmNDRjYTEwMzhkZjQxMmZmMzYzYzBlZWI2MTExMDM3YTBhNjUyZDk4ZDJlNzBmZGRlZTQ1ZDE3YSIsInRhZyI6IiJ9"
+        },
+        {
+            "key": "base64",
+            "method": "encryptString",
+            "plaintext": "exactly sixteen!",
+            "payload": "eyJpdiI6InFONDJyQzNJRjVDNCtBNHN1aEV4Mnc9PSIsInZhbHVlIjoibDFUQXk5eU1GZFlLd2RSMkk3UHNqUHdVaE5kT1NHUDFFNmFPc0ZtcU1OMD0iLCJtYWMiOiI5ZWY5ZDM1ZTk5Mjc1NmNiZDVmYTUyZGIyZmVhZmU5YTVmMjhmMjMwNzg0YWFlMjBlZWVmMjRkOWU0NmM1NTE0IiwidGFnIjoiIn0="
+        },
+        {
+            "key": "base64",
+            "method": "encryptString",
+            "plaintext": "Ünïcode ✓ 日本語 \"quoted\"; s:3:\"x\";",
+            "payload": "eyJpdiI6Ii9TYUx0U3llRUxEbGtORng1WnZabkE9PSIsInZhbHVlIjoiakhHcm5DS29wTnFGSEpVTEpGUkxGZm1xUkVqWXl0dUtDTis2RFROWXdXWWRlRS82cldoVnF1Yk1EN0ZCQUc2eCIsIm1hYyI6IjA3YWU3OTBkN2QzYTEzMzA2NTBjY2Y3NDFkMGU4NGE1MzY2N2ZkZWM4N2YwZDU1ZTcxN2IxMjk0OWU3MThkNTgiLCJ0YWciOiIifQ=="
+        },
+        {
+            "key": "base64",
+            "method": "encryptString",
+            "plaintext": "https://example.com/a+b/c?d=e&f=g — a value longer than three AES blocks, with slashes/plus+",
+            "payload": "eyJpdiI6Ikw1azk0QjZhN2RaVzFLYzNKMy9ub0E9PSIsInZhbHVlIjoiNE52NVlZenFOQkVSSllmcVhHeHhUbGdtazJIMTlwTFM2SUJiMXkrajMxbVV1WFE2czJSRnpzNmpOT0RKTi8xTy9TcEhXZzNmd24xUFpkbDNod3BGK2Zxb29OYVJ4Yy9XT3dkclMzK1djUWxMNFh0a3J2aVRSMmdFRTdIcVBqT0siLCJtYWMiOiI1ODUyYmFmMDBiNTE5NDk0NTRhYWJhZDI5MmRlYTAzNmUzOGU5MWM3ODE4OWY2ZTgxNzc4ZGUyMjg3OGM0MjQwIiwidGFnIjoiIn0="
+        },
+        {
+            "key": "base64",
+            "method": "encrypt",
+            "plaintext": "ABCD-EFGH-IJKL-MNOP",
+            "payload": "eyJpdiI6ImdONVpwcHRNb2JrU2pVUi9xbkdYWFE9PSIsInZhbHVlIjoib1F3WkttOWl4Qlc4ZnhHWGlITkl2TTd1NUVPK2xybXFOYTRrdmZsaUFTOD0iLCJtYWMiOiI5NWUwZWJmM2VhNTgyMzViNzA2YjRkYzNkY2Y2MjdjYzNkY2EwMGU2YTA5ZTk3YWEwNGQ0ZTUwYmVhZGVjODUwIiwidGFnIjoiIn0="
+        },
+        {
+            "key": "base64",
+            "method": "encrypt",
+            "plaintext": "",
+            "payload": "eyJpdiI6ImFYME9haklxVTk3Vm5KUlVMSWw3MlE9PSIsInZhbHVlIjoiOEN0MjZ5bm5INE5DcnRLZmEvWHR0Zz09IiwibWFjIjoiMGI2NDU5ZDA3ZWEwY2ViZmQ0OThlNjliODJkNzgwODJjYmUyMGRlNjdiYzY0ZTE5ZWQ4ZjU5ZjdhOGNhOTFjZSIsInRhZyI6IiJ9"
+        },
+        {
+            "key": "base64",
+            "method": "encrypt",
+            "plaintext": "exactly sixteen!",
+            "payload": "eyJpdiI6ImhVY0haemlrSzA1N2I3NndkOTJJMXc9PSIsInZhbHVlIjoicER3aklCK0NvSlVkU2dpV1lodkZ2d1FGSHdxWk5tQjB3eFFyS0F3MFJtWT0iLCJtYWMiOiJlM2FmYjUwMTE3MmQwN2M1MDNmN2EwMzJkOGYyZjRhZThkODU3ZTk0MzZmZjlkNWNkM2Y0MjNjMThmMzRlODkwIiwidGFnIjoiIn0="
+        },
+        {
+            "key": "base64",
+            "method": "encrypt",
+            "plaintext": "Ünïcode ✓ 日本語 \"quoted\"; s:3:\"x\";",
+            "payload": "eyJpdiI6ImtDNUk0QkplTzZFTjZMZDVDMG15SlE9PSIsInZhbHVlIjoiSkJhTlpYZzlDc1BHc2dFTjEyWm9kQUppUDIxb05PM1N6QXJuckMrV2hEdVEyeEhXYW5YUDBPSzNoZ255ZTZBeTJ5eXpvbjF1amViMG1MWjFLUzloNVE9PSIsIm1hYyI6IjQwZjBkZDUyMzFhMjEyNjEwY2VmNDZhNTRhMjliOTE5NzhhNjk5ZWQ3MWYxODdiZjQ5ZmQyOWUwZmFhYmNkOTYiLCJ0YWciOiIifQ=="
+        },
+        {
+            "key": "base64",
+            "method": "encrypt",
+            "plaintext": "https://example.com/a+b/c?d=e&f=g — a value longer than three AES blocks, with slashes/plus+",
+            "payload": "eyJpdiI6Imp2R3hxTkVxMjY5b0t2STgwK1Bjbmc9PSIsInZhbHVlIjoieWVzTUlGM1REWERTUTNiSitjWGdRY1paTHNwNlJXRjB3QXZyRkExbVJWVWJKTWt1dmJQUUNCUVdnb3ZIbVZLb3EvT21ZdkR1V21NYUw5NE1WWGdZSmhBeVI1TGxsNEJHb0w0T01qY1BET3JUNktUNjVmR3NNZUdlMldGNUdCd2gzNE9xTFRjaUpJcko3WDRKYXFpbFRnPT0iLCJtYWMiOiJmMjI5YzVjMDlkZTIxYTg0NzY1ZWU2ZTA1MGVmYzgwZGEyZDdiMDhmOGU2ODU1MGUwNmM2YWY5Njk5OGI4N2M5IiwidGFnIjoiIn0="
+        },
+        {
+            "key": "raw",
+            "method": "encryptString",
+            "plaintext": "ABCD-EFGH-IJKL-MNOP",
+            "payload": "eyJpdiI6IjhWSjdYdnAzR3djN0R6UkFCeTBxdGc9PSIsInZhbHVlIjoiWDRreU91WjdkaGtZM1RqZkg4S1pFRXZtdXdCUTlITkhFYmFNbFVBVzA4QT0iLCJtYWMiOiI5MzMwNTc2YWY0NGU3YjViMjgxZDYyNmRmZTRhNzJkZTI0MDk0NzgxZjNhMjRlMmE5ODIyMjI3MDBjZWMzYmVhIiwidGFnIjoiIn0="
+        },
+        {
+            "key": "raw",
+            "method": "encryptString",
+            "plaintext": "",
+            "payload": "eyJpdiI6IjVoeWg4ZFRNTDcyUEZ0aTJ3RUlXWmc9PSIsInZhbHVlIjoiWk0zbE5Cb2hQUEF4ZWhuV0wzOFpZZz09IiwibWFjIjoiOThkZDUzMTZhMzZkNDA3Zjc2YjRmZjUzZGZjOGQ1MTg1OTU3Y2E3NGUzOGNmNGE0NTdjZDEyNWQzZTkzNWNkMyIsInRhZyI6IiJ9"
+        },
+        {
+            "key": "raw",
+            "method": "encryptString",
+            "plaintext": "exactly sixteen!",
+            "payload": "eyJpdiI6IkV2OXdYdC9aZHl4aEVleURrT0hycVE9PSIsInZhbHVlIjoiYjlQRi84VlV2RWpiR00wUEdkR1hkdURIMlU5Y1RMRHNxQXY4MkhtckVhbz0iLCJtYWMiOiI2OWI0NzhhMTk5ZTI1NjkzZjYyZGVlYWYwYmI3MGQ4YjRkZTMyM2YxNjU2MDdmNGQ4NDQ4MTc5OTRkOGU3YWQ0IiwidGFnIjoiIn0="
+        },
+        {
+            "key": "raw",
+            "method": "encryptString",
+            "plaintext": "Ünïcode ✓ 日本語 \"quoted\"; s:3:\"x\";",
+            "payload": "eyJpdiI6IlphM2tnQ0FhN0tmbUt4bjA4cFVoUkE9PSIsInZhbHVlIjoiNExVMmVCWk5yL0tLSnNOQy9sRlIyaHJSV0ZjcDNHdGMxK3YzNnVaRW9mM25nOWdHcXZRNDBjZWk3V3VSV3ZQTiIsIm1hYyI6Ijc4OWY2OGJkZTM2NTEwMTJhMGZkZjFmYmU5NjNmYzcyMTQyMzBhMmMyY2YyN2YzODY4OTdlODAxZDZjOWRiMjgiLCJ0YWciOiIifQ=="
+        },
+        {
+            "key": "raw",
+            "method": "encryptString",
+            "plaintext": "https://example.com/a+b/c?d=e&f=g — a value longer than three AES blocks, with slashes/plus+",
+            "payload": "eyJpdiI6Ik1sVDFFcGpvdUVSaGpUNXVtTm5tUnc9PSIsInZhbHVlIjoiVmF2N0JETmVwcGtJdWpSZ3NmQ0VBcEtzWHl2T3BPZ1dWUkRDVmI0MXBFbUVJUXllMkt6Q2R1MkNLVDJ1YWFmVTVxVk9YZmRBZE50MWQ2dWNnUVFnZnhZY2NpYmF2RDAvcDk4OGNOd1FoWlR3M3Z5eDYyZFA1MzUxTDZaK2UxQzgiLCJtYWMiOiIyNTUxOGFiN2NlMTY2YzY0MGE0MzZmMTUyMzdmNmI3YWJhYjBlN2ZiYzBjNDY2YjQ1NDg2NjAwMWIyNjM0ZmJlIiwidGFnIjoiIn0="
+        },
+        {
+            "key": "raw",
+            "method": "encrypt",
+            "plaintext": "ABCD-EFGH-IJKL-MNOP",
+            "payload": "eyJpdiI6ImZ1RTVDT2tzS3RPTy9JU2tuTTUxNXc9PSIsInZhbHVlIjoiV3FGWFEzM0VDLzYwdEVJOFdXTE00a2JrdmxmekJqQ2hxdnlQYzUvd2NtUT0iLCJtYWMiOiI3ZTZkZWNhNmMxYTNkNmJhZWNiNzEwMDk0ZjUxYTcwMGU5OGM1ZGNhOWVkNGU0MmI0ZjQyMzYyMzU3ODAwZjQxIiwidGFnIjoiIn0="
+        },
+        {
+            "key": "raw",
+            "method": "encrypt",
+            "plaintext": "",
+            "payload": "eyJpdiI6ImxsejJVeFlMNk8yODRCZFo0TWZnUWc9PSIsInZhbHVlIjoiRGlGSm0zbFozWnpYUzk4WU9nNm1ZUT09IiwibWFjIjoiMDQzMTE3N2EwMDllZTk5NTAwMWQ5OTgzZWQ0YWU0YTdmMzI0MDcyZTg2YmM3MzU5NTFhOTYxMDUxYzU3YTM0ZSIsInRhZyI6IiJ9"
+        },
+        {
+            "key": "raw",
+            "method": "encrypt",
+            "plaintext": "exactly sixteen!",
+            "payload": "eyJpdiI6IjNndEtxVHJnbVQ2ZVRRRFJiSkVneGc9PSIsInZhbHVlIjoiYkc0cVFWenpTc2grKzVxd09abjQ5L0MrSDdSWGRYK3U4N0VxRnNPRzVMcz0iLCJtYWMiOiJiYzAxYzFkYzA4MDNmNjRkMzBmOTVkMWM2YTg0MDc1MGI1NWVmYmM2YjJmM2MwMmU1NDU4ZDA5ZDAzOTEyNDM0IiwidGFnIjoiIn0="
+        },
+        {
+            "key": "raw",
+            "method": "encrypt",
+            "plaintext": "Ünïcode ✓ 日本語 \"quoted\"; s:3:\"x\";",
+            "payload": "eyJpdiI6Ijcxc2NLSUJ4bEF5R2M2bUhlcHVycXc9PSIsInZhbHVlIjoiaU9ITEJodm9lU090U0kvMnZYdEZvcDFabmU0ZjAxVllxLzhESkUvb3NMUEJxSzZ2THhvMDhzMzdIUXNLMG1odTlqRFFKb0FjakMvaE43bU1tQlJNUnc9PSIsIm1hYyI6IjY5YjUyMDRhYjJiMDdjZjg3NzE0NjYzYmQwZTNiODUwZmZiNTU4OTVkZGQ4MmEyNWI2ZDVlMGE4YTE2NTkwNjEiLCJ0YWciOiIifQ=="
+        },
+        {
+            "key": "raw",
+            "method": "encrypt",
+            "plaintext": "https://example.com/a+b/c?d=e&f=g — a value longer than three AES blocks, with slashes/plus+",
+            "payload": "eyJpdiI6ImpSN28wM0ZjR2pPSElVUDdySFJxQVE9PSIsInZhbHVlIjoiQjgxLzMzSDY4aENyM0s5ZVptdXFTVHhFNjkzeXQ2RXhIRUkraUdUazNaOEVqMHRDWlJna0xTQyt3VlpiVXNHN0lVc3E5SFVkUTNRZ2NIdVovUFIwZXdic1RIK3o0dmUrSXFyMy9uSXVtd2tKOFhnaytvSU8xQzg5V2c4blhJY2pvNVZwMWlYUlp6WmdhTGJVRFIzOWRRPT0iLCJtYWMiOiI5YzcyOTllMGJjYTI0NWEwNzYyNTc5NjVhYzk5ZGQxZjJiNmVkMzc1ODZjZmM0OTYxNzNjN2Y3OWNmZDIwNjQwIiwidGFnIjoiIn0="
+        }
+    ]
+}

@@ -142,8 +142,10 @@ function views(): array
                 'avatar' => $user->getRawOriginal('avatar'),
                 'sso_provider' => $user->sso_provider,
                 'sso_id' => $user->sso_id,
-                'subsonic_api_key' => $user->getRawOriginal('subsonic_api_key'),
+                'subsonic_api_key' => $user->subsonic_api_key,
                 'subsonic_api_key_hash' => $user->subsonic_api_key_hash,
+                'two_factor_secret' => $user->two_factor_secret,
+                'two_factor_recovery_codes' => $user->two_factor_recovery_codes,
                 'two_factor_confirmed_at' => time_or_null($user->two_factor_confirmed_at),
                 'deletion_requested_at' => time_or_null($user->deletion_requested_at),
                 'created_at' => time_or_null($user->created_at),
@@ -198,7 +200,7 @@ function views(): array
             ->get()
             ->map(static fn (License $license): array => [
                 'id' => $license->id,
-                'key' => $license->getRawOriginal('key'),
+                'key' => $license->key,
                 'hash' => $license->hash,
                 'instance' => $license->instance?->toArray(),
                 'meta' => $license->meta?->toArray(),
@@ -309,7 +311,11 @@ function generate(): void
         'sso_id' => 'google-123',
         'deletion_requested_at' => now(),
     ]);
-    $manager->forceFill(['two_factor_confirmed_at' => now()])->save();
+    $manager->forceFill([
+        'two_factor_secret' => 'JBSWY3DPEHPK3PXP',
+        'two_factor_recovery_codes' => ['abcde-12345', 'fghij-67890'],
+        'two_factor_confirmed_at' => now(),
+    ])->save();
     $manager->syncRoles(Role::MANAGER);
 
     $guest = User::query()->create([
