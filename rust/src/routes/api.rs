@@ -84,6 +84,7 @@ pub fn routes(route: &mut Router, config: &Config) {
         route.get("/genres/{genre}/songs", genres::songs);
         route.get("/genres/{genre}/songs/queue", genres::queue);
         route.get("/songs", songs::index);
+        route.put("/songs", songs::update);
         route.post("/songs/by-ids", songs::by_ids);
         route.get("/queue/fetch", songs::queue);
         route.get("/albums/{album}/songs", songs::album);
@@ -101,6 +102,8 @@ pub fn routes(route: &mut Router, config: &Config) {
             route.post("/songs/hide", hidden_songs::hide);
             route.post("/songs/unhide", hidden_songs::unhide);
             route.put("/settings/ai", ai_settings::update);
+            route.put("/songs/publicize", songs::publicize);
+            route.put("/songs/privatize", songs::privatize);
         });
         // Also `#[RequiresPlus]`, checked after the theme's binding, as PHP's middleware order does.
         route.delete("/themes/{theme}", themes::destroy);

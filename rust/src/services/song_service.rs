@@ -1,21 +1,24 @@
-//! The scan functions of `App\Services\SongService` (`createOrUpdateSongFromScan` and its helpers)
-//! and `App\Services\Concerns\ScansAndStoresSong`: turning a scanned file into library rows, plus
+//! `App\Services\SongService` and `App\Services\Concerns\ScansAndStoresSong`: turning a scanned
+//! file into library rows (`createOrUpdateSongFromScan` and its helpers), editing songs
+//! (`updateSongs`), changing their visibility (`markSongsAsPublic`, `markSongsAsPrivate`), and
 //! `fillMissingFileSize`.
 
 use std::path::Path;
 
+use laravel::db::{self, col};
 use laravel::model::update;
 
 use crate::enums::SongStorageType;
-use crate::helpers::{php, sort_title};
+use crate::helpers::{html_entity_decode, php, sort_title};
 use crate::media::image::ImageStorage;
 use crate::media::scanning::cache::ScannerCache;
 use crate::media::scanning::configuration::ScanConfiguration;
 use crate::media::scanning::tags::{FileScanner, ScanInformation};
 use crate::models::{Album, Artist, Song, User};
-use crate::repositories::songs;
-use crate::services::album_service;
+use crate::queries::Viewer;
+use crate::repositories::songs::{self, SongRow};
 use crate::services::media_browser::MediaBrowser;
+use crate::services::{album_service, library_manager, library_summary_service, license};
 
 /// The keys that go with an ignored tag on a rescan: ignoring `artist` keeps the artist's
 /// MusicBrainz ID too, and ignoring `track` keeps the vinyl track label.
@@ -477,4 +480,271 @@ pub async fn fill_missing_file_size(song: &mut Song) -> laravel::Result<bool> {
     .await?;
 
     Ok(true)
+}
+
+/// `SongUpdateData`: what the song editor sends. `None` keeps a song's value; the request sets
+/// `track`, `disc` and `year` always, as PHP's `(int)` casts do.
+#[derive(Clone, Debug, Default)]
+pub struct SongUpdateData {
+    pub title: Option<String>,
+    pub artist_name: Option<String>,
+    pub album_name: Option<String>,
+    /// Empty: the song's artist.
+    pub album_artist_name: Option<String>,
+    pub track: Option<i64>,
+    pub disc: Option<i64>,
+    pub genre: Option<String>,
+    pub year: Option<i64>,
+    pub lyrics: Option<String>,
+}
+
+/// `SongUpdateResult`: the edited songs in the viewer's context, and the albums, artists and
+/// genres (by `public_id`) the edit left empty and deleted.
+#[derive(Debug, Default)]
+pub struct SongUpdateResult {
+    pub updated_songs: Vec<SongRow>,
+    pub removed_artist_ids: Vec<String>,
+    pub removed_album_ids: Vec<String>,
+    pub removed_genre_ids: Vec<String>,
+}
+
+/// `updateSongs`, in one transaction: each song moves to the artist, album artist and album its
+/// new names give (made for the owners of its current artist and album artist when they don't
+/// exist), takes the other fields, and has its genres synced; then the albums and artists the
+/// songs left without songs (or albums), and every genre without songs, are deleted.
+///
+/// `ids` are the requested ids as `findMany` binds them. A single song takes empty fields as
+/// cleared: disc 1, track 0, no lyrics, no genre (the year stays, as PHP's `?:` then `??=` keep
+/// it). For several songs, track 0 keeps each song's track.
+///
+/// # Errors
+///
+/// Fails when the database fails, a song has no album, artist or album artist, an artist has no
+/// owner, or an edited song isn't one the viewer may see (a 404, as `getOne`'s `findOrFail`).
+pub async fn update_songs(
+    ids: &[db::Value<'static>],
+    mut data: SongUpdateData,
+    viewer: &Viewer,
+) -> laravel::Result<SongUpdateResult> {
+    if ids.len() == 1 {
+        data.disc = data.disc.filter(|disc| *disc != 0).or(Some(1));
+        data.track = data.track.or(Some(0));
+        data.lyrics = Some(data.lyrics.filter(|lyrics| php::truthy(lyrics)).unwrap_or_default());
+        data.year = data.year.filter(|year| *year != 0);
+        data.genre = Some(data.genre.filter(|genre| php::truthy(genre)).unwrap_or_default());
+    }
+
+    // SQLite refuses a transaction's first write while another connection writes, without waiting,
+    // so a contested attempt runs again.
+    db::transaction_with_attempts(3, async |_| {
+        let mut data = data.clone();
+        let mut result = SongUpdateResult::default();
+        let no_track_update = ids.len() > 1 && data.track.is_none_or(|track| track == 0);
+        let mut affected_albums: Vec<Album> = Vec::new();
+        let mut affected_artists: Vec<Artist> = Vec::new();
+
+        for mut song in songs::get_many_regardless_of_access(ids.to_vec()).await? {
+            let missing = |what: &str| laravel::Error::msg(format!("Song {} has no {what}", song.id));
+            let album = song.album().first().await?.ok_or_else(|| missing("album"))?;
+            let artist = song.artist().first().await?.ok_or_else(|| missing("artist"))?;
+            let album_artist = album.artist().first().await?.ok_or_else(|| missing("album artist"))?;
+
+            if no_track_update {
+                data.track = song.track.map(i64::from);
+            }
+            if !affected_albums.iter().any(|affected| affected.id == album.id) {
+                affected_albums.push(album.clone());
+            }
+            if !affected_artists.iter().any(|affected| affected.id == artist.id) {
+                affected_artists.push(artist.clone());
+            }
+            if !affected_artists.iter().any(|affected| affected.id == album_artist.id) {
+                affected_artists.push(album_artist.clone());
+            }
+
+            update_song(&mut song, data.clone(), &album, &artist, &album_artist, viewer).await?;
+            result
+                .updated_songs
+                .push(songs::get_one(song.id.as_str(), viewer).await?);
+
+            if no_track_update {
+                data.track = None;
+            }
+        }
+
+        for album in affected_albums {
+            if Song::query()
+                .filter(Song::album_id.eq(album.id.clone()))
+                .count()
+                .await?
+                == 0
+            {
+                let id = album.id.to_string();
+                if !result.removed_album_ids.contains(&id) {
+                    result.removed_album_ids.push(id);
+                }
+                album.delete().await?;
+            }
+        }
+
+        for artist in affected_artists {
+            let songs = Song::query()
+                .filter(Song::artist_id.eq(artist.id.clone()))
+                .count()
+                .await?;
+            if songs == 0
+                && Album::query()
+                    .filter(Album::artist_id.eq(artist.id.clone()))
+                    .count()
+                    .await?
+                    == 0
+            {
+                let id = artist.id.to_string();
+                if !result.removed_artist_ids.contains(&id) {
+                    result.removed_artist_ids.push(id);
+                }
+                artist.delete().await?;
+            }
+        }
+
+        for genre in library_manager::prune_empty_genres().await? {
+            if !result.removed_genre_ids.contains(&genre.public_id) {
+                result.removed_genre_ids.push(genre.public_id);
+            }
+        }
+
+        Ok(result)
+    })
+    .await
+}
+
+/// `updateSong`: empty names and title keep the song's (its title falls back to the file name, as
+/// PHP reads it), and unset fields keep the song's values. Without an album artist, a compilation
+/// song (album artist other than its artist) keeps its album artist and any other song follows
+/// its artist.
+async fn update_song(
+    song: &mut Song,
+    data: SongUpdateData,
+    album: &Album,
+    artist: &Artist,
+    album_artist: &Artist,
+    viewer: &Viewer,
+) -> laravel::Result<()> {
+    let given = |value: Option<String>| value.filter(|value| php::truthy(value));
+    let album_name = given(data.album_name).unwrap_or_else(|| album.name());
+    let artist_name = given(data.artist_name).unwrap_or_else(|| artist.name());
+    let title = given(data.title).unwrap_or_else(|| song.title());
+    let album_artist_name = match data.album_artist_name {
+        None if album_artist.id != artist.id => album_artist.name(),
+        None => artist_name.clone(),
+        Some(name) if name.is_empty() => artist_name.clone(),
+        Some(name) => name,
+    };
+    let lyrics = data.lyrics.unwrap_or_else(|| song.lyrics());
+    let track = data.track.map(to_i32).or(song.track);
+    let disc = data.disc.map_or(song.disc, to_i32);
+    let year = data.year.map(to_i32).or(song.year);
+    let current_genre = current_genre(song).await?;
+    let genre = data.genre.unwrap_or_else(|| current_genre.clone());
+
+    let owner = |artist: &Artist| {
+        artist
+            .user_id
+            .ok_or_else(|| laravel::Error::msg(format!("Artist {} has no owner", artist.id)))
+    };
+    let new_album_artist = Artist::get_or_create(owner(album_artist)?, &album_artist_name, viewer.edition).await?;
+    let new_artist = Artist::get_or_create(owner(artist)?, &artist_name, viewer.edition).await?;
+    let new_album = Album::get_or_create(&new_album_artist, &album_name).await?;
+
+    let track_changed = track != song.track;
+    let mut write = song
+        .update()
+        .album_id(Some(new_album.id.clone()))
+        .album_name(Some(new_album.name()))
+        .artist_id(Some(new_artist.id.clone()))
+        .artist_name(Some(new_artist.name()))
+        // `SongTitleCast::set` decodes before Eloquent compares it with the stored title.
+        .raw_title(html_entity_decode(&title))
+        .raw_lyrics(lyrics)
+        .track(track)
+        .disc(disc)
+        .year(year);
+    if track_changed {
+        write = write.track_label(None::<String>);
+    }
+    write.await?;
+
+    if !genre_equals(&current_genre, &genre) {
+        song.sync_genres(&genre).await?;
+        library_summary_service::mark_library_changed().await?;
+    }
+
+    Ok(())
+}
+
+/// `genreEqualsTo`: whether a comma-separated list names the song's genres (`current`, sorted and
+/// joined with `, `).
+fn genre_equals(current: &str, genres: &str) -> bool {
+    let mut names: Vec<&str> = Vec::new();
+    for name in genres.split(',').map(php::trim).filter(|name| php::truthy(name)) {
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names.sort_unstable();
+    let names = names.join(", ");
+
+    (current.is_empty() && names.is_empty()) || current == names
+}
+
+/// `markSongsAsPublic`.
+///
+/// # Errors
+///
+/// Fails when the database or the cache fails.
+pub async fn mark_songs_as_public(songs: &[Song]) -> laravel::Result<()> {
+    let ids: Vec<String> = songs.iter().map(|song| song.id.to_string()).collect();
+    update!(Song::query().filter(col("songs.id").is_in(ids)) {
+        is_public: true,
+        updated: Some(crate::models::now()),
+    })
+    .await?;
+
+    library_summary_service::mark_library_changed().await
+}
+
+/// `markSongsAsPrivate` (Plus): makes the songs private, except those in a playlist with a
+/// collaborator, and returns the ids of the songs it made private, in the order given.
+///
+/// # Errors
+///
+/// Fails without Plus, or when the database or the cache fails.
+pub async fn mark_songs_as_private(songs: &[Song]) -> laravel::Result<Vec<String>> {
+    license::require_plus().await?;
+
+    let ids: Vec<String> = songs.iter().map(|song| song.id.to_string()).collect();
+    let collaborative: Vec<String> = db::table("songs")
+        .join("playlist_song", col("songs.id").eq(col("playlist_song.song_id")))
+        .join(
+            "playlist_user",
+            col("playlist_song.playlist_id").eq(col("playlist_user.playlist_id")),
+        )
+        .filter(col("songs.id").is_in(ids.clone()))
+        .filter(col("playlist_user.role").eq("collaborator"))
+        .distinct()
+        .pluck::<String>("songs.id")
+        .await?;
+
+    let applicable: Vec<String> = ids.into_iter().filter(|id| !collaborative.contains(id)).collect();
+    if !applicable.is_empty() {
+        update!(Song::query().filter(col("songs.id").is_in(applicable.clone())) {
+            is_public: false,
+            updated: Some(crate::models::now()),
+        })
+        .await?;
+    }
+
+    library_summary_service::mark_library_changed().await?;
+
+    Ok(applicable)
 }

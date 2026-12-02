@@ -69,16 +69,22 @@ pub(crate) async fn song_ids(request: &Request) -> laravel::Result<Vec<db::Value
     let input: ChangeSongsHiddenStatus = request.validate().await?;
     let mut errors = InvalidInput::new();
 
-    let value = match input.songs {
-        None | Some(Value::Null) => None,
-        Some(Value::String(text)) if text.trim().is_empty() => None,
-        Some(Value::Array(items)) if items.is_empty() => None,
-        Some(Value::Object(fields)) if fields.is_empty() => None,
-        Some(value) => Some(value),
-    };
-    let Some(value) = value else {
+    match validate_song_ids(input.songs, db::table("songs"), &mut errors).await? {
+        Some(ids) => Ok(ids),
+        None => Err(errors.into()),
+    }
+}
+
+/// `songs: [required, array, exists]` against `query`'s `id`: the ids to bind, or `None` with the
+/// field's error added to `errors`.
+pub(crate) async fn validate_song_ids(
+    songs: Option<Value>,
+    query: db::Builder,
+    errors: &mut InvalidInput,
+) -> laravel::Result<Option<Vec<db::Value<'static>>>> {
+    let Some(value) = required(songs) else {
         errors.add("songs", "The songs field is required.");
-        return Err(errors.into());
+        return Ok(None);
     };
 
     // `exists` runs only while the field has no error (`hasNotFailedPreviousRuleIfPresenceRule`).
@@ -87,17 +93,27 @@ pub(crate) async fn song_ids(request: &Request) -> laravel::Result<Vec<db::Value
         Value::Object(fields) => fields.into_iter().map(|(_, item)| item).collect(),
         _ => {
             errors.add("songs", "The songs must be an array.");
-            return Err(errors.into());
+            return Ok(None);
         }
     };
 
     let items: Vec<&Value> = items.iter().collect();
-    match exists(&items, db::table("songs"), "id").await? {
-        Some(ids) => Ok(ids),
-        None => {
-            errors.add("songs", "The selected songs is invalid.");
-            Err(errors.into())
-        }
+    let ids = exists(&items, query, "id").await?;
+    if ids.is_none() {
+        errors.add("songs", "The selected songs is invalid.");
+    }
+
+    Ok(ids)
+}
+
+/// The value when it passes `required`: not null, blank text or an empty array.
+pub(crate) fn required(value: Option<Value>) -> Option<Value> {
+    match value {
+        None | Some(Value::Null) => None,
+        Some(Value::String(text)) if text.trim().is_empty() => None,
+        Some(Value::Array(items)) if items.is_empty() => None,
+        Some(Value::Object(fields)) if fields.is_empty() => None,
+        Some(value) => Some(value),
     }
 }
 

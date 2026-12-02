@@ -1,21 +1,27 @@
-//! The song list and lookup routes: `SongController` (index, show), `FetchSongsByIdsController`,
-//! `FetchSongsForQueueController`, `AlbumSongController` and `ArtistSongController`.
+//! The song list, lookup and editing routes: `SongController` (index, show, update),
+//! `FetchSongsByIdsController`, `FetchSongsForQueueController`, `AlbumSongController`,
+//! `ArtistSongController`, `PublicizeSongsController` and `PrivatizeSongsController`.
 //!
 //! Every query gets the user and the edition explicitly, through a [`Viewer`].
 
-use laravel::http::{Request, Response};
+use laravel::db::{self, col};
+use laravel::http::{NoContent, Request, Response};
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
-use serde_json::Value;
+use serde_json::{Value, json};
 
+use super::hidden_songs::{required, song_ids, validate_song_ids};
 use super::{list_path, list_request, viewing};
+use crate::helpers::php;
 use crate::http::errors::{model_not_found, route_model_not_found};
-use crate::http::resources::{self, ResourceContext};
+use crate::http::resources::{self, ResourceContext, load_album_relations};
 use crate::http::{QueryParam, php_json, query_param};
 use crate::models::{Album, Artist, Song, UlidKey, User, UuidKey};
 use crate::policies::SongPolicy;
 use crate::queries::songs::sort_keys;
 use crate::repositories::songs::{self, SongRow};
+use crate::repositories::{albums, artists};
+use crate::services::song_service::{self, SongUpdateData};
 
 fn collection(rows: &[SongRow], context: &ResourceContext) -> Response {
     let items: Vec<Value> = rows.iter().map(|row| resources::song(row, context)).collect();
@@ -240,6 +246,156 @@ pub async fn artist(
 
     let (viewer, context) = viewing(&user).await?;
     Ok(collection(&songs::get_by_artist(&id, &viewer).await?, &context))
+}
+
+/// `SongUpdateRequest`, whose rules [`update`] checks the way PHP does.
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UpdateSongs {
+    data: Option<Value>,
+    songs: Option<Value>,
+}
+
+/// `PUT api/songs {songs, data}`: edits the songs (`data: [required, array]`, `songs: [required,
+/// array, exists:songs,id where podcast_id is null]`), after authorizing `edit` on each regardless
+/// of access, and answers with the edited songs, the albums they're on, their artists (PHP plucks
+/// a song attribute that doesn't exist for the album artists, so those come only as song artists)
+/// and what the edit removed.
+pub async fn update(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<Response> {
+    let input: UpdateSongs = request.validate().await?;
+    let mut errors = InvalidInput::new();
+
+    let data = match required(input.data) {
+        None => {
+            errors.add("data", "The data field is required.");
+            None
+        }
+        Some(data @ (Value::Array(_) | Value::Object(_))) => Some(data),
+        Some(_) => {
+            errors.add("data", "The data must be an array.");
+            None
+        }
+    };
+    let episodes_excluded = db::table("songs").filter(col("podcast_id").is_null());
+    let ids = validate_song_ids(input.songs, episodes_excluded, &mut errors).await?;
+    let (Some(data), Some(ids)) = (data, ids) else {
+        return Err(errors.into());
+    };
+
+    for song in songs::get_many_regardless_of_access(ids.clone()).await? {
+        user.authorize(SongPolicy::edit, &song).await?;
+    }
+
+    let (viewer, context) = viewing(&user).await?;
+    let result = song_service::update_songs(&ids, update_data(&data)?, &viewer).await?;
+
+    let album_ids: Vec<String> = result
+        .updated_songs
+        .iter()
+        .filter_map(|row| row.album_id.as_ref().map(ToString::to_string))
+        .collect();
+    let artist_ids: Vec<String> = result
+        .updated_songs
+        .iter()
+        .filter_map(|row| row.artist_id.as_ref().map(ToString::to_string))
+        .collect();
+    let albums = load_album_relations(albums::get_many(&album_ids, false, &viewer).await?).await?;
+    let artists = artists::get_many(&artist_ids, false, &viewer).await?;
+
+    Ok(php_json(&json!({
+        "songs": result.updated_songs.iter().map(|row| resources::song(row, &context)).collect::<Vec<_>>(),
+        "albums": albums.iter().map(|row| resources::album(row, &context)).collect::<Vec<_>>(),
+        "artists": artists.iter().map(|row| resources::artist(row, &context)).collect::<Vec<_>>(),
+        "removed": {
+            "artist_ids": result.removed_artist_ids,
+            "album_ids": result.removed_album_ids,
+            "genre_ids": result.removed_genre_ids,
+        },
+    })))
+}
+
+/// `SongUpdateRequest::toDto`: text fields as PHP's `?string` parameters coerce them (a list is a
+/// `TypeError`, so a 500), the album artist as `(string)` when the key is there (even null), and
+/// the numbers as `(int)` casts.
+fn update_data(data: &Value) -> laravel::Result<SongUpdateData> {
+    let field = |key: &str| data.as_object().and_then(|fields| fields.get(key));
+    let text = |key: &str| -> laravel::Result<Option<String>> {
+        match field(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::Array(_) | Value::Object(_)) => Err(laravel::abort(500)),
+            Some(value) => Ok(Some(php_string(value))),
+        }
+    };
+    let int = |key: &str| Some(field(key).map_or(0, php_int));
+
+    Ok(SongUpdateData {
+        title: text("title")?,
+        artist_name: text("artist_name")?,
+        album_name: text("album_name")?,
+        album_artist_name: match field("album_artist_name") {
+            None => None,
+            // "Array to string conversion", a warning Laravel turns into an exception.
+            Some(Value::Array(_) | Value::Object(_)) => return Err(laravel::abort(500)),
+            Some(value) => Some(php_string(value)),
+        },
+        track: int("track"),
+        disc: int("disc"),
+        genre: text("genre")?,
+        year: int("year"),
+        lyrics: text("lyrics")?,
+    })
+}
+
+/// PHP's `(string)` of a scalar.
+fn php_string(value: &Value) -> String {
+    match value {
+        Value::Null | Value::Bool(false) => String::new(),
+        Value::Bool(true) => "1".to_owned(),
+        Value::Number(number) => match number.as_f64() {
+            Some(float) if number.is_f64() && float.fract() == 0.0 && float.abs() < 1e15 => {
+                format!("{}", float as i64)
+            }
+            _ => number.to_string(),
+        },
+        Value::String(text) => text.clone(),
+        Value::Array(_) | Value::Object(_) => "Array".to_owned(),
+    }
+}
+
+/// PHP's `(int)`.
+fn php_int(value: &Value) -> i64 {
+    match value {
+        Value::String(text) => php::intval(text),
+        value => php::int(value),
+    }
+}
+
+/// `PUT api/songs/publicize {songs}` (Plus): makes the user's songs public; 403 when one isn't
+/// theirs.
+pub async fn publicize(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<Response> {
+    let songs = owned_songs(&user, &request).await?;
+    song_service::mark_songs_as_public(&songs).await?;
+
+    Ok(NoContent.into_response())
+}
+
+/// `PUT api/songs/privatize {songs}` (Plus): makes the user's songs private, except those in a
+/// collaborative playlist, and answers with the ids it made private.
+pub async fn privatize(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<Response> {
+    let songs = owned_songs(&user, &request).await?;
+
+    Ok(php_json(&json!(song_service::mark_songs_as_private(&songs).await?)))
+}
+
+/// `ChangeSongsVisibilityRequest`'s songs (the same rules as hiding songs), each authorized with
+/// `SongPolicy::own`.
+async fn owned_songs(user: &User, request: &Request) -> laravel::Result<Vec<Song>> {
+    let songs = songs::get_many_regardless_of_access(song_ids(request).await?).await?;
+    for song in &songs {
+        user.authorize(SongPolicy::own, song).await?;
+    }
+
+    Ok(songs)
 }
 
 #[cfg(test)]

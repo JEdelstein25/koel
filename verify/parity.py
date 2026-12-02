@@ -246,7 +246,9 @@ class Engine:
 
     def rows(self, table: str) -> list[dict[str, Any]]:
         if self.kind == "mariadb":
-            cols = self._mariadb("SELECT GROUP_CONCAT(CONCAT('''', column_name, ''',`', column_name, '`') "
+            # JSON_OBJECT renders a YEAR of 0 as 0000, which isn't JSON, so YEAR columns go as numbers.
+            cols = self._mariadb("SELECT GROUP_CONCAT(CONCAT('''', column_name, ''',', IF(data_type = 'year', "
+                                 "CONCAT('CAST(`', column_name, '` AS UNSIGNED)'), CONCAT('`', column_name, '`'))) "
                                  "ORDER BY ordinal_position) FROM information_schema.columns "
                                  f"WHERE table_schema = '{DB_NAME}' AND table_name = '{table}'").strip()
             if not cols or cols == "NULL":

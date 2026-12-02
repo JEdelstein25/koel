@@ -188,6 +188,150 @@ def song_lists() -> list[Case]:
     return cases
 
 
+# ------------------------------------------------------------------------------------------------ song edits and visibility
+
+SONG_ROWS = {"songs": [], "albums": [], "artists": [], "genres": [], "genre_song": []}
+# An edit that makes an album, artist or genre: each side gives it fresh random IDs.
+NEW_ROWS = {"songs": ["album_id", "artist_id"], "albums": ["id", "artist_id"], "artists": ["id"],
+            "genres": ["id", "public_id"], "genre_song": ["genre_id"]}
+NEW_IGNORE = ["**.album_id", "**.artist_id", "**.album_artist_id", "albums.*.id", "artists.*.id", "albums.*.artist_id",
+              "albums.*.created_at", "artists.*.created_at", "**.album_cover", "**.album_small_cover",
+              "removed.genre_ids"]
+
+
+def ids(*keys: str) -> list[str]:
+    return [f"{{{{song.{key}}}}}" for key in keys]
+
+
+def song_edit(name: str, songs: Any, data: Any, *, new: bool = False, **kw: Any) -> Case:
+    kw.setdefault("rows", NEW_ROWS if new else SONG_ROWS)
+    if new:
+        kw["ignore"] = NEW_IGNORE + kw.get("ignore", [])
+    if kw.get("expect", 200) >= 400 and kw.get("expect") != 422:
+        kw.setdefault("env", NO_DEBUG)
+    body: dict[str, Any] = {}
+    if songs is not MISSING:
+        body["songs"] = songs
+    if data is not MISSING:
+        body["data"] = data
+    return Case("/api/songs", method="PUT", json=body, name=f"edit/{name}", **kw)
+
+
+MISSING = object()
+# Jazz then has sakamoto's song alone, so clearing its genre removes the genre.
+JAZZ_ONLY_ON_SAKAMOTO = "DELETE FROM genre_song WHERE song_id IN ('{{song.bob_public}}', '{{song.bob_private}}')"
+
+SONG_EDITS = [
+    song_edit("a song title", ids("motor"), {"title": "Ace of Spades (Live)"}),
+    song_edit("a song, every field, onto an existing album, leaving its album empty", ids("motor"),
+              {"title": "Svefn (Live)", "artist_name": "Sigur Rós", "album_name": "Ágætis byrjun", "track": 7,
+               "disc": 2, "year": 2000, "lyrics": "Line one\nLine two", "genre": "Rock, Jazz,  Rock ,"}),
+    song_edit("songs onto a new album and artist", ids("sigur", "sakamoto"),
+              {"album_name": "Parity Moved", "artist_name": "Parity Mover", "year": 2024, "genre": "Ambient"}, new=True),
+    song_edit("the only song of an artist to a new artist, leaving the artist and album empty", ids("noyear"),
+              {"artist_name": "Year Band Renamed"}, new=True),
+    song_edit("a song with its fields cleared", ids("sigur"),
+              {"title": "", "artist_name": "", "album_name": "", "lyrics": "", "track": None, "disc": None,
+               "year": None, "genre": ""}),
+    song_edit("a song with only a title keeps its lyrics as read, disc and year", ids("sigur"), {"title": "Svefn"}),
+    song_edit("a song whose genre was the last one's", ids("sakamoto"), {"genre": ""}, sql=[JAZZ_ONLY_ON_SAKAMOTO]),
+    song_edit("a song into a new genre", ids("motor"), {"genre": "Speed Metal"}, new=True),
+    song_edit("songs without a track keep theirs, and take disc and year 0", ids("sigur", "sakamoto"),
+              {"lyrics": "Shared lyrics", "genre": "Jazz"}),
+    song_edit("songs with a track", ids("sigur", "sakamoto", "motor_remorse"), {"track": 9, "disc": 3, "year": 1990}),
+    song_edit("songs with the same id twice", ids("motor", "motor"), {"title": "Twice"}),
+    song_edit("a compilation song keeps its album artist", ids("various_sigur"), {"track": 5}),
+    song_edit("a compilation song's artist changed keeps its album artist", ids("various_motor"),
+              {"artist_name": "Sigur Rós"}),
+    song_edit("a compilation song with its album artist cleared", ids("various_sigur"), {"album_artist_name": ""},
+              new=True),
+    song_edit("a compilation song with its album artist null", ids("various_sigur"), {"album_artist_name": None},
+              new=True),
+    song_edit("a song with an explicit album artist", ids("motor"), {"album_artist_name": "Sigur Rós"}, new=True),
+    song_edit("compilation songs together", ids("various_sigur", "various_motor"), {"genre": "Metal"}, new=True),
+    song_edit("a vinyl track renumbered loses its label", ids("sigur"), {"track": 5},
+              sql=["UPDATE songs SET track_label = 'A2' WHERE id = '{{song.sigur}}'"]),
+    song_edit("a vinyl track keeps its label when its number stays", ids("sigur"), {"track": 1, "year": 1998},
+              sql=["UPDATE songs SET track_label = 'A2' WHERE id = '{{song.sigur}}'"]),
+    song_edit("a song title with HTML entities", ids("motor"), {"title": "Ace &amp; Spades &eacute;"}),
+    song_edit("a song with a tagged sort title keeps it", ids("motor"), {"title": "The Spades"},
+              sql=["UPDATE songs SET title_sort = 'Custom Sort' WHERE id = '{{song.motor}}'"]),
+    song_edit("a song without a title takes its file name", ids("motor"), {"lyrics": "x"},
+              sql=["UPDATE songs SET title = '' WHERE id = '{{song.motor}}'"]),
+    song_edit("a song with lyrics in markup", ids("sigur"), {"title": "Svefn"},
+              sql=["UPDATE songs SET lyrics = 'One<br>Two <b>bold</b>' WHERE id = '{{song.sigur}}'"]),
+    song_edit("songs keep lyrics in markup as read", ids("sigur", "sakamoto"), {"track": 4},
+              sql=["UPDATE songs SET lyrics = 'One<br/>Two' WHERE id = '{{song.sigur}}'"]),
+    song_edit("a song with numbers and booleans as text fields", ids("motor"),
+              {"title": 123, "album_name": 1.5, "artist_name": True, "track": "7abc", "disc": True, "year": "1999.9",
+               "lyrics": 42}, new=True),
+    song_edit("a song with numbers as text", ids("motor"), {"track": " 12 ", "disc": "2", "year": "1e3"}),
+    song_edit("a song with a list as title 500", ids("motor"), {"title": ["x"]}, expect=500),
+    song_edit("a song with a list as album artist 500", ids("motor"), {"album_artist_name": ["x"]}, expect=500),
+    song_edit("a song with data as a list", ids("motor"), ["Ace"]),
+    song_edit("a song with songs as an object", {"a": "{{song.motor}}"}, {"title": "Object"}),
+    song_edit("a song with a form body", MISSING, MISSING, rows=SONG_ROWS),
+    # Ownership: Community lets those who manage songs edit any; Plus only the owner.
+    song_edit("own song as a user", ids("alice_private"), {"title": "Alice Edited", "album_name": "Alice Other"},
+              auth="alice", new=True, env=NO_DEBUG),
+    song_edit("another user's private song as admin", ids("alice_private"), {"title": "Admin Edited"}, env=NO_DEBUG),
+    song_edit("another user's public song as manager", ids("motor"), {"title": "Bob Edited"}, auth="bob",
+              env=NO_DEBUG),
+    song_edit("song of another user 403", ids("bob_public"), {"title": "x"}, auth="alice", expect=403),
+    song_edit("own and another user's songs 403", ids("alice_private", "bob_public"), {"title": "x"}, auth="alice",
+              expect=403),
+    song_edit("own song moved to another user's artist", ids("alice_private"), {"artist_name": "Bob Duo"},
+              auth="alice", new=True, env=NO_DEBUG),
+    song_edit("song as a guest 401", ids("motor"), {"title": "x"}, auth=None, expect=401),
+    song_edit("song without data 422", ids("motor"), MISSING, expect=422),
+    song_edit("song with empty data 422", ids("motor"), {}, expect=422),
+    song_edit("song with data as text 422", ids("motor"), "title", expect=422),
+    song_edit("without songs 422", MISSING, {"title": "x"}, expect=422),
+    song_edit("with songs as text 422", "{{song.motor}}", {"title": "x"}, expect=422),
+    song_edit("with an unknown song 422", [UNKNOWN], {"title": "x"}, expect=422),
+    song_edit("with a known and an unknown song 422", ids("motor") + [UNKNOWN], {"title": "x"}, expect=422),
+    song_edit("with an episode 422", ["{{episode.1}}"], {"title": "x"}, expect=422),
+    song_edit("without anything 422", MISSING, MISSING, expect=422),
+    song_edit("with nested song lists 500", [ids("motor"), ids("sigur")], {"title": "x"}, expect=500),
+]
+# The form-body case sends a form instead of JSON.
+SONG_EDITS[[c.name for c in SONG_EDITS].index("edit/a song with a form body")] = Case(
+    "/api/songs", method="PUT", form={"songs[]": "{{song.motor}}", "data[title]": "Form Title", "data[track]": "3"},
+    name="edit/a song with a form body", rows=SONG_ROWS)
+
+
+def visibility(route: str, name: str, songs: Any, auth: str = "admin", **kw: Any) -> Case:
+    kw.setdefault("rows", {"songs": []})
+    # Community answers 404 (#[RequiresPlus]), which PHP's debug mode fills with a trace.
+    kw.setdefault("env", NO_DEBUG)
+    body = {} if songs is MISSING else {"songs": songs}
+    return Case(f"/api/songs/{route}", method="PUT", auth=auth, json=body, name=f"visibility/{name}", **kw)
+
+
+VISIBILITY = [
+    visibility("publicize", "publicize", ids("alice_private"), auth="alice"),
+    visibility("publicize", "publicize several, one already public", ids("bob_private", "bob_public"), auth="bob"),
+    visibility("privatize", "privatize", ids("bob_public"), auth="bob"),
+    visibility("privatize", "privatize several", ids("bob_public", "bob_private"), auth="bob"),
+    visibility("privatize", "privatize keeps songs in collaborative playlists public",
+               ids("alice_public", "alice_private"), auth="alice"),
+    visibility("privatize", "privatize only songs in collaborative playlists", ids("alice_public"), auth="alice"),
+    visibility("privatize", "privatize song of another user 403", ids("bob_public"), auth="alice"),
+    visibility("publicize", "publicize song of another user as admin 403", ids("alice_private")),
+    visibility("publicize", "publicize own and another user's songs 403", ids("alice_private", "bob_private"),
+               auth="alice"),
+    visibility("publicize", "publicize an episode 403", ["{{episode.1}}"]),
+    visibility("publicize", "publicize as a guest 401", ids("alice_private"), auth=None, expect=401),
+    visibility("publicize", "publicize without songs", MISSING),
+    visibility("privatize", "privatize with songs as text", "{{song.motor}}"),
+    visibility("privatize", "privatize with an unknown song", [UNKNOWN]),
+    visibility("publicize", "publicize with songs as an object", {"x": "{{song.motor}}"}),
+    Case("/api/songs/publicize", method="GET", env=NO_DEBUG, name="visibility/publicize GET"),
+    Case("/api/songs/privatize", method="POST", json={"songs": ids("motor")}, env=NO_DEBUG,
+         name="visibility/privatize POST", rows={"songs": []}),
+]
+
+
 # ------------------------------------------------------------------------------------------------ album and artist edits
 
 # A 2×2 PNG, as the edit forms send a cover or an image.
@@ -584,27 +728,10 @@ CASES = [
     Case("/api/search", name="search/missing q 422"),
 
     # ---- writes
-    Case("/api/songs", method="PUT", json={"songs": ["{{song.motor}}"], "data": {"title": "Ace of Spades (Live)"}},
-         name="edit/a song title", rows={"songs": [], "albums": [], "artists": []}),
-    Case("/api/songs", method="PUT", name="edit/songs onto a new album and artist",
-         json={"songs": ["{{song.sigur}}", "{{song.sakamoto}}"],
-               "data": {"album_name": "Parity Moved", "artist_name": "Parity Mover", "year": 2024, "genre": "Ambient"}},
-         # The new album, artist and genre get fresh random IDs on each side.
-         ignore=["**.album_id", "**.artist_id", "**.album_artist_id", "albums.*.id", "artists.*.id",
-                 "albums.*.artist_id", "albums.*.created_at", "artists.*.created_at", "**.album_cover", "**.album_small_cover", "removed.genre_ids"],
-         rows={"songs": ["album_id", "artist_id"], "albums": ["id", "artist_id"], "artists": ["id"],
-               "genres": ["id", "public_id"], "genre_song": ["genre_id"]}),
-    Case("/api/songs", method="PUT", auth="alice", json={"songs": ["{{song.bob_public}}"], "data": {"title": "x"}},
-         name="edit/song of another user 403", rows={"songs": []}),
-    Case("/api/songs", method="PUT", json={"songs": ["{{song.motor}}"]}, name="edit/song without data 422"),
+    *SONG_EDITS,
     *ALBUM_EDITS,
     *ARTIST_EDITS,
-    Case("/api/songs/publicize", method="PUT", auth="alice", json={"songs": ["{{song.alice_private}}"]},
-         name="visibility/publicize", rows={"songs": []}),
-    Case("/api/songs/privatize", method="PUT", auth="bob", json={"songs": ["{{song.bob_public}}"]},
-         name="visibility/privatize", rows={"songs": []}),
-    Case("/api/songs/privatize", method="PUT", auth="alice", json={"songs": ["{{song.bob_public}}"]},
-         name="visibility/privatize song of another user 403", rows={"songs": []}),
+    *VISIBILITY,
     Case("/api/songs", method="DELETE", json={"songs": ["{{song.motor}}", "{{song.noyear}}"]},
          name="delete/songs", rows={"songs": [], "albums": [], "artists": [], "interactions": []}),
     Case("/api/songs", method="DELETE", auth="alice", json={"songs": ["{{song.bob_public}}"]},
