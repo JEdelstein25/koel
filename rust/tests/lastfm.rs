@@ -206,7 +206,7 @@ async fn keep_artist_information_when_the_default_cache_is_cleared(_app: Applica
     assert_eq!(first, lastfm_service::get_artist_information(&artist).await);
     http.assert_sent_count(1);
 
-    // Under a key PHP never reads, and for a month.
+    // Under PHP's cache prefix, and for a month.
     let [row] = EncyclopediaCache::query().get().await?.try_into().unwrap();
     assert!(row.key.starts_with(KEY_PREFIX), "{}", row.key);
     let month = row.expiration - laravel::now().timestamp().as_second();
