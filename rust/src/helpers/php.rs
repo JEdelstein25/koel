@@ -3,12 +3,12 @@
 use serde_json::Value;
 
 /// Whether PHP treats a string as true: anything but `""` and `"0"`.
-pub(super) fn truthy(value: &str) -> bool {
+pub(crate) fn truthy(value: &str) -> bool {
     !value.is_empty() && value != "0"
 }
 
 /// Whether PHP treats a getID3 value as true.
-pub(super) fn truthy_value(value: &Value) -> bool {
+pub(crate) fn truthy_value(value: &Value) -> bool {
     match value {
         Value::Null => false,
         Value::Bool(value) => *value,
@@ -20,13 +20,13 @@ pub(super) fn truthy_value(value: &Value) -> bool {
 }
 
 /// PHP's `trim()` with its default characters.
-pub(super) fn trim(value: &str) -> &str {
+pub(crate) fn trim(value: &str) -> &str {
     value.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0B'])
 }
 
 /// PHP's `urlencode()`, which `http_build_query` uses: letters, digits, and `-_.` stay, a space
 /// becomes `+`, and every other byte is percent-encoded.
-pub(super) fn urlencode(value: &str) -> String {
+pub(crate) fn urlencode(value: &str) -> String {
     let mut encoded = String::with_capacity(value.len());
 
     for byte in value.bytes() {
@@ -42,7 +42,7 @@ pub(super) fn urlencode(value: &str) -> String {
 
 /// PHP's `urldecode()`: `+` becomes a space and `%XX` its byte; a `%` without two hex digits
 /// stays. Bytes that don't form UTF-8 become U+FFFD.
-pub(super) fn urldecode(value: &str) -> String {
+pub(crate) fn urldecode(value: &str) -> String {
     let bytes = value.as_bytes();
     let mut decoded = Vec::with_capacity(bytes.len());
     let mut at = 0;
@@ -72,7 +72,7 @@ fn hex(byte: u8) -> Option<u8> {
 
 /// The integer at the start of a string, as `sscanf("%d")` reads it: leading whitespace, an
 /// optional sign, then digits.
-pub(super) fn leading_int(value: &str) -> Option<i64> {
+pub(crate) fn leading_int(value: &str) -> Option<i64> {
     let value = value.trim_start();
     let (sign, digits) = match value.as_bytes().first() {
         Some(b'-') => (-1, &value[1..]),
@@ -89,7 +89,7 @@ pub(super) fn leading_int(value: &str) -> Option<i64> {
 }
 
 /// PHP's `(int)` cast of a getID3 value.
-pub(super) fn int(value: &Value) -> i64 {
+pub(crate) fn int(value: &Value) -> i64 {
     match value {
         Value::Null => 0,
         Value::Bool(value) => i64::from(*value),
@@ -104,7 +104,7 @@ pub(super) fn int(value: &Value) -> i64 {
 }
 
 /// PHP's `(string)` cast of a scalar getID3 value, or `None` for an array.
-pub(super) fn string(value: &Value) -> Option<String> {
+pub(crate) fn string(value: &Value) -> Option<String> {
     match value {
         Value::Null | Value::Bool(false) => Some(String::new()),
         Value::Bool(true) => Some("1".into()),
@@ -115,7 +115,7 @@ pub(super) fn string(value: &Value) -> Option<String> {
 }
 
 /// Laravel's `Arr::get` with a dot-separated key, on a getID3 array.
-pub(super) fn get<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
+pub(crate) fn get<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
     key.split('.').try_fold(value, |value, segment| match value {
         Value::Object(values) => values.get(segment),
         Value::Array(values) => segment.parse::<usize>().ok().and_then(|index| values.get(index)),
@@ -124,10 +124,87 @@ pub(super) fn get<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
 }
 
 /// The values of a getID3 array, in order; nothing for a scalar.
-pub(super) fn values(value: &Value) -> Box<dyn Iterator<Item = &Value> + '_> {
+pub(crate) fn values(value: &Value) -> Box<dyn Iterator<Item = &Value> + '_> {
     match value {
         Value::Array(values) => Box::new(values.iter()),
         Value::Object(values) => Box::new(values.values()),
         _ => Box::new(std::iter::empty()),
     }
+}
+
+/// PHP's `strip_tags()` without allowed tags: drops tags, comments, and `<?...?>` blocks, and
+/// keeps a `<` that whitespace follows, as `php_strip_tags_ex` does.
+pub(crate) fn strip_tags(value: &str) -> String {
+    #[derive(PartialEq)]
+    enum State {
+        Text,
+        Tag,
+        Php,
+        Declaration,
+        Comment,
+    }
+
+    let chars: Vec<char> = value.chars().collect();
+    let mut out = String::with_capacity(value.len());
+    let mut state = State::Text;
+    let mut depth = 0usize;
+    let mut quote: Option<char> = None;
+    let mut index = 0;
+
+    while index < chars.len() {
+        let c = chars[index];
+        let next = chars.get(index + 1).copied();
+        match state {
+            State::Text => {
+                if c == '<' {
+                    match next {
+                        Some(next) if next.is_whitespace() => out.push(c),
+                        None => {}
+                        Some('?') => {
+                            state = State::Php;
+                            index += 1;
+                        }
+                        Some('!') => {
+                            if chars[index + 1..].starts_with(&['!', '-', '-']) {
+                                state = State::Comment;
+                                index += 3;
+                            } else {
+                                state = State::Declaration;
+                                index += 1;
+                            }
+                        }
+                        Some(_) => state = State::Tag,
+                    }
+                } else {
+                    out.push(c);
+                }
+            }
+            State::Tag | State::Declaration => match c {
+                '"' | '\'' if quote == Some(c) => quote = None,
+                '"' | '\'' if quote.is_none() => quote = Some(c),
+                '<' if quote.is_none() && state == State::Tag => depth += 1,
+                '>' if quote.is_none() => {
+                    if depth > 0 {
+                        depth -= 1;
+                    } else {
+                        state = State::Text;
+                    }
+                }
+                _ => {}
+            },
+            State::Php => {
+                if c == '>' && index > 0 && chars[index - 1] == '?' {
+                    state = State::Text;
+                }
+            }
+            State::Comment => {
+                if c == '>' && index >= 2 && chars[index - 1] == '-' && chars[index - 2] == '-' {
+                    state = State::Text;
+                }
+            }
+        }
+        index += 1;
+    }
+
+    out
 }

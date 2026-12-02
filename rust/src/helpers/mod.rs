@@ -24,7 +24,7 @@ mod html_entities_table;
 mod identifiers;
 pub mod lucene_query;
 pub mod mbid_reader;
-mod php;
+pub(crate) mod php;
 pub mod query_string_parser;
 pub mod sort_title;
 pub mod synced_lyrics_converter;

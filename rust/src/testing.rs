@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use laravel::Application;
+use laravel::config::database::Source;
 use laravel::db::sqlx::sqlite::SqliteConnectOptions;
 use laravel::db::sqlx::{self, ConnectOptions as _};
 use laravel::db::{SchemaDumps, seeder};
@@ -356,4 +357,205 @@ fn sqlite_dump(rows: Rows) -> String {
     .join()
     .expect("reading koel.sqlite doesn't panic")
     .expect("koel.sqlite is readable")
+}
+
+/// A database that the Rust app and the legacy PHP app both use, for checks that each reads what
+/// the other wrote. It starts as the PHP fixture dump, on the engine `DB_CONNECTION` names. Unlike a
+/// test's own database, its writes commit, so two tests mustn't share a name.
+pub struct SharedDatabase {
+    legacy: PathBuf,
+    /// The keys that point the Rust app at this database.
+    rust_keys: Vec<(&'static str, String)>,
+    /// The PHP app's `DB_*` keys.
+    php_keys: Vec<(&'static str, String)>,
+}
+
+impl SharedDatabase {
+    /// Replaces any database named `name` with the PHP fixture dump. `None` where
+    /// [`legacy_php`] finds no PHP.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the database can't be loaded.
+    pub fn create(name: &str) -> Option<Self> {
+        let legacy = legacy_php()?;
+        let probe = base().create();
+        let config = probe.config();
+        let connection = config.database.default.clone();
+        let source = &config.database.connections[&connection].source;
+        let server = |url: String| url::Url::parse(&url.replacen("mariadb://", "mysql://", 1)).expect("a server URL");
+        let from_url = matches!(source, Source::Url(_));
+        let (engine, url) = match source {
+            Source::Sqlite(_) => ("sqlite", None),
+            Source::MySql(options) | Source::MariaDb(options) => ("mysql", Some(server(options.to_url_lossy().into()))),
+            Source::Postgres(options) => ("pgsql", Some(server(options.to_url_lossy().into()))),
+            Source::Url(url) if url.starts_with("sqlite") => ("sqlite", None),
+            Source::Url(url) if url.starts_with("postgres") => ("pgsql", Some(server(url.clone()))),
+            Source::Url(url) => ("mysql", Some(server(url.clone()))),
+            _ => panic!("koel runs on SQLite, MySQL, MariaDB and PostgreSQL"),
+        };
+
+        let database = match &url {
+            None => {
+                let file = std::env::temp_dir().join(format!("{name}.sqlite"));
+                std::fs::copy(fixture("koel.sqlite"), &file).expect("koel.sqlite copies");
+                file.display().to_string()
+            }
+            Some(url) => {
+                load_dump(engine, url, name);
+                name.to_owned()
+            }
+        };
+
+        // A URL in `DATABASE_URL` or `DB_URL` wins over `DB_DATABASE`.
+        let rust_keys = if from_url {
+            let url = match &url {
+                None => format!("sqlite://{database}"),
+                Some(url) => {
+                    let mut url = url.clone();
+                    url.set_path(name);
+                    url.to_string()
+                }
+            };
+            vec![("DATABASE_URL", url.clone()), ("DB_URL", url)]
+        } else {
+            vec![("DB_CONNECTION", connection), ("DB_DATABASE", database.clone())]
+        };
+
+        let mut php_keys = vec![("DB_CONNECTION", engine.to_owned()), ("DB_DATABASE", database)];
+        if let Some(url) = &url {
+            php_keys.extend([
+                ("DB_HOST", url.host_str().unwrap_or("127.0.0.1").to_owned()),
+                ("DB_PORT", url.port().map(|port| port.to_string()).unwrap_or_default()),
+                ("DB_USERNAME", url.username().to_owned()),
+                ("DB_PASSWORD", url.password().unwrap_or_default().to_owned()),
+            ]);
+            php_keys.retain(|(_, value)| !value.is_empty());
+        }
+
+        Some(Self {
+            legacy,
+            rust_keys,
+            php_keys,
+        })
+    }
+
+    /// A Rust application on this database.
+    pub fn app(&self) -> Application {
+        base().with_envs(self.rust_keys.clone()).create()
+    }
+
+    /// Runs the PHP script `script` in the legacy checkout on this database, with `stdin` as its
+    /// input, and returns what it prints.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the script fails.
+    pub fn php(&self, script: &Path, args: &[&str], stdin: &str) -> String {
+        use std::io::Write as _;
+        use std::process::{Command, Stdio};
+
+        let app_key = php_fixture_app_key();
+        let mut child = Command::new("php")
+            .current_dir(&self.legacy)
+            .arg(script)
+            .args(args)
+            .envs(self.php_keys.iter().map(|(key, value)| (*key, value.as_str())))
+            .envs([
+                ("APP_KEY", app_key.as_str()),
+                ("CACHE_STORE", "array"),
+                ("CACHE_DRIVER", "array"),
+                ("SCOUT_DRIVER", "null"),
+                ("QUEUE_CONNECTION", "sync"),
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("php starts");
+        child
+            .stdin
+            .take()
+            .expect("php's stdin is piped")
+            .write_all(stdin.as_bytes())
+            .expect("php reads its input");
+        let output = child.wait_with_output().expect("php runs");
+        assert!(
+            output.status.success(),
+            "{} failed: {}{}",
+            script.display(),
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+
+        String::from_utf8(output.stdout).expect("php prints UTF-8")
+    }
+}
+
+/// Loads the fixture dump into a new database `name` on the server at `url`, with the `mariadb`
+/// or `psql` client.
+fn load_dump(engine: &str, url: &url::Url, name: &str) {
+    use std::process::{Command, Stdio};
+
+    let host = url.host_str().unwrap_or("127.0.0.1");
+    let port = url.port().map(|port| port.to_string());
+    let password = url.password().unwrap_or_default();
+    let run = |command: &mut Command, input: Option<PathBuf>| {
+        if let Some(input) = input {
+            command.stdin(std::fs::File::open(input).expect("the dump is readable"));
+        } else {
+            command.stdin(Stdio::null());
+        }
+        let output = command.output().expect("the database client runs");
+        assert!(
+            output.status.success(),
+            "loading the dump into `{name}` failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+
+    if engine == "pgsql" {
+        let psql = || {
+            let mut command = Command::new("psql");
+            command
+                .args(["-X", "-q", "-v", "ON_ERROR_STOP=1", "-h", host, "-U", url.username()])
+                .args(port.iter().flat_map(|port| ["-p", port.as_str()]))
+                .env("PGPASSWORD", password);
+            command
+        };
+        run(
+            psql()
+                .args(["-d", "postgres", "-c"])
+                .arg(format!("DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)")),
+            None,
+        );
+        run(
+            psql()
+                .args(["-d", "postgres", "-c"])
+                .arg(format!("CREATE DATABASE \"{name}\"")),
+            None,
+        );
+        run(psql().args(["-d", name]), Some(fixture("postgres.sql")));
+    } else {
+        let mariadb = || {
+            let client = if Command::new("mariadb").arg("--version").output().is_ok() {
+                "mariadb"
+            } else {
+                "mysql"
+            };
+            let mut command = Command::new(client);
+            command
+                .args(["-h", host, "-u", url.username()])
+                .args(port.iter().flat_map(|port| ["-P", port.as_str()]))
+                .env("MYSQL_PWD", password);
+            command
+        };
+        run(
+            mariadb()
+                .arg("-e")
+                .arg(format!("DROP DATABASE IF EXISTS `{name}`; CREATE DATABASE `{name}`")),
+            None,
+        );
+        run(mariadb().arg(name), Some(fixture("mariadb.sql")));
+    }
 }
