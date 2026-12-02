@@ -28,16 +28,35 @@ if [[ -n "$small_orb" ]] && ! grep -q '^jobs = 1$' "$cargo_config" 2>/dev/null; 
   printf '[build]\njobs = 1\n' >"$cargo_config"
 fi
 
-# A 2 GB swapfile with zswap, so idle memory (orb services, databases) is compressed or paged out while the
-# compiler needs it, instead of the build thrashing or being killed.
-if [[ -n "$small_orb" ]] && ! grep -q '^/swapfile ' /proc/swaps; then
-  if [[ ! -f /swapfile ]]; then
-    sudo fallocate -l 2G /swapfile
-    sudo chmod 600 /swapfile
-    sudo /sbin/mkswap /swapfile >/dev/null
+# A 4 GB swapfile, so idle memory (orb services, databases, servers and browsers a thread left running) is paged
+# out while the compiler needs it, instead of the build thrashing or being killed. Without zswap: zswap keeps
+# swapped pages compressed in RAM, charged to the 3 GiB cap, and this kernel (6.1) moves them to disk only when
+# its global pool fills, so after one heavy build about 460 MB of idle pages stayed in RAM and later builds were
+# killed or stalled. An orb set up before this has a 2 GB swapfile and zswap entries; swapoff empties both by
+# reading the swapped pages back, so it runs only when they fit in the cap with 512 MB to spare.
+if [[ -n "$small_orb" ]]; then
+  echo N | sudo tee /sys/module/zswap/parameters/enabled >/dev/null || true
+  swap_size=$((4 << 30))
+  if grep -q '^/swapfile ' /proc/swaps \
+    && { (($(stat -c %s /swapfile) < swap_size)) || (($(awk '/^Zswap:/ { print $2 }' /proc/meminfo) > 0)); }; then
+    workload=/sys/fs/cgroup/amp.slice/amp-workload.slice
+    swapped=$(awk '/^SwapTotal/ { t = $2 } /^SwapFree/ { f = $2 } END { print (t - f) * 1024 }' /proc/meminfo)
+    unreclaimable=$(awk '/^(anon|zswap|kernel) / { s += $2 } END { print s }' "$workload/memory.stat" 2>/dev/null || echo 0)
+    if ((swapped + unreclaimable + (512 << 20) < $(cat "$workload/memory.max" 2>/dev/null || echo $((3 << 30))))); then
+      sudo /sbin/swapoff /swapfile || echo "resume: could not turn off /swapfile" >&2
+    else
+      echo "resume: $((swapped >> 20)) MB swapped; keeping the old swapfile until it fits back in memory" >&2
+    fi
   fi
-  sudo /sbin/swapon /swapfile || echo "resume: could not turn on /swapfile" >&2
-  echo Y | sudo tee /sys/module/zswap/parameters/enabled >/dev/null || true
+  if ! grep -q '^/swapfile ' /proc/swaps; then
+    if [[ ! -f /swapfile ]] || (($(stat -c %s /swapfile) < swap_size)); then
+      sudo rm -f /swapfile
+      sudo fallocate -l "$swap_size" /swapfile
+      sudo chmod 600 /swapfile
+      sudo /sbin/mkswap /swapfile >/dev/null
+    fi
+    sudo /sbin/swapon /swapfile || echo "resume: could not turn on /swapfile" >&2
+  fi
 fi
 
 "$(dirname "${BASH_SOURCE[0]}")/prune-rust-target"
