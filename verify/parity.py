@@ -292,6 +292,20 @@ def run(cmd: list[str], *, env: dict[str, str] | None = None, cwd: Path | None =
     return res.stdout.decode() if capture else ""
 
 
+def koel_init(env: dict[str, str]) -> str:
+    """Runs the legacy koel:init. Its storage:link points the worktree's public/storage at LARAVEL_STORAGE_PATH,
+    which takes the dev legacy app and the images both apps share away from them, so the link is put back."""
+    link = LEGACY / "public" / "storage"
+    target = os.readlink(link) if link.is_symlink() else None
+    try:
+        return run(["php", "artisan", "koel:init", "--no-interaction", "--no-assets", "--no-scheduler"], env=env,
+                   cwd=LEGACY, capture=True)
+    finally:
+        if target is not None and not (link.is_symlink() and os.readlink(link) == target):
+            link.unlink(missing_ok=True)
+            link.symlink_to(target)
+
+
 # -------------------------------------------------------------------------------------------- environment
 
 class Environment:
@@ -310,8 +324,14 @@ class Environment:
         self.manifest: dict[str, Any] = {}
         self.app_key = read_env_value(LEGACY / ".env", "APP_KEY")
 
+    def image_dir(self, public: Path) -> str:
+        # Both sides keep images in the snapshot's PHP storage, given relative to each app's public directory as
+        # PHP's public_path() joins it; Rust's is the repository's public directory, not rust/public.
+        return os.path.relpath(self.storage / "app" / "public" / "images", public)
+
     def php_env(self) -> dict[str, str]:
         return {**os.environ, **self.engine.php_env(), **SHARED_ENV, "APP_URL": APP_URL, "APP_ENV": "local",
+                "IMAGE_STORAGE_DRIVER": "local", "IMAGE_STORAGE_DIR": self.image_dir(LEGACY / "public"),
                 "LARAVEL_STORAGE_PATH": str(self.storage), "MEDIA_PATH": str(self.media),
                 "PHP_CLI_SERVER_WORKERS": "4",
                 "KOEL_LEGACY_DIR": str(LEGACY), **({"PARITY_PLUS": "1"} if self.args.plus else {}),
@@ -332,15 +352,14 @@ class Environment:
         if fresh:
             log(f"seeding {self.args.engine} ({self.mode}) ...")
             shutil.rmtree(self.storage, ignore_errors=True)
-            for d in ["framework/cache/data", "framework/sessions", "framework/views", "logs", "app/public",
+            for d in ["framework/cache/data", "framework/sessions", "framework/views", "logs", "app/public/images",
                       "search-indexes"]:
                 (self.storage / d).mkdir(parents=True, exist_ok=True)
             shutil.rmtree(self.media, ignore_errors=True)
             shutil.copytree(LEGACY / "tests" / "songs", self.media)
             self.engine.create()
             env = self.php_env()
-            out = run(["php", "artisan", "koel:init", "--no-interaction", "--no-assets", "--no-scheduler"], env=env,
-                      cwd=LEGACY, capture=True)
+            out = koel_init(env)
             if "ERROR" in out:
                 raise RuntimeError(out)
             run(["php", "artisan", "koel:scan", "--no-interaction"], env=env, cwd=LEGACY, capture=True)
@@ -404,6 +423,7 @@ class Environment:
 
     def _start_rust(self, label: str, port: int, upstream: int) -> None:
         env = {**os.environ, **self.engine.rust_env(), **SHARED_ENV, "APP_URL": APP_URL, "APP_KEY": self.app_key,
+               "IMAGE_STORAGE_DRIVER": "local", "IMAGE_STORAGE_DIR": self.image_dir(REPO / "public"),
                "SERVER_HOST": "127.0.0.1", "SERVER_PORT": str(port),
                # The front door proxies every route it does not serve to this PHP instance (#65).
                "KOEL_LEGACY_URL": f"http://127.0.0.1:{upstream}", **self.extra_env}
