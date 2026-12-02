@@ -4,10 +4,11 @@ use laravel::db::sqlx::AssertSqlSafe;
 use laravel::db::{self, Builder, Condition, col};
 use laravel::model::ModelList;
 
-use super::{InUserContext, Viewer, descending, order};
+use super::{InUserContext, Viewer, descending};
 use crate::enums::PlayableType;
 use crate::helpers::simple_hash;
 use crate::models::Song;
+use crate::repositories::pagination::SortKey;
 
 /// `SongBuilder::SORT_COLUMNS_NORMALIZE_MAP`: the sort names the API takes, and their columns.
 pub const SORT_COLUMNS_NORMALIZE_MAP: [(&str, &str); 13] = [
@@ -234,6 +235,18 @@ pub fn sort<M>(
     direction: &str,
     viewer: Option<&Viewer>,
 ) -> laravel::Result<Builder<M>> {
+    let keys = sort_keys(columns, direction)?;
+    let query = sort_joins(query, columns, viewer)?;
+
+    Ok(keys.iter().fold(query, |query, key| {
+        let order = db::raw!(AssertSqlSafe(key.expression.clone()));
+        query.order_by(if key.descending { order.desc() } else { order.asc() })
+    }))
+}
+
+/// The joins `sort` adds for `columns`: the podcast for its title or author, and the viewer's
+/// rating as `user_ratings`.
+pub fn sort_joins<M>(query: Builder<M>, columns: &[&str], viewer: Option<&Viewer>) -> laravel::Result<Builder<M>> {
     let mut query = query;
     if columns.contains(&"podcast_title") || columns.contains(&"podcast_author") {
         query = query.left_join("podcasts", col("songs.podcast_id").eq(col("podcasts.id")));
@@ -248,48 +261,58 @@ pub fn sort<M>(
         );
     }
 
-    for column in columns {
-        query = sort_by_one_column(query, column, direction)?;
-    }
-
     Ok(query)
 }
 
-fn sort_by_one_column<M>(query: Builder<M>, column: &str, direction: &str) -> laravel::Result<Builder<M>> {
-    let column = super::sort_column(&SORT_COLUMNS_NORMALIZE_MAP, &VALID_SORT_COLUMNS, column)?;
-    let desc = descending(direction)?;
-    let raw = |sql: &'static str| {
-        let order = db::raw!(AssertSqlSafe(sql));
-        if desc { order.desc() } else { order.asc() }
-    };
+/// The keys `sort` orders by, named as PHP's orderings name them, which is what a cursor
+/// stores. PHP selects the rating and the genre as `user_rating_score` and `genre_sort_name` and
+/// orders by those; a paginated query selects them too (see [`SortKey::select`]).
+pub fn sort_keys(columns: &[&str], direction: &str) -> laravel::Result<Vec<SortKey>> {
+    let mut keys = Vec::new();
+    for column in columns {
+        let column = super::sort_column(&SORT_COLUMNS_NORMALIZE_MAP, &VALID_SORT_COLUMNS, column)?;
+        let desc = descending(direction)?;
+        let by = |name: &str| SortKey::column(name, desc);
+        let then = |name: &str| SortKey::column(name, false);
 
-    // PHP selects the rating and the genre as columns and orders by them; ordering by the
-    // expressions sorts the same and works on model queries too.
-    Ok(match column {
-        "user_ratings.rating" => query
-            .order_by(raw("COALESCE(user_ratings.rating, 0)"))
-            .order_by("songs.title_sort"),
-        "genres.name" => query
-            .order_by(raw(
-                "COALESCE((SELECT MIN(genres.name) FROM genres INNER JOIN genre_song ON genre_song.genre_id = genres.id WHERE genre_song.song_id = songs.id), '')",
-            ))
-            .order_by("songs.title_sort"),
-        "songs.track" => query
-            .order_by(order("songs.disc", desc))
-            .order_by(order("songs.track", desc))
-            .order_by("songs.title_sort"),
-        "songs.artist_name" => query
-            .order_by(order(column, desc))
-            .order_by("songs.album_name")
-            .order_by("songs.disc")
-            .order_by("songs.track")
-            .order_by("songs.title_sort"),
-        "songs.album_name" => query
-            .order_by(order(column, desc))
-            .order_by("songs.album_id")
-            .order_by("songs.disc")
-            .order_by("songs.track")
-            .order_by("songs.title_sort"),
-        _ => query.order_by(order(column, desc)),
-    })
+        keys.extend(match column {
+            "user_ratings.rating" => vec![
+                SortKey::alias("user_rating_score", "COALESCE(user_ratings.rating, 0)", desc, true),
+                then("songs.title_sort"),
+            ],
+            "genres.name" => vec![
+                SortKey::alias(
+                    "genre_sort_name",
+                    "COALESCE((SELECT MIN(genres.name) FROM genres INNER JOIN genre_song ON genre_song.genre_id = genres.id WHERE genre_song.song_id = songs.id), '')",
+                    desc,
+                    true,
+                ),
+                then("songs.title_sort"),
+            ],
+            "favorite" => vec![SortKey::alias(
+                "favorite",
+                "CASE WHEN favorites.created_at IS NULL THEN false ELSE true END",
+                desc,
+                false,
+            )],
+            "songs.track" => vec![by("songs.disc"), by("songs.track"), then("songs.title_sort")],
+            "songs.artist_name" => vec![
+                by(column),
+                then("songs.album_name"),
+                then("songs.disc"),
+                then("songs.track"),
+                then("songs.title_sort"),
+            ],
+            "songs.album_name" => vec![
+                by(column),
+                then("songs.album_id"),
+                then("songs.disc"),
+                then("songs.track"),
+                then("songs.title_sort"),
+            ],
+            _ => vec![by(column)],
+        });
+    }
+
+    Ok(keys)
 }

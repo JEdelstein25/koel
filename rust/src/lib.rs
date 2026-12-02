@@ -15,6 +15,7 @@ pub mod media;
 pub mod models;
 pub mod pipelines;
 pub mod queries;
+pub mod repositories;
 pub mod routes;
 pub mod rules;
 #[path = "../database/seeders/mod.rs"]
