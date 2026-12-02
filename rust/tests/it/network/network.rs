@@ -1,6 +1,6 @@
 use app::services::network::{Network, is_public_ip};
 
-use crate::support::{PUBLIC, Stub, ip};
+use super::support::{PUBLIC, Stub, ip};
 
 fn network() -> Network {
     Network::with_resolver(

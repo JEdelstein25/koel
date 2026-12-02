@@ -4,7 +4,7 @@
 //! `mac` and `tag`), and its `encrypt_string` is PHP's `Crypt::encryptString`, which the `encrypted`
 //! cast uses, so `Encrypted<String>` holds those columns. PHP's `Crypt::encrypt` instead encrypts the
 //! value's `serialize()`, where `laravel::crypt::encrypt` encrypts JSON; `EncryptedValueCast`
-//! (`licenses.key`) uses it. [`SerializedString`] is that column's value. `tests/crypt.rs` proves
+//! (`licenses.key`) uses it. [`SerializedString`] is that column's value. `tests/it/crypt.rs` proves
 //! both formats against PHP.
 
 use std::ops::Deref;

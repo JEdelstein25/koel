@@ -4,7 +4,7 @@ use laravel::http::client;
 use laravel::testing::prelude::*;
 use laravel::validation::{Validate, ValidationError};
 
-use crate::support::Stub;
+use super::support::Stub;
 
 #[derive(Validate)]
 struct Input {

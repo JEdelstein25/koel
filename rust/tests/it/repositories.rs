@@ -2,7 +2,6 @@
 //! tests/Integration/KoelPlus/Repositories/{Album,Artist,Folder}RepositoryTest.php, then calls
 //! each public function in PHP and Rust on one seeded database where PHP is present.
 
-#![recursion_limit = "256"]
 
 use std::path::{Path, PathBuf};
 

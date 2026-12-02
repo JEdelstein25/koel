@@ -7,7 +7,7 @@ use app::helpers::{self, lucene_query, mbid_reader, query_string_parser, sort_ti
 use serde_json::{Value, json};
 
 fn fixture() -> Value {
-    serde_json::from_str(include_str!("fixtures/helpers/php-values.json")).expect("the fixture is JSON")
+    serde_json::from_str(include_str!("../fixtures/helpers/php-values.json")).expect("the fixture is JSON")
 }
 
 fn hex(bytes: &[u8]) -> String {

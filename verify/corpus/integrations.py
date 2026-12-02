@@ -2,12 +2,12 @@
 
 Last.fm's connect flow (#129): the authorization URL, setting and forgetting a session key, and the callback
 Last.fm sends the user back to. The callback's success page needs a real Last.fm session key exchange, so it is
-checked in rust/tests/lastfm_connect.rs instead (PHP's rendered view against Rust's response, byte for byte);
+checked in rust/tests/it/lastfm_connect.rs instead (PHP's rendered view against Rust's response, byte for byte);
 here it covers the validation, the unknown state and the error pages.
 
 itunes/song (#136) is checked on every answer that doesn't reach iTunes: the guest's redirect, the token checks,
 validation, and unknown albums. A lookup that reaches iTunes (the redirect to the store, and the 404 when iTunes
-finds nothing) calls the real API, so rust/tests/itunes.rs covers it with fakes instead.
+finds nothing) calls the real API, so rust/tests/it/itunes.rs covers it with fakes instead.
 """
 
 from parity import RUST_FRAMEWORK_HEADERS, Case
@@ -87,7 +87,7 @@ CASES += [
 
 
 # YouTube (#137): the search answers `{}` without an API key; a search with one calls the real API, so
-# rust/tests/youtube.rs covers it with fakes. Each settings write diffs `settings`, with the encrypted key
+# rust/tests/it/youtube.rs covers it with fakes. Each settings write diffs `settings`, with the encrypted key
 # scrubbed (it differs on every write); has_api_key and enabled tell whether it was stored.
 YOUTUBE_KEY = [r'eyJpdiI6[A-Za-z0-9+/=]+']
 SETTINGS = {"settings": []}

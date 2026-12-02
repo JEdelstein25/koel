@@ -6,7 +6,7 @@ use laravel::http::Method;
 use laravel::http::client;
 use laravel::testing::prelude::*;
 
-use crate::support::{Fixture, Stub, found, ok};
+use super::support::{Fixture, Stub, found, ok};
 
 fn safe_http(stub: Stub) -> SafeHttp {
     SafeHttp::new(Arc::new(Network::with_resolver(stub)))

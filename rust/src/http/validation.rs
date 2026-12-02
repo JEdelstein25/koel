@@ -8,7 +8,7 @@
 //! same values. A message that matches no template, such as a feature's own message, a custom
 //! rule's, or one rendered with a `label`, stays as it is.
 //!
-//! The templates are Laravel Rust 0.1.4's defaults. tests/validation_messages.rs fails when an
+//! The templates are Laravel Rust 0.1.4's defaults. tests/it/validation_messages.rs fails when an
 //! upgrade changes one, because the message then stays in Laravel Rust's wording.
 
 use std::sync::LazyLock;

@@ -15,7 +15,7 @@ use laravel::testing::prelude::*;
 use serde_json::{Value, json};
 
 fn fixture() -> Value {
-    serde_json::from_str(include_str!("fixtures/crypt/php-payloads.json")).expect("the fixture is JSON")
+    serde_json::from_str(include_str!("../fixtures/crypt/php-payloads.json")).expect("the fixture is JSON")
 }
 
 /// The encrypter for a fixture key, given the way `APP_KEY` holds it.

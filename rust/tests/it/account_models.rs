@@ -37,7 +37,7 @@ const TABLES: [&str; 11] = [
 ];
 
 fn fixture() -> Value {
-    serde_json::from_str(include_str!("fixtures/account-models/php-rows.json")).expect("the fixture is JSON")
+    serde_json::from_str(include_str!("../fixtures/account-models/php-rows.json")).expect("the fixture is JSON")
 }
 
 #[laravel::test(app = app::testing::fresh_with_php_fixture_key)]

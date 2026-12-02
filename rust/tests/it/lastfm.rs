@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 const ENDPOINT: &str = "https://ws.audioscrobbler.com/2.0/";
 
 fn answers() -> Value {
-    serde_json::from_str(include_str!("fixtures/lastfm/php-answers.json")).unwrap()
+    serde_json::from_str(include_str!("../fixtures/lastfm/php-answers.json")).unwrap()
 }
 
 /// PHP's request for `name` in php-answers.json: `(method, uri, body)`.

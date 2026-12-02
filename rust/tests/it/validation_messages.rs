@@ -32,7 +32,7 @@ struct Case {
 }
 
 fn cases() -> Vec<Case> {
-    serde_json::from_str(include_str!("fixtures/validation/php-bodies.json")).expect("the fixture is JSON")
+    serde_json::from_str(include_str!("../fixtures/validation/php-bodies.json")).expect("the fixture is JSON")
 }
 
 /// The Rust rules for a case that validates JSON with `Rules`.
