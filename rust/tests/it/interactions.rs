@@ -69,7 +69,7 @@ async fn registers_a_play(app: Application) -> laravel::Result<()> {
     assert_eq!(plays_of(&song, &user).await?, 2);
 
     events.assert_dispatched_where::<PlaybackStarted>(|event| {
-        event.song_id == song.id.as_str() && event.user_id == user.id
+        event.song.id == song.id && event.user.id == user.id
     });
 
     Ok(())

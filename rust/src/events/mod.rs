@@ -7,6 +7,7 @@
 //! [`NewVersionDeployed`] is `ShouldBroadcastNow` and publishes at once.
 
 use laravel::event::Event;
+use laravel::queue::Queueable;
 use serde_json::Value;
 
 /// app/Events/NewVersionDeployed.php: a new frontend build is live, announced on the public
@@ -81,11 +82,12 @@ impl SongUploadDuplicated {
 }
 
 /// app/Events/PlaybackStarted.php: a user started playing a song or episode (`POST
-/// api/interaction/play`). Not broadcast; #209 attaches `UpdateNowPlaying`.
-#[derive(Clone, Debug, Event)]
+/// api/interaction/play`). Not broadcast; `listeners::update_now_playing` tells the user's
+/// scrobblers.
+#[derive(Clone, Debug, Event, Queueable)]
 pub struct PlaybackStarted {
-    pub song_id: String,
-    pub user_id: i64,
+    pub song: crate::models::Song,
+    pub user: crate::models::User,
 }
 
 /// app/Events/LibraryChanged.php: songs were added or removed outside a full scan, such as by a
@@ -94,8 +96,8 @@ pub struct PlaybackStarted {
 pub struct LibraryChanged;
 
 /// app/Events/SongFavoriteToggled.php: the user favorited (`favorite`) or unfavorited a song.
-/// Section #8 loves the track on Last.fm from it; nothing broadcasts it.
-#[derive(Clone, Debug, Event)]
+/// `listeners::love_track_on_lastfm` loves the track on Last.fm from it; nothing broadcasts it.
+#[derive(Clone, Debug, Event, Queueable)]
 pub struct SongFavoriteToggled {
     pub song: crate::models::Song,
     pub favorite: bool,
@@ -103,14 +105,14 @@ pub struct SongFavoriteToggled {
 }
 
 /// app/Events/MultipleSongsLiked.php: the user favorited these songs at once.
-#[derive(Clone, Debug, Event)]
+#[derive(Clone, Debug, Event, Queueable)]
 pub struct MultipleSongsLiked {
     pub songs: Vec<crate::models::Song>,
     pub user: crate::models::User,
 }
 
 /// app/Events/MultipleSongsUnliked.php: the user unfavorited these songs at once.
-#[derive(Clone, Debug, Event)]
+#[derive(Clone, Debug, Event, Queueable)]
 pub struct MultipleSongsUnliked {
     pub songs: Vec<crate::models::Song>,
     pub user: crate::models::User,

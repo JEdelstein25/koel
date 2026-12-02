@@ -68,8 +68,8 @@ pub async fn play(Authenticated(user): Authenticated<User>, request: Request) ->
 
     let interaction = interaction_service::increase_play_count(&song, &user).await?;
     PlaybackStarted {
-        song_id: song.id.as_str().to_owned(),
-        user_id: user.id,
+        song: song.clone(),
+        user: user.clone(),
     }
     .dispatch()
     .await?;

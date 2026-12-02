@@ -148,7 +148,9 @@ pub async fn batch_toggle_love_tracks(songs: &[Song], user: &User, love: bool) {
         return;
     };
 
-    stream::iter(requests.iter().map(|request| connector.send(request)))
+    // Collected first, so the future holds no closure and stays `Send` for queued listeners.
+    let sends: Vec<_> = requests.iter().map(|request| connector.send(request)).collect();
+    stream::iter(sends)
         .buffer_unordered(BATCH_CONCURRENCY)
         .collect::<Vec<_>>()
         .await;
