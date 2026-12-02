@@ -15,6 +15,26 @@ pub enum PlayableType {
     PodcastEpisode,
 }
 
+/// The edition koel runs as: PHP's `License::isCommunity()` and `License::isPlus()`.
+///
+/// Queries take it as an argument instead of asking the license service, so whoever answers a
+/// request decides it once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Edition {
+    Community,
+    Plus,
+}
+
+impl Edition {
+    pub fn is_plus(self) -> bool {
+        self == Self::Plus
+    }
+
+    pub fn is_community(self) -> bool {
+        self == Self::Community
+    }
+}
+
 /// The outcome of scanning one file, stored in `scanned_files.type`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 pub enum ScanResultType {

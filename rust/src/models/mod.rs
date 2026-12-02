@@ -62,7 +62,8 @@ pub mod user_preferences;
 pub mod writes;
 
 pub use acl::{
-    AclPermission, AclRole, ModelHasPermission, ModelHasRole, Permission, PermissionHolder, Role, RoleHolder,
+    AclPermission, AclRole, GUARD as ACL_GUARD, ModelHasPermission, ModelHasRole, Permission, PermissionHolder, Role,
+    RoleHolder,
 };
 pub use agent_conversation::*;
 pub use album::{Album, AlbumFactory};
