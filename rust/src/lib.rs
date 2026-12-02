@@ -10,6 +10,7 @@ pub mod http;
 pub mod jobs;
 pub mod logging;
 pub mod mail;
+pub mod media;
 pub mod models;
 pub mod routes;
 pub mod rules;

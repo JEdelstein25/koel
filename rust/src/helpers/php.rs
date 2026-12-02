@@ -24,6 +24,21 @@ pub(crate) fn trim(value: &str) -> &str {
     value.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0B'])
 }
 
+/// PHP's `trim()` with its default characters, on bytes.
+pub(crate) fn trim_bytes(value: &[u8]) -> &[u8] {
+    const TRIMMED: [u8; 6] = *b" \t\n\r\0\x0B";
+    let start = value
+        .iter()
+        .position(|byte| !TRIMMED.contains(byte))
+        .unwrap_or(value.len());
+    let end = value
+        .iter()
+        .rposition(|byte| !TRIMMED.contains(byte))
+        .map_or(start, |end| end + 1);
+
+    &value[start..end]
+}
+
 /// PHP's `urlencode()`, which `http_build_query` uses: letters, digits, and `-_.` stay, a space
 /// becomes `+`, and every other byte is percent-encoded.
 pub(crate) fn urlencode(value: &str) -> String {

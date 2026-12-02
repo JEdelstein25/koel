@@ -1,4 +1,6 @@
-//! The schedule.
+//! The schedule, and koel's console commands.
+
+mod parity_scan_tags;
 
 use laravel::config::Config;
 use laravel::schedule::{self, Schedule};

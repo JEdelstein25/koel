@@ -180,7 +180,8 @@ def scan_summary(out: str) -> dict[str, int]:
 def rust_has(command: str) -> bool:
     if not RUST_BIN.exists():
         return False
-    return re.search(rf"^\s*{re.escape(command)}\s", run([str(RUST_BIN), "list"], cwd=RUST), re.M) is not None
+    # `help` also finds hidden commands, such as parity:scan-tags, which `list` leaves out.
+    return subprocess.run([str(RUST_BIN), "help", command], cwd=RUST, capture_output=True).returncode == 0
 
 
 # ------------------------------------------------------------------------------------------------- dumps
