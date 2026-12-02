@@ -1,0 +1,154 @@
+{
+    "app_url": "http://music.example.com",
+    "key": "base64:u8YGkMzKYSb8m3KxJ2Ag8Gv5hm1cJ8QxnLZ0zVsJ0yI=",
+    "old_key": "base64:1JyB7CxJvUMbBm6w7zSikWJuCMO3yTjm6c5nYSJtX1g=",
+    "now": 1800000000,
+    "cases": [
+        {
+            "name": "song.play/plain",
+            "input": {
+                "song": "6a1b6bd2-4b5e-4f0c-9bb1-3e8c4c2f6d10",
+                "length": 245.3,
+                "user": "b2f7c8a4-0f1e-4d3c-8a9b-7c6d5e4f3a21",
+                "transcode": false,
+                "lossless": [],
+                "cdn": null
+            },
+            "url": "http://music.example.com/play/6a1b6bd2-4b5e-4f0c-9bb1-3e8c4c2f6d10?expires=1800002046&user=b2f7c8a4-0f1e-4d3c-8a9b-7c6d5e4f3a21&signature=04419760de540b6e79db3053c9cb682529bf0290b74d3182a52f4f50f9666e31"
+        },
+        {
+            "name": "song.play/whole length",
+            "input": {
+                "song": "6a1b6bd2-4b5e-4f0c-9bb1-3e8c4c2f6d10",
+                "length": 3600,
+                "user": "b2f7c8a4-0f1e-4d3c-8a9b-7c6d5e4f3a21",
+                "transcode": false,
+                "lossless": [],
+                "cdn": null
+            },
+            "url": "http://music.example.com/play/6a1b6bd2-4b5e-4f0c-9bb1-3e8c4c2f6d10?expires=1800005400&user=b2f7c8a4-0f1e-4d3c-8a9b-7c6d5e4f3a21&signature=c9171e1e608d783dfe9f883a30912d02d5d7038118846ff66bea83f815415795"
+        },
+        {
+            "name": "song.play/transcode",
+            "input": {
+                "song": "6a1b6bd2-4b5e-4f0c-9bb1-3e8c4c2f6d10",
+                "length": 245.3,
+                "user": "b2f7c8a4-0f1e-4d3c-8a9b-7c6d5e4f3a21",
+                "transcode": true,
+                "lossless": [
+                    "flac"
+                ],
+                "cdn": null
+            },
+            "url": "http://music.example.com/play/6a1b6bd2-4b5e-4f0c-9bb1-3e8c4c2f6d10/1?expires=1800002046&user=b2f7c8a4-0f1e-4d3c-8a9b-7c6d5e4f3a21&signature=7048268cf29048b45bbffca487a4579eb32724ed28343e2c4a6cde267f9b1a57"
+        },
+        {
+            "name": "song.play/lossless",
+            "input": {
+                "song": "6a1b6bd2-4b5e-4f0c-9bb1-3e8c4c2f6d10",
+                "length": 0.2,
+                "user": "b2f7c8a4-0f1e-4d3c-8a9b-7c6d5e4f3a21",
+                "transcode": false,
+                "lossless": [
+                    "flac",
+                    "alac"
+                ],
+                "cdn": null
+            },
+            "url": "http://music.example.com/play/6a1b6bd2-4b5e-4f0c-9bb1-3e8c4c2f6d10?expires=1800001801&lossless%5B0%5D=flac&lossless%5B1%5D=alac&user=b2f7c8a4-0f1e-4d3c-8a9b-7c6d5e4f3a21&signature=2d5796526c40483e7c73d9e7767197cd3e10f2b2dd913235ca98d4fdc68f8e8c"
+        },
+        {
+            "name": "song.play/cdn",
+            "input": {
+                "song": "6a1b6bd2-4b5e-4f0c-9bb1-3e8c4c2f6d10",
+                "length": 10,
+                "user": "b2f7c8a4-0f1e-4d3c-8a9b-7c6d5e4f3a21",
+                "transcode": false,
+                "lossless": [
+                    "wav",
+                    "aiff"
+                ],
+                "cdn": "https://cdn.example.com/"
+            },
+            "url": "https://cdn.example.com/play/6a1b6bd2-4b5e-4f0c-9bb1-3e8c4c2f6d10?expires=1800001810&lossless%5B0%5D=wav&lossless%5B1%5D=aiff&user=b2f7c8a4-0f1e-4d3c-8a9b-7c6d5e4f3a21&signature=1ef1be51b5cd2442a0bbba58e79653b7a71cda7e898bc9300a3dbc55af557c45"
+        },
+        {
+            "name": "song.play/odd ids",
+            "input": {
+                "song": "id with spaces+plus/slash=eq&amp;é%25~*",
+                "length": 1,
+                "user": "id with spaces+plus/slash=eq&amp;é%25~*",
+                "transcode": false,
+                "lossless": [],
+                "cdn": null
+            },
+            "url": "http://music.example.com/play/id%20with%20spaces+plus/slash=eq&amp;%C3%A9%2525~*?expires=1800001801&user=id%20with%20spaces%2Bplus%2Fslash%3Deq%26amp%3B%C3%A9%2525~%2A&signature=1cf36a2b6a5882098eb8315f0d885f071dfc426e763f7c5ac649d207ad745c68"
+        },
+        {
+            "name": "radio.stream",
+            "input": {
+                "station": "01JDXK8Q3V7N2M5P9R4T6W8Y0Z",
+                "user": "b2f7c8a4-0f1e-4d3c-8a9b-7c6d5e4f3a21",
+                "cdn": null
+            },
+            "url": "http://music.example.com/radio/stream/01JDXK8Q3V7N2M5P9R4T6W8Y0Z?expires=1800001800&user=b2f7c8a4-0f1e-4d3c-8a9b-7c6d5e4f3a21&signature=a970236e37b62fcda205d9bafbf7ae0cf7a75b976476407f007c73f4246dc944"
+        },
+        {
+            "name": "radio.stream/cdn",
+            "input": {
+                "station": "01JDXK8Q3V7N2M5P9R4T6W8Y0Z",
+                "user": "b2f7c8a4-0f1e-4d3c-8a9b-7c6d5e4f3a21",
+                "cdn": "https://cdn.example.com"
+            },
+            "url": "https://cdn.example.com/radio/stream/01JDXK8Q3V7N2M5P9R4T6W8Y0Z?expires=1800001800&user=b2f7c8a4-0f1e-4d3c-8a9b-7c6d5e4f3a21&signature=a970236e37b62fcda205d9bafbf7ae0cf7a75b976476407f007c73f4246dc944"
+        },
+        {
+            "name": "songs.download/cdn ignored",
+            "input": {
+                "song": "6a1b6bd2-4b5e-4f0c-9bb1-3e8c4c2f6d10",
+                "user": "b2f7c8a4-0f1e-4d3c-8a9b-7c6d5e4f3a21",
+                "cdn": "https://cdn.example.com"
+            },
+            "url": "http://music.example.com/download/songs?expires=1800001800&songs%5B0%5D=6a1b6bd2-4b5e-4f0c-9bb1-3e8c4c2f6d10&user=b2f7c8a4-0f1e-4d3c-8a9b-7c6d5e4f3a21&signature=2b7b9d46fa453c8e35e0a8857676e9c771c714435fb7ab5bbb6a830cffaecc8f"
+        },
+        {
+            "name": "songs.download",
+            "input": {
+                "song": "6a1b6bd2-4b5e-4f0c-9bb1-3e8c4c2f6d10",
+                "user": "b2f7c8a4-0f1e-4d3c-8a9b-7c6d5e4f3a21",
+                "cdn": null
+            },
+            "url": "http://music.example.com/download/songs?expires=1800001800&songs%5B0%5D=6a1b6bd2-4b5e-4f0c-9bb1-3e8c4c2f6d10&user=b2f7c8a4-0f1e-4d3c-8a9b-7c6d5e4f3a21&signature=2b7b9d46fa453c8e35e0a8857676e9c771c714435fb7ab5bbb6a830cffaecc8f"
+        },
+        {
+            "name": "embeds.stream",
+            "input": {
+                "embed": "01JDXM2B4C6D8E0F1G3H5J7K9M",
+                "song": "6a1b6bd2-4b5e-4f0c-9bb1-3e8c4c2f6d10",
+                "options": "eyJpdiI6IkZ+L3o9PSIsInZhbHVlIjoiYS9iK2M9In0="
+            },
+            "url": "http://music.example.com/embeds/01JDXM2B4C6D8E0F1G3H5J7K9M/stream/6a1b6bd2-4b5e-4f0c-9bb1-3e8c4c2f6d10/eyJpdiI6IkZ+L3o9PSIsInZhbHVlIjoiYS9iK2M9In0=?expires=1800086400&signature=2713135e7f166c84ac5859d1894a0821abdeb9f12f60706bf395bd7ab9f7fbf7"
+        },
+        {
+            "name": "embeds.stream/odd options",
+            "input": {
+                "embed": "01JDXM2B4C6D8E0F1G3H5J7K9M",
+                "song": "6a1b6bd2-4b5e-4f0c-9bb1-3e8c4c2f6d10",
+                "options": "id with spaces+plus/slash=eq&amp;é%25~*"
+            },
+            "url": "http://music.example.com/embeds/01JDXM2B4C6D8E0F1G3H5J7K9M/stream/6a1b6bd2-4b5e-4f0c-9bb1-3e8c4c2f6d10/id%20with%20spaces+plus/slash=eq&amp;%C3%A9%2525~*?expires=1800086400&signature=2902bf493f03e5caf5609d46e847527bc50d0b08ce91521bbd9e18fec14996f3"
+        },
+        {
+            "name": "song.play/previous key",
+            "input": {
+                "song": "6a1b6bd2-4b5e-4f0c-9bb1-3e8c4c2f6d10",
+                "length": 245.3,
+                "user": "b2f7c8a4-0f1e-4d3c-8a9b-7c6d5e4f3a21",
+                "transcode": false,
+                "lossless": [],
+                "cdn": null
+            },
+            "url": "http://music.example.com/play/6a1b6bd2-4b5e-4f0c-9bb1-3e8c4c2f6d10?expires=1800002046&user=b2f7c8a4-0f1e-4d3c-8a9b-7c6d5e4f3a21&signature=46a8096a69f62df409b0ae6f35aaec0d614a56f708cb508a7bad725f256d132f"
+        }
+    ]
+}

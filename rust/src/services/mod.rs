@@ -20,4 +20,5 @@ pub mod security_notice_service;
 pub mod simple_lrc_reader;
 pub mod song_service;
 pub mod spotify;
+pub mod streamer;
 pub mod token_manager;
