@@ -3,8 +3,8 @@ use laravel::prelude::*;
 
 use crate::http::auth::ApiToken;
 use crate::http::handlers::{
-    albums, artists, broadcasting, genres, interactions, lastfm, library_statistics, listenbrainz, media_browser,
-    profile, ratings, scrobble, themes, youtube,
+    albums, artist_events, artists, broadcasting, genres, interactions, lastfm, library_statistics, listenbrainz,
+    media_browser, profile, ratings, scrobble, themes, youtube,
 };
 use crate::http::middleware::requires_plus;
 use crate::http::proxy::php_unless_song_uuid;
@@ -32,6 +32,8 @@ pub fn routes(route: &mut Router) {
         route.get("/artists/random", artists::random);
         route.get("/artists/{artist}", artists::show);
         route.get("/artists/{artist}/albums", albums::of_artist);
+        // `#[RequiresPlus]`, checked after binding the artist as PHP does.
+        route.get("/artists/{artist}/events", artist_events::index);
         route.get("/genres", genres::index);
         route.get("/genres/{genre}", genres::show);
         route.get("/genres/{genre}/songs", genres::songs);

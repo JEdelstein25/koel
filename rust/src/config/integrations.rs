@@ -58,6 +58,10 @@ pub struct ITunes {
 pub struct Ticketmaster {
     #[env("TICKETMASTER_API_KEY")]
     pub key: Option<String>,
+    /// Fixed in PHP. `TICKETMASTER_ENDPOINT` replaces it only so the parity check's fake Ticketmaster can answer;
+    /// `verify/php-router.php` gives PHP the same variable there.
+    #[env("TICKETMASTER_ENDPOINT", default = "https://app.ticketmaster.com/discovery/v2")]
+    pub endpoint: String,
     /// `TICKETMASTER_DEFAULT_COUNTRY_CODE`, or `US` when it's empty or unset.
     #[env(with = ticketmaster_default_country_code)]
     pub default_country_code: String,
@@ -67,6 +71,10 @@ pub struct Ticketmaster {
 pub struct IPinfo {
     #[env("IPINFO_TOKEN")]
     pub token: Option<String>,
+    /// Fixed in PHP. `IPINFO_ENDPOINT` replaces it only for the parity check's fake IPinfo, as
+    /// [`Ticketmaster::endpoint`].
+    #[env("IPINFO_ENDPOINT", default = "https://api.ipinfo.io")]
+    pub endpoint: String,
 }
 
 fn itunes_affiliate_id(_env: &Env) -> Option<String> {

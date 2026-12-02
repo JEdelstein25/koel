@@ -7,6 +7,7 @@ pub mod listenbrainz_service;
 pub mod mbid;
 pub mod musicbrainz;
 pub mod musicbrainz_rate_limiter;
+pub mod ticketmaster;
 pub mod wikidata;
 pub mod youtube;
 

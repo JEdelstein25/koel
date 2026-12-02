@@ -3,6 +3,7 @@
 pub mod album_service;
 pub mod application_information_service;
 pub mod build_identifier;
+pub mod geolocation;
 pub mod html_purifier;
 pub mod integrations;
 pub mod interaction_service;

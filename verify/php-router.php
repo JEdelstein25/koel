@@ -6,6 +6,9 @@
  *
  *   ITUNES_ENDPOINT   replaces config('koel.services.itunes.endpoint'), which PHP hardcodes, so the iTunes lookup
  *                     reaches verify/fixture_servers.py. The Rust app reads the same variable.
+ *   TICKETMASTER_ENDPOINT, IPINFO_ENDPOINT
+ *                     the same for the artist events cases, so Ticketmaster and IPinfo requests reach parity.py's
+ *                     fake_ticketmaster().
  *
  * The legacy worktree stays untouched: this file only adds a hook after Laravel loads its configuration.
  */
@@ -28,8 +31,10 @@ require $legacy . '/bootstrap/autoload.php';
 $app = require_once $legacy . '/bootstrap/app.php';
 
 $app->afterBootstrapping(LoadConfiguration::class, static function ($app): void {
-    if ($endpoint = getenv('ITUNES_ENDPOINT')) {
-        $app['config']->set('koel.services.itunes.endpoint', $endpoint);
+    foreach (['itunes', 'ticketmaster', 'ipinfo'] as $service) {
+        if ($endpoint = getenv(strtoupper($service) . '_ENDPOINT')) {
+            $app['config']->set("koel.services.$service.endpoint", $endpoint);
+        }
     }
 });
 

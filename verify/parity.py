@@ -430,8 +430,9 @@ class Environment:
 
     def _start_php(self, label: str, port: int) -> None:
         # variables_order=EGPCS fills $_ENV, where Laravel looks for LARAVEL_STORAGE_PATH. verify/php-router.php sets
-        # the configuration the podcast cases need that koel's .env cannot (ITUNES_ENDPOINT).
-        router = str(ROOT / "php-router.php") if "ITUNES_ENDPOINT" in self.extra_env else "server.php"
+        # the configuration that koel's .env cannot: the iTunes, Ticketmaster and IPinfo endpoints.
+        hooked = {"ITUNES_ENDPOINT", "TICKETMASTER_ENDPOINT", "IPINFO_ENDPOINT"}
+        router = str(ROOT / "php-router.php") if hooked & self.extra_env.keys() else "server.php"
         cmd = ["php", "-d", "variables_order=EGPCS", "-S", f"127.0.0.1:{port}", "-t", "public", router]
         self._spawn(label, cmd, LEGACY, self.php_env())
 
@@ -702,6 +703,97 @@ def fake_listenbrainz() -> None:
             pass
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", FAKE_LISTENBRAINZ_PORT), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+FAKE_TICKETMASTER_PORT = 8117
+_TICKETMASTER = f"http://127.0.0.1:{FAKE_TICKETMASTER_PORT}"
+# Settings for the artist events cases (#138): both apps send Ticketmaster's and IPinfo's requests to
+# fake_ticketmaster(), which knows only these credentials.
+TICKETMASTER_ENV = {"TICKETMASTER_API_KEY": "parity-tm-key", "TICKETMASTER_ENDPOINT": f"{_TICKETMASTER}/discovery/v2",
+                    "IPINFO_TOKEN": "parity-ipinfo-token", "IPINFO_ENDPOINT": _TICKETMASTER}
+
+
+def fake_ticketmaster() -> None:
+    """A local Ticketmaster Discovery API and IPinfo lite API in a background thread, for the artist events cases.
+    It answers 401 without TICKETMASTER_ENV's credentials and 400 unless a search sends PHP's query
+    (classificationName[0]=Music, size=5). IPinfo: 84.124.22.13 is in Germany (tests/fixtures/ipinfo), 1.2.3.4 in
+    Japan, 9.9.9.9 fails with a 500, and anything else is a bogon without a country. Ticketmaster finds an attraction
+    for some seeded artists: Sigur Rós (after a tribute act, in another case), Motörhead, Bob Duo and 坂本龍一.
+    Sigur Rós plays in Germany (tests/fixtures/ticketmaster's two events) and once elsewhere; Motörhead's event
+    lacks most fields; Bob Duo's events fail with a 500; 坂本龍一's event has a time Carbon can't read."""
+    import http.server
+    import threading
+
+    fixtures = REPO / "tests" / "fixtures"
+    attractions = {
+        "Sigur Rós": [{"id": "tm-sigur-tribute", "name": "Sigur Rós Tribute"}, {"id": "tm-sigur", "name": "SIGUR RÓS"},
+                      {"id": "tm-sigur-later", "name": "sigur rós"}],
+        "Motörhead": [{"id": "tm-motor", "name": "Motörhead", "url": "https://tm.test/motorhead",
+                       "images": [{"url": "https://tm.test/motorhead.jpg"}]}],
+        "Bob Duo": [{"id": "tm-bob", "name": "Bob Duo"}],
+        "坂本龍一": [{"id": "tm-sakamoto", "name": "坂本龍一"}],
+    }
+    anywhere = {"id": "sigur-anywhere", "name": "Sigur Rós World Tour", "url": "https://tm.test/sigur",
+                "images": [{"url": "https://tm.test/sigur.jpg"}, {"url": "https://tm.test/other.jpg"}],
+                "dates": {"start": {"localDate": "2026-01-04", "localTime": "09:05:00"},
+                          "end": {"localDate": "2026-01-05"}},
+                "_embedded": {"venues": [{"name": "Harpa", "url": "https://tm.test/harpa", "city": {"name": "Reykjavík"},
+                                          "country": {"name": "Iceland"}}]}}
+
+    def events(attraction: str, country: str | None) -> tuple[int, Any]:
+        if attraction == "tm-sigur":
+            if country == "DE":
+                return 200, json.loads((fixtures / "ticketmaster" / "event-search.json").read_text())
+            return 200, {"page": {"totalElements": 0}} if country else {"_embedded": {"events": [anywhere]}}
+        if attraction == "tm-motor":
+            return 200, {"_embedded": {"events": [{"id": "motor-1", "dates": {"start": {"localDate": "2026-02-28"}}}]}}
+        if attraction == "tm-sakamoto":
+            return 200, {"_embedded": {"events": [{"id": "s", "dates": {"start": {"localDate": "2026-03-01",
+                                                                                 "localTime": "19:00"}}}]}}
+        if attraction == "tm-bob":
+            return 500, {"fault": "boom"}
+        return 200, {"page": {"totalElements": 0}}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def _json(self, data: Any, status: int = 200) -> None:
+            body = json.dumps(data).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self) -> None:  # noqa: N802
+            url = urllib.parse.urlsplit(self.path)
+            q = {k: v[0] for k, v in urllib.parse.parse_qs(url.query, keep_blank_values=True).items()}
+            if url.path.startswith("/lite/"):
+                ip = url.path.removeprefix("/lite/")
+                if q.get("token") != TICKETMASTER_ENV["IPINFO_TOKEN"]:
+                    return self._json({"status": 403, "error": {"title": "Unknown token"}}, 403)
+                if ip == "84.124.22.13":
+                    return self._json(json.loads((fixtures / "ipinfo" / "lite-data.json").read_text()))
+                if ip == "1.2.3.4":
+                    return self._json({"ip": ip, "country_code": "JP", "country": "Japan"})
+                if ip == "9.9.9.9":
+                    return self._json({"error": "boom"}, 500)
+                return self._json({"ip": ip, "bogon": True})
+            if q.get("apikey") != TICKETMASTER_ENV["TICKETMASTER_API_KEY"]:
+                return self._json({"fault": {"faultstring": "Invalid ApiKey"}}, 401)
+            if q.get("classificationName[0]") != "Music":
+                return self._json({"errors": [{"detail": "unexpected query"}]}, 400)
+            if url.path == "/discovery/v2/attractions.json" and q.get("size") == "5":
+                found = attractions.get(q.get("keyword", ""))
+                return self._json({"_embedded": {"attractions": found}} if found else {"page": {"totalElements": 0}})
+            if url.path == "/discovery/v2/events.json":
+                status, data = events(q.get("attractionId", ""), q.get("countryCode"))
+                return self._json(data, status)
+            self._json({"errors": [{"detail": "not found"}]}, 404)
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", FAKE_TICKETMASTER_PORT), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
 
@@ -1255,6 +1347,8 @@ def main() -> int:
     if any((c.env or {}).get("LISTENBRAINZ_API_ENDPOINT") == LISTENBRAINZ_ENV["LISTENBRAINZ_API_ENDPOINT"]
            for c in cases):
         fake_listenbrainz()
+    if any((c.env or {}).get("TICKETMASTER_ENDPOINT") == TICKETMASTER_ENV["TICKETMASTER_ENDPOINT"] for c in cases):
+        fake_ticketmaster()
     # The podcast feed, iTunes and radio servers (#98). The seeded podcasts and stations point at them, so every
     # run starts them: a foundation case that streams a station then gets the same audio on both sides.
     import fixture_servers

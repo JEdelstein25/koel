@@ -6,7 +6,7 @@ every legacy route (Subsonic endpoints included) as the admin and as a guest.
 
 import re
 
-from parity import RUST_FRAMEWORK_HEADERS, Case, legacy_routes, same_length
+from parity import RUST_FRAMEWORK_HEADERS, TICKETMASTER_ENV, Case, legacy_routes, same_length
 
 CASES = [
     Case("/", auth=None, name="index page"),
@@ -88,6 +88,8 @@ OVERRIDES: dict[str, dict] = {
                      "DELETE api/themes/{theme}"]},
     # Rust serves it (#215); without `limit` PHP fails with a TypeError, whose trace debug mode adds.
     "GET api/genres/{genre?}/songs/queue/admin": {"env": {"APP_DEBUG": "false"}},
+    # Rust serves it (#138): Community's 404 carries PHP's debug trace, and Plus asks the fake Ticketmaster.
+    "GET api/artists/{artist}/events/admin": {"env": {"APP_DEBUG": "false", **TICKETMASTER_ENV}},
 }
 # Routes Rust serves aren't passed through, so --strict leaves out the headers only the frameworks differ in.
 for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key", "DELETE api/lastfm/disconnect",
@@ -99,6 +101,7 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               # #215: album, artist and genre browsing.
               "GET api/albums", "GET api/albums/random", "GET api/albums/{album}", "GET api/artists",
               "GET api/artists/random", "GET api/artists/{artist}", "GET api/artists/{artist}/albums",
+              "GET api/artists/{artist}/events",
               "GET api/genres", "GET api/genres/{genre}", "GET api/genres/{genre?}/songs",
               "GET api/genres/{genre?}/songs/queue",
               "PUT api/songs/{song}/rating", "PUT api/albums/{album}/rating", "PUT api/artists/{artist}/rating",

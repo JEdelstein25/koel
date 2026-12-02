@@ -137,15 +137,17 @@ impl Connector {
     }
 
     pub fn ticketmaster() -> Self {
-        let key = laravel::config().section::<Ticketmaster>().key.clone();
+        let config = laravel::config();
+        let ticketmaster = config.section::<Ticketmaster>();
 
-        Self::new("https://app.ticketmaster.com/discovery/v2", Throws::OnErrors).query_auth("apikey", key.as_deref())
+        Self::new(&ticketmaster.endpoint, Throws::OnErrors).query_auth("apikey", ticketmaster.key.as_deref())
     }
 
     pub fn ipinfo() -> Self {
-        let token = laravel::config().section::<IPinfo>().token.clone();
+        let config = laravel::config();
+        let ipinfo = config.section::<IPinfo>();
 
-        Self::new("https://api.ipinfo.io", Throws::OnErrors).query_auth("token", token.as_deref())
+        Self::new(&ipinfo.endpoint, Throws::OnErrors).query_auth("token", ipinfo.token.as_deref())
     }
 
     /// `LemonSqueezyConnector`: koel's license API, which every failed response throws on.

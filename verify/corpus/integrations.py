@@ -10,7 +10,7 @@ validation, and unknown albums. A lookup that reaches iTunes (the redirect to th
 finds nothing) calls the real API, so rust/tests/it/itunes.rs covers it with fakes instead.
 """
 
-from parity import LISTENBRAINZ_ENV, LISTENBRAINZ_GOOD_TOKEN, RUST_FRAMEWORK_HEADERS, Case
+from parity import LISTENBRAINZ_ENV, LISTENBRAINZ_GOOD_TOKEN, RUST_FRAMEWORK_HEADERS, TICKETMASTER_ENV, Case
 
 LASTFM = {"LASTFM_API_KEY": "parity-lastfm-key", "LASTFM_API_SECRET": "parity-lastfm-secret"}
 # Error cases run as in production: PHP's debug mode adds the exception and its trace to a JSON error.
@@ -190,9 +190,50 @@ CASES += [
     scrobble("guest", auth=None, headers=JSON),
 ]
 
+# Artist events (#138): Ticketmaster through IPinfo's country of the client, both faked by parity.py's
+# fake_ticketmaster() (whose docstring says what it answers). The client is the harness on 127.0.0.1, a trusted
+# proxy, so X-Forwarded-For picks its country. Every case restores the snapshot before each side, so neither
+# reads the events or the country the other backend (or an earlier case) remembered.
+TM = {**NO_DEBUG, **TICKETMASTER_ENV}
+DE, JP, FAILING = {"X-Forwarded-For": "84.124.22.13"}, {"X-Forwarded-For": "1.2.3.4"}, {"X-Forwarded-For": "9.9.9.9"}
+
+
+def events(name: str, artist: str = "{{artist.sigur}}", **kwargs) -> Case:
+    kwargs.setdefault("env", TM)
+    kwargs.setdefault("plus", True)
+    kwargs["headers"] = {**JSON, **kwargs.get("headers", {})}
+    return Case(f"/api/artists/{artist}/events", name=f"artist-events/{name}", write=True, **kwargs)
+
+
+CASES += [
+    events("guest", auth=None, plus=None),
+    events("community", plus=False),
+    events("community/html", plus=False, headers={"Accept": "text/html"}, scrub=BOOST),
+    events("unknown artist", artist="01HZZZZZZZZZZZZZZZZZZZZZZZ", plus=None),
+    events("unknown artist/html", artist="01HZZZZZZZZZZZZZZZZZZZZZZZ", plus=None, headers={"Accept": "text/html"},
+           scrub=BOOST),
+    events("nearby", headers=DE),
+    events("nearby/alice", auth="alice", headers=DE),
+    events("none nearby, so anywhere", headers=JP),
+    events("bogon client, so the default country", ),
+    events("TICKETMASTER_DEFAULT_COUNTRY_CODE", headers={"X-Forwarded-For": "10.1.2.3"},
+           env={**TM, "TICKETMASTER_DEFAULT_COUNTRY_CODE": "DE"}),
+    events("sparse event", artist="{{artist.motor}}", headers=DE),
+    events("events fail", artist="{{artist.bob_public}}", headers=DE),
+    events("unreadable time", artist="{{artist.sakamoto}}", headers=DE),
+    events("no attraction", artist="{{artist.noyear}}", headers=DE),
+    events("unknown artist name", artist="{{artist.unknown}}", headers=DE),
+    events("various artists", artist="{{artist.various}}", headers=DE),
+    events("ipinfo fails", headers=FAILING),
+    events("no keys", headers=DE, env={**NO_DEBUG, **{k: "" for k in TICKETMASTER_ENV}}),
+    events("another organization", artist="{{artist.carol}}", headers=DE),
+    events("another organization/carol", auth="carol", headers=DE),
+    events("private artist of another user", artist="{{artist.alice_private}}", auth="bob", headers=DE),
+]
+
 # PHP keeps answering the methods Rust doesn't serve on the paths Rust serves (rust/src/http/proxy.rs's
 # SERVED_BY_RUST): a GET of a path PHP has only other routes on (its 404), other methods (its 405) and CORS
-# preflights (its 204), for the routes of #128, #129, #136 and #137, and broadcasting auth (#67).
+# preflights (its 204), for the routes of #128, #129, #136, #137 and #138, and broadcasting auth (#67).
 PREFLIGHT = {"Origin": "http://elsewhere.test", "Access-Control-Request-Method": "POST"}
 for path, name, served in [
     ("/api/listenbrainz/token", "listenbrainz/token", {"POST", "DELETE"}),
@@ -205,6 +246,7 @@ for path, name, served in [
     ("/api/settings/youtube", "youtube/settings", {"PUT"}),
     ("/api/youtube/search/song/{{song.sigur}}", "youtube/search", {"GET"}),
     ("/api/broadcasting/auth", "broadcasting/auth", {"POST"}),
+    ("/api/artists/{{artist.sigur}}/events", "artist-events", {"GET"}),
 ]:
     if "GET" not in served:
         CASES.append(Case(path, name=f"{name}/other methods/get", headers=JSON, env=NO_DEBUG))
