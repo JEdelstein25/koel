@@ -1,0 +1,927 @@
+#!/usr/bin/env python3
+"""Side-by-side parity check: replay the same requests against two backends on the same data and diff them.
+
+Each side is the legacy PHP app (`php`) or the Laravel Rust app (`rust`), started by this script on its own
+ports, its own database (`koel_parity` on MariaDB or PostgreSQL, or a SQLite file) and its own PHP storage
+directory, so the dev services and the dev database are never touched. Both sides read the same seeded
+snapshot (verify/seed.php); write cases restore it before each side and also diff the tables they name.
+
+    verify/parity.py --b php                 control run: PHP against PHP, must report zero differences
+    verify/parity.py                         PHP against Rust (Rust proxies what it does not serve to PHP)
+    verify/parity.py --corpus subsonic --only 'subsonic/getAlbum*'
+    verify/parity.py --engine pgsql --plus   PostgreSQL, with a Plus license
+    verify/parity.py --strict                every header and body byte must match (passthrough check)
+    verify/parity.py --plant header:X-Parity=1   alter side B on purpose; the run must fail
+    verify/parity.py --list | --coverage     list the cases, or the legacy routes no case requests
+
+The corpus lives in verify/corpus/<area>.py; each module defines CASES, a list of Case objects. See AGENTS.md.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import dataclasses
+import difflib
+import fnmatch
+import gzip
+import hashlib
+import html
+import http.client
+import importlib.util
+import json
+import os
+import re
+import shutil
+import signal
+import socket
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.parse
+import uuid
+from pathlib import Path
+from typing import Any, Callable
+
+ROOT = Path(__file__).resolve().parent
+REPO = ROOT.parent
+LEGACY = Path(os.environ.get("KOEL_LEGACY_DIR", REPO.parent / "koel-legacy"))
+RUST = REPO / "rust"
+STATE = ROOT / ".state"
+CORPUS = ROOT / "corpus"
+
+HOST = "parity.koel.test"  # sent as Host to both sides and used as APP_URL, so generated URLs match
+APP_URL = f"http://{HOST}"
+PORTS = {"a": 8111, "b": 8112, "upstream": 8113}
+DB_NAME = "koel_parity"
+
+# Headers whose values change on every response. Set-Cookie keeps its name and attributes, not its value.
+VOLATILE_HEADERS = {"date", "host", "x-request-id", "set-cookie", "connection", "keep-alive"}
+# Headers compared in the default modes.
+CORE_HEADERS = ["content-type", "location", "content-disposition", "content-range", "accept-ranges",
+                "content-encoding", "www-authenticate", "allow", "cache-control"]
+BYTE_HEADERS = CORE_HEADERS + ["content-length", "etag", "last-modified"]
+# Columns masked (only null vs set is compared) in row diffs unless a case says otherwise.
+VOLATILE_COLUMNS = {"created_at", "updated_at", "last_used_at"}
+
+
+# --------------------------------------------------------------------------------------------- corpus API
+
+@dataclasses.dataclass
+class Case:
+    """One request sent to both sides.
+
+    Strings in path, query, headers, json, form and files take {{name}} placeholders from the seed manifest
+    (verify/seed.php), such as {{song.sigur}} or {{token.alice}}.
+
+    compare:
+      json   (default) status, CORE_HEADERS, and the body as JSON (or text when it isn't JSON)
+      exact  status, every non-volatile header, and the raw body bytes
+      bytes  status, BYTE_HEADERS, and the body's length and SHA-256 (audio, images, downloads)
+      shape  status and the JSON structure: keys, nesting and array lengths, not values (random picks)
+      status status code only
+      probe  status, content-type, and ffprobe facts of the body (codec, sample rate, duration, bit rate)
+    """
+
+    path: str
+    method: str = "GET"
+    name: str = ""
+    query: dict[str, Any] | None = None
+    headers: dict[str, str] | None = None
+    json: Any = None
+    form: dict[str, Any] | None = None
+    files: dict[str, str] | None = None  # field -> path relative to the repository
+    body: bytes | None = None
+    auth: str | None = "admin"  # a seed user (admin, alice, bob, carol, gina) or None for a guest
+    compare: str = "json"
+    ignore: list[str] = dataclasses.field(default_factory=list)  # JSON paths: a.b, a.*.c, **.created_at
+    unordered: list[str] = dataclasses.field(default_factory=list)  # JSON paths of arrays compared as sets
+    scrub: list[str] = dataclasses.field(default_factory=list)  # regexes blanked in bodies and headers first
+    compare_headers: list[str] | None = None  # replaces the mode's header list
+    ignore_headers: list[str] = dataclasses.field(default_factory=list)
+    location: str = "exact"  # or "path": compare only scheme, host and path of Location
+    rows: dict[str, list[str]] | list[str] | None = None  # tables to diff after the request -> masked columns
+    write: bool | None = None  # restore the snapshot before each side; defaults to method not GET/HEAD
+    plus: bool | None = None  # run only with (True) or without (False) --plus
+    known_diff: str = ""  # an approved difference: reported as KNOWN, not as a failure
+    check: Callable[["Response", "Response"], list[str]] | None = None  # extra problems to report
+    tags: list[str] = dataclasses.field(default_factory=list)
+
+    @property
+    def is_write(self) -> bool:
+        return self.write if self.write is not None else self.method.upper() not in ("GET", "HEAD", "OPTIONS")
+
+
+def subsonic(endpoint: str, params: dict[str, Any] | None = None, *, user: str | None = "admin",
+             f: str | None = "json", via: str = "apikey", name: str = "", **kwargs: Any) -> Case:
+    """A /rest/<endpoint>.view request. via: apikey, token (u+t+s), password (u+p), or none."""
+    query: dict[str, Any] = {"v": "1.16.1", "c": "parity"}
+    if f:
+        query["f"] = f
+    if f == "jsonp":
+        query["callback"] = "parityCallback"
+    if user and via == "apikey":
+        query["apiKey"] = f"{{{{subsonic.{user}}}}}"
+    elif user and via == "token":
+        query.update(u=f"{{{{user.{user}.email}}}}", t=f"{{{{subsonic_token.{user}}}}}", s="paritysalt")
+    elif user and via == "password":
+        query.update(u=f"{{{{user.{user}.email}}}}", p=f"{{{{subsonic.{user}}}}}")
+    query.update(params or {})
+    return Case(path=f"/rest/{endpoint}.view", query=query, auth=None, name=name or f"{endpoint}/{f or 'xml'}",
+                **kwargs)
+
+
+def same_length(path: str) -> Callable[["Response", "Response"], list[str]]:
+    """A check for random picks: the array at a dotted JSON path has the same length on both sides."""
+    def check(a: Response, b: Response) -> list[str]:
+        def length(res: Response) -> int | None:
+            value = res.json()
+            for key in path.split("."):
+                value = value[int(key)] if isinstance(value, list) else (value or {}).get(key)
+            return len(value) if isinstance(value, list) else None
+        la, lb = length(a), length(b)
+        return [] if la == lb and la is not None else [f"length of {path}: A {la}, B {lb}"]
+    return check
+
+
+# ------------------------------------------------------------------------------------------------ engines
+
+class Engine:
+    """The database both sides use, with snapshot, restore and row dumps."""
+
+    def __init__(self, kind: str, state: Path):
+        self.kind = kind
+        self.state = state
+        self.sqlite_file = state / "koel.sqlite"
+
+    # environment for the legacy app and for the Rust app
+    def php_env(self) -> dict[str, str]:
+        if self.kind == "mariadb":
+            return dict(DB_CONNECTION="mysql", DB_HOST="127.0.0.1", DB_PORT="3306", DB_DATABASE=DB_NAME,
+                        DB_USERNAME="koel", DB_PASSWORD="koel")
+        if self.kind == "pgsql":
+            return dict(DB_CONNECTION="pgsql", DB_HOST="127.0.0.1", DB_PORT="5432", DB_DATABASE=DB_NAME,
+                        DB_USERNAME="koel", DB_PASSWORD="koel")
+        return dict(DB_CONNECTION="sqlite", DB_DATABASE=str(self.sqlite_file))
+
+    def rust_env(self) -> dict[str, str]:
+        # The Rust app reads the PHP app's DB_* keys (rust/src/config/database.rs). DATABASE_URL is set too,
+        # because it replaces those keys and older orbs still have one in rust/.env.
+        if self.kind == "mariadb":
+            return {**self.php_env(), "DB_CONNECTION": "mariadb",
+                    "DATABASE_URL": f"mariadb://koel:koel@127.0.0.1:3306/{DB_NAME}"}
+        if self.kind == "pgsql":
+            return {**self.php_env(), "DATABASE_URL": f"postgres://koel:koel@127.0.0.1:5432/{DB_NAME}"}
+        return {**self.php_env(), "DATABASE_URL": f"sqlite://{self.sqlite_file}?mode=rwc"}
+
+    def create(self) -> None:
+        if self.kind == "mariadb":
+            self._mariadb(f"DROP DATABASE IF EXISTS {DB_NAME}; CREATE DATABASE {DB_NAME} "
+                          "CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci", db=None)
+        elif self.kind == "pgsql":
+            run(["dropdb", "--if-exists", "--force", *self._pg_conn(), DB_NAME], env=self._pg_env())
+            run(["createdb", *self._pg_conn(), DB_NAME], env=self._pg_env())
+        else:
+            self.sqlite_file.unlink(missing_ok=True)
+            self.sqlite_file.touch()
+
+    def snapshot(self) -> None:
+        if self.kind == "mariadb":
+            with open(self.state / "db.sql", "wb") as out:
+                run(["mariadb-dump", "-ukoel", "-pkoel", "-h127.0.0.1", "--skip-comments", "--single-transaction",
+                     DB_NAME], stdout=out)
+        elif self.kind == "pgsql":
+            with open(self.state / "db.sql", "wb") as out:
+                run(["pg_dump", *self._pg_conn(), "--clean", "--if-exists", "--no-owner", DB_NAME], stdout=out,
+                    env=self._pg_env())
+        else:
+            shutil.copyfile(self.sqlite_file, self.state / "db.sqlite")
+
+    def restore(self) -> None:
+        if self.kind == "mariadb":
+            with open(self.state / "db.sql", "rb") as src:
+                run(["mariadb", "-ukoel", "-pkoel", "-h127.0.0.1", DB_NAME], stdin=src)
+        elif self.kind == "pgsql":
+            run(["psql", *self._pg_conn(), "-q", "-v", "ON_ERROR_STOP=1", "-f", str(self.state / "db.sql"),
+                 DB_NAME], env=self._pg_env(), stdout=subprocess.DEVNULL)
+        else:
+            # The backup API copies pages under SQLite's locks, so open connections stay consistent.
+            src = sqlite3.connect(self.state / "db.sqlite")
+            dst = sqlite3.connect(self.sqlite_file)
+            src.backup(dst)
+            src.close()
+            dst.close()
+
+    def rows(self, table: str) -> list[dict[str, Any]]:
+        if self.kind == "mariadb":
+            cols = self._mariadb("SELECT GROUP_CONCAT(CONCAT('''', column_name, ''',`', column_name, '`') "
+                                 "ORDER BY ordinal_position) FROM information_schema.columns "
+                                 f"WHERE table_schema = '{DB_NAME}' AND table_name = '{table}'").strip()
+            if not cols or cols == "NULL":
+                raise RuntimeError(f"no table {table}")
+            out = self._mariadb(f"SELECT JSON_OBJECT({cols}) FROM `{table}`")
+        elif self.kind == "pgsql":
+            out = run(["psql", *self._pg_conn(), "-At", "-c", f'SELECT row_to_json(t) FROM "{table}" t', DB_NAME],
+                      env=self._pg_env(), capture=True)
+        else:
+            con = sqlite3.connect(self.sqlite_file)
+            con.row_factory = sqlite3.Row
+            try:
+                return [dict(r) for r in con.execute(f'SELECT * FROM "{table}"')]
+            finally:
+                con.close()
+        return [json.loads(line) for line in out.splitlines() if line.strip()]
+
+    def execute(self, sql: str) -> None:
+        if self.kind == "mariadb":
+            self._mariadb(sql)
+        elif self.kind == "pgsql":
+            run(["psql", *self._pg_conn(), "-q", "-c", sql, DB_NAME], env=self._pg_env())
+        else:
+            con = sqlite3.connect(self.sqlite_file)
+            con.executescript(sql)
+            con.commit()
+            con.close()
+
+    def _mariadb(self, sql: str, db: str | None = DB_NAME) -> str:
+        return run(["mariadb", "-ukoel", "-pkoel", "-h127.0.0.1", "-N", "-B", "-r", *([db] if db else []),
+                    "-e", sql], capture=True)
+
+    @staticmethod
+    def _pg_conn() -> list[str]:
+        return ["-h", "127.0.0.1", "-U", "koel"]
+
+    @staticmethod
+    def _pg_env() -> dict[str, str]:
+        return {**os.environ, "PGPASSWORD": "koel"}
+
+
+def run(cmd: list[str], *, env: dict[str, str] | None = None, cwd: Path | None = None, capture: bool = False,
+        stdin: Any = None, stdout: Any = None) -> str:
+    res = subprocess.run(cmd, env=env, cwd=cwd, stdin=stdin,
+                         stdout=subprocess.PIPE if capture else stdout, stderr=subprocess.PIPE)
+    if res.returncode != 0:
+        raise RuntimeError(f"{' '.join(cmd[:3])} failed ({res.returncode}): {res.stderr.decode(errors='replace')}"
+                           + (res.stdout.decode(errors="replace") if capture and res.stdout else ""))
+    return res.stdout.decode() if capture else ""
+
+
+# -------------------------------------------------------------------------------------------- environment
+
+class Environment:
+    """The seeded snapshot plus the app processes of both sides."""
+
+    def __init__(self, args: argparse.Namespace):
+        self.args = args
+        self.mode = "plus" if args.plus else "community"
+        self.state = STATE / f"{args.engine}-{self.mode}"
+        self.state.mkdir(parents=True, exist_ok=True)
+        self.storage = self.state / "storage"
+        self.media = self.state / "media"  # a copy of tests/songs, so uploads never touch the legacy worktree
+        self.engine = Engine(args.engine, self.state)
+        self.procs: list[tuple[str, subprocess.Popen]] = []
+        self.manifest: dict[str, Any] = {}
+        self.app_key = read_env_value(LEGACY / ".env", "APP_KEY")
+
+    def php_env(self) -> dict[str, str]:
+        return {**os.environ, **self.engine.php_env(), "APP_URL": APP_URL, "APP_ENV": "local",
+                "LARAVEL_STORAGE_PATH": str(self.storage), "MEDIA_PATH": str(self.media),
+                "PHP_CLI_SERVER_WORKERS": "4",
+                "KOEL_LEGACY_DIR": str(LEGACY), **({"PARITY_PLUS": "1"} if self.args.plus else {})}
+
+    def fingerprint(self) -> str:
+        h = hashlib.sha256()
+        h.update((ROOT / "seed.php").read_bytes())
+        h.update(run(["git", "-C", str(LEGACY), "rev-parse", "HEAD"], capture=True).encode())
+        h.update(f"{self.args.engine}-{self.mode}".encode())
+        return h.hexdigest()
+
+    def prepare(self) -> None:
+        stamp = self.state / "fingerprint"
+        fresh = self.args.reseed or not stamp.exists() or stamp.read_text() != self.fingerprint()
+        if fresh:
+            log(f"seeding {self.args.engine} ({self.mode}) ...")
+            shutil.rmtree(self.storage, ignore_errors=True)
+            for d in ["framework/cache/data", "framework/sessions", "framework/views", "logs", "app/public",
+                      "search-indexes"]:
+                (self.storage / d).mkdir(parents=True, exist_ok=True)
+            shutil.rmtree(self.media, ignore_errors=True)
+            shutil.copytree(LEGACY / "tests" / "songs", self.media)
+            self.engine.create()
+            env = self.php_env()
+            out = run(["php", "artisan", "koel:init", "--no-interaction", "--no-assets", "--no-scheduler"], env=env,
+                      cwd=LEGACY, capture=True)
+            if "ERROR" in out:
+                raise RuntimeError(out)
+            run(["php", "artisan", "koel:scan", "--no-interaction"], env=env, cwd=LEGACY, capture=True)
+            out = run(["php", str(ROOT / "seed.php")], env=env, cwd=LEGACY, capture=True)
+            (self.state / "manifest.json").write_text(out.strip().splitlines()[-1])
+            self.engine.snapshot()
+            shutil.rmtree(self.state / "storage.snapshot", ignore_errors=True)
+            shutil.copytree(self.storage, self.state / "storage.snapshot", symlinks=True)
+            shutil.rmtree(self.state / "media.snapshot", ignore_errors=True)
+            shutil.copytree(self.media, self.state / "media.snapshot")
+            stamp.write_text(self.fingerprint())
+        manifest = json.loads((self.state / "manifest.json").read_text())
+        for key, value in list(manifest.items()):
+            if key.startswith("subsonic.") and value:
+                manifest[f"subsonic_token.{key[9:]}"] = hashlib.md5(f"{value}paritysalt".encode()).hexdigest()
+        self.manifest = {k: v for k, v in manifest.items() if v is not None}
+        self.restore()
+
+    def restore(self) -> None:
+        self.engine.restore()
+        # The PHP storage holds the TNTSearch index, the license cache and rate limits, and the media
+        # directory holds uploads; all must match the database.
+        for live, snap in [(self.storage / "search-indexes", "storage.snapshot/search-indexes"),
+                           (self.storage / "framework" / "cache", "storage.snapshot/framework/cache"),
+                           (self.media, "media.snapshot")]:
+            shutil.rmtree(live, ignore_errors=True)
+            shutil.copytree(self.state / snap, live)
+
+    def start(self) -> dict[str, int]:
+        sides = {"a": self.args.a, "b": self.args.b}
+        if "rust" in sides.values() and not self.args.no_build:
+            log("building the Rust app ...")
+            run(["cargo", "build", "-q"], cwd=RUST)
+        ports: dict[str, int] = {}
+        upstream = None
+        for side, kind in sides.items():
+            if kind == "php":
+                self._start_php(side, PORTS[side])
+                upstream = upstream or PORTS[side]
+        if "rust" in sides.values() and upstream is None:
+            self._start_php("upstream", PORTS["upstream"])
+            upstream = PORTS["upstream"]
+        for side, kind in sides.items():
+            if kind == "rust":
+                self._start_rust(side, PORTS[side], upstream)
+            ports[side] = PORTS[side]
+        for side, port in ports.items():
+            wait_for_port(port, sides[side], self.state / f"{side}.log")
+        return ports
+
+    def _start_php(self, label: str, port: int) -> None:
+        # variables_order=EGPCS fills $_ENV, where Laravel looks for LARAVEL_STORAGE_PATH.
+        cmd = ["php", "-d", "variables_order=EGPCS", "-S", f"127.0.0.1:{port}", "-t", "public", "server.php"]
+        self._spawn(label, cmd, LEGACY, self.php_env())
+
+    def _start_rust(self, label: str, port: int, upstream: int) -> None:
+        env = {**os.environ, **self.engine.rust_env(), "APP_URL": APP_URL, "APP_KEY": self.app_key,
+               "SERVER_HOST": "127.0.0.1", "SERVER_PORT": str(port),
+               # The front door proxies every route it does not serve to this PHP instance (#65).
+               "KOEL_LEGACY_URL": f"http://127.0.0.1:{upstream}"}
+        self._spawn(label, [str(RUST / "target" / "debug" / "koel"), "serve"], RUST, env)
+
+    def _spawn(self, label: str, cmd: list[str], cwd: Path, env: dict[str, str]) -> None:
+        if port_open(PORTS[label]):
+            raise RuntimeError(f"port {PORTS[label]} is busy; is another parity run still going?")
+        logf = open(self.state / f"{label}.log", "wb")
+        proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=logf, stderr=subprocess.STDOUT,
+                                start_new_session=True)
+        self.procs.append((label, proc))
+
+    def stop(self) -> None:
+        for _, proc in self.procs:
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        for _, proc in self.procs:
+            try:
+                proc.wait(5)
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid, signal.SIGKILL)
+
+
+def read_env_value(path: Path, key: str) -> str:
+    for line in path.read_text().splitlines():
+        if line.startswith(f"{key}="):
+            return line.split("=", 1)[1].strip().strip('"')
+    raise RuntimeError(f"{key} missing from {path}")
+
+
+def port_open(port: int) -> bool:
+    with socket.socket() as s:
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def wait_for_port(port: int, kind: str, logfile: Path, timeout: float = 60) -> None:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if port_open(port):
+            return
+        time.sleep(0.2)
+    raise RuntimeError(f"{kind} did not listen on {port} within {timeout}s; see {logfile}")
+
+
+# ---------------------------------------------------------------------------------------------- requests
+
+@dataclasses.dataclass
+class Response:
+    status: int
+    headers: list[tuple[str, str]]
+    body: bytes
+    ms: float
+    rows: dict[str, list[dict[str, Any]]] = dataclasses.field(default_factory=dict)
+
+    def header(self, name: str) -> str | None:
+        values = [v for k, v in self.headers if k == name]
+        return ", ".join(values) if values else None
+
+    def decoded_body(self) -> bytes:
+        if (self.header("content-encoding") or "").lower() == "gzip":
+            try:
+                return gzip.decompress(self.body)
+            except OSError:
+                return self.body
+        return self.body
+
+    def json(self) -> Any:
+        try:
+            return json.loads(self.decoded_body())
+        except ValueError:
+            return NOT_JSON
+
+
+NOT_JSON = object()
+PLACEHOLDER = re.compile(r"\{\{([\w.\-]+)\}\}")
+
+
+def fill(value: Any, manifest: dict[str, Any]) -> Any:
+    if isinstance(value, str):
+        def sub(m: re.Match) -> str:
+            if m.group(1) not in manifest:
+                raise KeyError(f"no seed value {{{{{m.group(1)}}}}}")
+            return str(manifest[m.group(1)])
+        return PLACEHOLDER.sub(sub, value)
+    if isinstance(value, dict):
+        return {fill(k, manifest): fill(v, manifest) for k, v in value.items()}
+    if isinstance(value, list):
+        return [fill(v, manifest) for v in value]
+    return value
+
+
+def build_request(case: Case, manifest: dict[str, Any]) -> tuple[str, str, dict[str, str], bytes | None]:
+    path = fill(case.path, manifest)
+    if case.query:
+        q = fill(case.query, manifest)
+        pairs = [(k, x) for k, v in q.items() for x in (v if isinstance(v, list) else [v])]
+        path += ("&" if "?" in path else "?") + urllib.parse.urlencode(pairs)
+    headers = {"Host": HOST, "User-Agent": "koel-parity/1"}
+    if path.startswith("/api/"):
+        headers["Accept"] = "application/json"
+    if case.auth:
+        headers["Authorization"] = f"Bearer {fill('{{token.' + case.auth + '}}', manifest)}"
+    body = None
+    if case.json is not None:
+        body = json.dumps(fill(case.json, manifest)).encode()
+        headers["Content-Type"] = "application/json"
+    elif case.files:
+        body, ctype = multipart(fill(case.form or {}, manifest), fill(case.files, manifest))
+        headers["Content-Type"] = ctype
+    elif case.form is not None:
+        body = urllib.parse.urlencode(fill(case.form, manifest), doseq=True).encode()
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
+    elif case.body is not None:
+        body = case.body
+    headers.update(fill(case.headers or {}, manifest))
+    return case.method.upper(), path, headers, body
+
+
+def multipart(fields: dict[str, Any], files: dict[str, str]) -> tuple[bytes, str]:
+    boundary = "parity" + hashlib.sha1(json.dumps([fields, files], sort_keys=True).encode()).hexdigest()
+    out = bytearray()
+    for k, v in fields.items():
+        out += f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
+    for k, rel in files.items():
+        p = (REPO / rel) if not os.path.isabs(rel) else Path(rel)
+        out += (f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"; filename="{p.name}"\r\n'
+                f"Content-Type: application/octet-stream\r\n\r\n").encode() + p.read_bytes() + b"\r\n"
+    out += f"--{boundary}--\r\n".encode()
+    return bytes(out), f"multipart/form-data; boundary={boundary}"
+
+
+def send(port: int, method: str, path: str, headers: dict[str, str], body: bytes | None) -> Response:
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=120)
+    started = time.perf_counter()
+    try:
+        conn.request(method, path, body=body, headers=headers)
+        res = conn.getresponse()
+        data = res.read()
+        return Response(res.status, [(k.lower(), v) for k, v in res.getheaders()], data,
+                        (time.perf_counter() - started) * 1000)
+    finally:
+        conn.close()
+
+
+# -------------------------------------------------------------------------------------------- comparison
+
+def path_matches(pattern: list[str], path: list[str]) -> bool:
+    if not pattern:
+        return not path
+    if pattern[0] == "**":
+        return any(path_matches(pattern[1:], path[i:]) for i in range(len(path) + 1))
+    if not path:
+        return False
+    return (pattern[0] == "*" or pattern[0] == path[0]) and path_matches(pattern[1:], path[1:])
+
+
+def transform(value: Any, ignore: list[list[str]], unordered: list[list[str]], path: list[str] | None = None) -> Any:
+    path = path or []
+    if path and any(path_matches(p, path) for p in ignore):
+        return None if value is None else f"<ignored {type(value).__name__}>"
+    if isinstance(value, dict):
+        return {k: transform(v, ignore, unordered, path + [k]) for k, v in value.items()}
+    if isinstance(value, list):
+        items = [transform(v, ignore, unordered, path + [str(i)]) for i, v in enumerate(value)]
+        if any(path_matches(p, path) for p in unordered):
+            items.sort(key=lambda x: json.dumps(x, sort_keys=True))
+        return items
+    return value
+
+
+def shape(value: Any) -> Any:
+    """Keys, nesting and array lengths. An array's items contribute the keys every item has, so lists of
+    random picks compare equal when each pick has the same fields; scalar types are not compared."""
+    if isinstance(value, dict):
+        return {k: shape(v) for k, v in value.items()}
+    if isinstance(value, list):
+        dicts = [v for v in value if isinstance(v, dict)]
+        if dicts and len(dicts) == len(value):
+            common = set.intersection(*(set(d) for d in dicts))
+            return [f"<{len(value)} items>", {k: shape(dicts[0][k]) if all(
+                isinstance(d[k], (dict, list)) for d in dicts) else "scalar" for k in sorted(common)}]
+        return [f"<{len(value)} items>"]
+    return "scalar"
+
+
+def pretty(value: Any) -> list[str]:
+    return json.dumps(value, indent=2, sort_keys=True, ensure_ascii=False).splitlines()
+
+
+def text_diff(a: list[str], b: list[str], label: str, limit: int = 60) -> str:
+    lines = list(difflib.unified_diff(a, b, "A", "B", lineterm="", n=2))
+    if len(lines) > limit:
+        lines = lines[:limit] + [f"... {len(lines) - limit} more diff lines"]
+    return f"{label}:\n" + "\n".join("    " + line for line in lines)
+
+
+def norm_headers(res: Response, names: list[str] | None, case: Case, location: str) -> list[str]:
+    skip = VOLATILE_HEADERS | {h.lower() for h in case.ignore_headers}
+    out = []
+    for k, v in res.headers:
+        if names is None and k in skip and k != "set-cookie":
+            continue
+        if names is not None and k not in names:
+            continue
+        if k == "set-cookie":
+            name, _, rest = v.partition("=")
+            attrs = sorted(a.strip().lower() for a in rest.split(";")[1:] if not a.strip().lower().startswith("expires"))
+            v = f"{name}=<value>; " + "; ".join(attrs)
+        if k == "location" and location == "path":
+            u = urllib.parse.urlsplit(v)
+            v = f"{u.scheme}://{u.netloc}{u.path}"
+        out.append(f"{k}: {v}")
+    return sorted(out)
+
+
+def probe(body: bytes) -> dict[str, Any]:
+    with tempfile.NamedTemporaryFile(suffix=".audio") as f:
+        f.write(body)
+        f.flush()
+        res = subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams",
+                              f.name], capture_output=True)
+    data = json.loads(res.stdout or b"{}")
+    stream = next((s for s in data.get("streams", []) if s.get("codec_type") == "audio"), {})
+    fmt = data.get("format", {})
+    return {"codec": stream.get("codec_name"), "sample_rate": int(stream.get("sample_rate") or 0),
+            "duration": float(fmt.get("duration") or 0), "bit_rate": int(fmt.get("bit_rate") or 0)}
+
+
+def apply_scrub(res: Response, patterns: list[str]) -> Response:
+    if not patterns:
+        return res
+    body, headers = res.decoded_body(), res.headers
+    for pat in patterns:
+        body = re.sub(pat.encode(), b"<scrubbed>", body)
+        headers = [(k, re.sub(pat, "<scrubbed>", v)) for k, v in headers]
+    headers = [(k, v) for k, v in headers if k != "content-encoding"]
+    return dataclasses.replace(res, body=body, headers=headers)
+
+
+def compare(case: Case, a: Response, b: Response, strict: bool) -> list[str]:
+    problems: list[str] = []
+    a, b = apply_scrub(a, case.scrub), apply_scrub(b, case.scrub)
+    mode = case.compare
+    all_headers = strict and mode in ("json", "exact", "bytes")
+    if strict and mode == "json":
+        mode = "exact"
+    if a.status != b.status:
+        problems.append(f"status: A {a.status}, B {b.status}")
+
+    if mode != "status":
+        names = None if all_headers else case.compare_headers
+        if names is None and not all_headers:
+            names = None if mode == "exact" else (BYTE_HEADERS if mode == "bytes" else CORE_HEADERS)
+            if mode == "probe":
+                names = ["content-type"]
+        ha, hb = norm_headers(a, names, case, case.location), norm_headers(b, names, case, case.location)
+        if ha != hb:
+            problems.append(text_diff(ha, hb, "headers"))
+
+    if mode == "exact" and not case.ignore and not case.unordered and not case.scrub:
+        if a.body != b.body:
+            ja, jb = a.json(), b.json()
+            if ja is not NOT_JSON and jb is not NOT_JSON:
+                problems.append(text_diff(pretty(ja), pretty(jb), "body (bytes differ)"))
+            else:
+                problems.append(text_diff(safe_text(a.body), safe_text(b.body), "body (bytes differ)"))
+    elif mode in ("json", "exact"):
+        ja, jb = a.json(), b.json()
+        if ja is NOT_JSON or jb is NOT_JSON:
+            if a.decoded_body() != b.decoded_body():
+                problems.append(text_diff(safe_text(a.decoded_body()), safe_text(b.decoded_body()), "body"))
+        else:
+            ig = [p.split(".") for p in case.ignore]
+            un = [p.split(".") for p in case.unordered]
+            ta, tb = transform(ja, ig, un), transform(jb, ig, un)
+            if ta != tb:
+                problems.append(text_diff(pretty(ta), pretty(tb), "body"))
+    elif mode == "shape":
+        sa, sb = shape(a.json() if a.json() is not NOT_JSON else "<not json>"), shape(
+            b.json() if b.json() is not NOT_JSON else "<not json>")
+        if sa != sb:
+            problems.append(text_diff(pretty(sa), pretty(sb), "shape"))
+    elif mode == "bytes":
+        da = (len(a.body), hashlib.sha256(a.body).hexdigest())
+        db = (len(b.body), hashlib.sha256(b.body).hexdigest())
+        if da != db:
+            problems.append(f"body bytes: A {da[0]} bytes sha256 {da[1][:16]}, B {db[0]} bytes sha256 {db[1][:16]}")
+    elif mode == "probe":
+        pa, pb = probe(a.body), probe(b.body)
+        if pa["codec"] != pb["codec"] or pa["sample_rate"] != pb["sample_rate"] \
+                or abs(pa["duration"] - pb["duration"]) > 0.1 \
+                or (pa["bit_rate"] and abs(pa["bit_rate"] - pb["bit_rate"]) > 0.1 * pa["bit_rate"]):
+            problems.append(f"ffprobe: A {pa}, B {pb}")
+
+    for table in sorted(a.rows):
+        masked = (case.rows or {}).get(table, []) if isinstance(case.rows, dict) else []
+        ra, rb = mask_rows(a.rows[table], masked), mask_rows(b.rows[table], masked)
+        if ra != rb:
+            problems.append(text_diff(ra, rb, f"rows of {table}"))
+
+    if case.check:
+        try:
+            problems.extend(case.check(a, b))
+        except Exception as e:  # noqa: BLE001 - a check that cannot read a response is a difference
+            problems.append(f"check failed: {type(e).__name__}: {e}")
+    return problems
+
+
+def mask_rows(rows: list[dict[str, Any]], masked: list[str]) -> list[str]:
+    cols = VOLATILE_COLUMNS | set(masked)
+    out = []
+    for r in rows:
+        out.append(json.dumps({k: (v if k not in cols or v is None else "<set>") for k, v in r.items()},
+                              sort_keys=True, ensure_ascii=False, default=str))
+    return sorted(out)
+
+
+def safe_text(body: bytes) -> list[str]:
+    try:
+        return body.decode().splitlines()
+    except UnicodeDecodeError:
+        return [f"<{len(body)} binary bytes, sha256 {hashlib.sha256(body).hexdigest()[:16]}>"]
+
+
+def apply_plant(spec: str, res: Response, env: Environment | None, after_request: bool) -> None:
+    """--plant: change side B on purpose to prove the check catches it."""
+    kind, _, arg = spec.partition(":")
+    if kind == "sql":
+        if after_request and env:
+            env.engine.execute(arg)
+        return
+    if after_request:
+        return
+    if kind == "header":
+        name, _, value = arg.partition("=")
+        res.headers = [(k, v) for k, v in res.headers if k != name.lower()] + [(name.lower(), value)]
+    elif kind == "json":
+        path, _, value = arg.partition("=")
+        data = res.json()
+        if data is NOT_JSON:
+            return
+        target = data
+        keys = path.split(".")
+        for k in keys[:-1]:
+            target = target[int(k)] if isinstance(target, list) else target.get(k, {})
+        if isinstance(target, dict):
+            target[keys[-1]] = json.loads(value) if value[:1] in '[{"0123456789-tfn' else value
+        res.body = json.dumps(data).encode()
+    elif kind == "body":
+        res.body = res.body + b" "
+    else:
+        raise SystemExit(f"unknown --plant kind {kind}: use header:, json:, body or sql:")
+
+
+# ------------------------------------------------------------------------------------------------ running
+
+def load_cases(areas: list[str] | None) -> list[Case]:
+    cases: list[Case] = []
+    sys.path.insert(0, str(ROOT))
+    for file in sorted(CORPUS.glob("*.py")):
+        if file.name.startswith("_") or (areas and file.stem not in areas):
+            continue
+        spec = importlib.util.spec_from_file_location(f"corpus_{file.stem}", file)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)  # type: ignore[union-attr]
+        for i, case in enumerate(getattr(mod, "CASES", [])):
+            case.name = f"{file.stem}/{case.name or f'{case.method} {case.path}'}"
+            cases.append(case)
+    names = [c.name for c in cases]
+    dupes = {n for n in names if names.count(n) > 1}
+    if dupes:
+        raise SystemExit(f"duplicate case names: {', '.join(sorted(dupes))}")
+    return cases
+
+
+def select(cases: list[Case], args: argparse.Namespace) -> list[Case]:
+    out = []
+    for c in cases:
+        if args.only and not any(fnmatch.fnmatchcase(c.name, pat) for pat in args.only):
+            continue
+        if c.plus is not None and c.plus != args.plus:
+            continue
+        out.append(c)
+    return out
+
+
+def run_cases(env: Environment, ports: dict[str, int], cases: list[Case], args: argparse.Namespace) -> list[dict]:
+    results = []
+    dirty = False
+    for case in cases:
+        result = {"name": case.name, "area": case.name.split("/")[0], "method": case.method.upper(),
+                  "path": case.path, "compare": case.compare + (" strict" if args.strict else "")}
+        try:
+            method, path, headers, body = build_request(case, env.manifest)
+            result["path"] = path
+            sides = {}
+            for side in ("a", "b"):
+                if case.is_write or dirty:
+                    env.restore()
+                    dirty = False
+                res = send(ports[side], method, path, headers, body)
+                if side == "b":
+                    for spec in args.plant:
+                        apply_plant(spec, res, env, after_request=True)
+                if case.rows:
+                    res.rows = {t: env.engine.rows(t) for t in case.rows}
+                if side == "b":
+                    for spec in args.plant:
+                        apply_plant(spec, res, env, after_request=False)
+                sides[side] = res
+                dirty = dirty or case.is_write
+            a, b = sides["a"], sides["b"]
+            problems = compare(case, a, b, args.strict)
+            result.update(a_status=a.status, b_status=b.status, a_ms=round(a.ms, 1), b_ms=round(b.ms, 1),
+                          problems=problems)
+            result["outcome"] = ("known" if case.known_diff else "fail") if problems else "pass"
+            if problems:
+                dump = Path(args.report) / "bodies"
+                dump.mkdir(parents=True, exist_ok=True)
+                slug = re.sub(r"[^\w.-]+", "_", case.name)
+                for side, res in sides.items():
+                    (dump / f"{slug}.{side}").write_bytes(
+                        f"HTTP {res.status}\n".encode() + b"".join(f"{k}: {v}\n".encode() for k, v in res.headers)
+                        + b"\n" + res.body)
+                result["bodies"] = f"bodies/{slug}.a, bodies/{slug}.b"
+            if case.known_diff:
+                result["known_diff"] = case.known_diff
+        except Exception as e:  # noqa: BLE001 - one broken case must not stop the run
+            result.update(outcome="error", problems=[f"{type(e).__name__}: {e}"])
+        results.append(result)
+        print_result(result, args.verbose)
+    return results
+
+
+COLORS = {"pass": "\033[32m", "fail": "\033[31m", "known": "\033[33m", "error": "\033[35m"}
+
+
+def print_result(r: dict, verbose: bool) -> None:
+    tty = sys.stdout.isatty()
+    color, reset = (COLORS[r["outcome"]], "\033[0m") if tty else ("", "")
+    timing = f"  A {r.get('a_status', '-')} {r.get('a_ms', '-')}ms  B {r.get('b_status', '-')} {r.get('b_ms', '-')}ms"
+    print(f"{color}{r['outcome'].upper():5}{reset} {r['name']}{timing}")
+    if r["outcome"] != "pass" and (verbose or r["outcome"] != "known"):
+        for p in r["problems"]:
+            print("      " + p.replace("\n", "\n      "))
+        if r.get("known_diff"):
+            print(f"      known difference: {r['known_diff']}")
+
+
+def log(msg: str) -> None:
+    print(f"==> {msg}", file=sys.stderr, flush=True)
+
+
+# -------------------------------------------------------------------------------------------- route coverage
+
+def coverage(cases: list[Case]) -> int:
+    routes_file = STATE / "routes.json"
+    if not routes_file.exists():
+        STATE.mkdir(exist_ok=True)
+        routes_file.write_text(run(["php", "artisan", "route:list", "--json"], cwd=LEGACY, capture=True))
+    # Dev tooling routes (Boost, log viewer) and the SPA fallback are not part of the contract.
+    routes = [r for r in json.loads(routes_file.read_text())
+              if not r["uri"].startswith(("_boost", "log-viewer", "sanctum", "storage/", "{fallback"))]
+    patterns = []
+    for r in routes:
+        pattern = re.sub(r"/\\\{[^}]*\?\\\}", r"(/[^/]+)?", re.escape(r["uri"]))
+        pattern = re.sub(r"\\\{[^}]*\?\\\}", r"[^/]*", pattern)
+        patterns.append(re.compile(re.sub(r"\\\{[^}]*\\\}", r"[^/]+", pattern)))
+    hit = set()
+    for case in cases:
+        path = PLACEHOLDER.sub("x", case.path).lstrip("/").split("?")[0] or "/"
+        for i, r in enumerate(routes):
+            if case.method.upper() in r["method"].split("|") and patterns[i].fullmatch(path):
+                hit.add(i)
+    missing = [r for i, r in enumerate(routes) if i not in hit]
+    for r in missing:
+        print(f"{r['method']:10} /{r['uri']}")
+    print(f"{len(routes) - len(missing)} of {len(routes)} legacy routes have a case; {len(missing)} have none")
+    return 0
+
+
+# ------------------------------------------------------------------------------------------------ reports
+
+def write_reports(results: list[dict], args: argparse.Namespace, started: float) -> Path:
+    out = Path(args.report)
+    out.mkdir(parents=True, exist_ok=True)
+    meta = {"a": args.a, "b": args.b, "engine": args.engine, "license": "plus" if args.plus else "community",
+            "strict": args.strict, "plant": args.plant, "only": args.only, "corpus": args.corpus,
+            "started": time.strftime("%Y-%m-%d %H:%M:%S %Z", time.localtime(started)),
+            "seconds": round(time.time() - started, 1)}
+    data = {"meta": meta, "results": results}
+    (out / "report.json").write_text(json.dumps(data, indent=2, ensure_ascii=False))
+    template = (ROOT / "report.html").read_text()
+    payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+    (out / "report.html").write_text(template.replace("/*PARITY_DATA*/null", payload))
+    return out
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--a", choices=["php", "rust"], default="php", help="side A (the reference), default php")
+    p.add_argument("--b", choices=["php", "rust"], default="rust", help="side B (under test), default rust")
+    p.add_argument("--engine", choices=["mariadb", "pgsql", "sqlite"], default="mariadb")
+    p.add_argument("--plus", action="store_true", help="seed a Plus license (PHP's license check is primed)")
+    p.add_argument("--corpus", help="comma-separated areas (file names in verify/corpus), default all")
+    p.add_argument("--only", action="append", default=[], help="glob on case names, such as 'library/songs*'")
+    p.add_argument("--strict", action="store_true", help="compare every header and the raw body of every case")
+    p.add_argument("--plant", action="append", default=[],
+                   help="alter side B: header:Name=value, json:path=value, body, or sql:STATEMENT (after writes)")
+    p.add_argument("--reseed", action="store_true", help="rebuild the seeded snapshot")
+    p.add_argument("--no-build", action="store_true", help="skip cargo build before starting Rust")
+    p.add_argument("--report", default=str(STATE / "report"), help="directory for report.json and report.html")
+    p.add_argument("--serve", action="store_true",
+                   help="start both sides on the seeded snapshot and wait, to try requests by hand")
+    p.add_argument("--list", action="store_true", help="list the selected cases and exit")
+    p.add_argument("--coverage", action="store_true", help="list legacy routes no case requests and exit")
+    p.add_argument("-v", "--verbose", action="store_true", help="also print the diffs of known differences")
+    args = p.parse_args()
+
+    cases = select(load_cases(args.corpus.split(",") if args.corpus else None), args)
+    if args.list:
+        for c in cases:
+            print(f"{c.name:60} {c.method.upper():6} {c.path}")
+        return 0
+    if args.coverage:
+        return coverage(cases)
+    if not cases and not args.serve:
+        raise SystemExit("no cases selected")
+
+    started = time.time()
+    shutil.rmtree(Path(args.report) / "bodies", ignore_errors=True)
+    env = Environment(args)
+    env.prepare()
+    try:
+        ports = env.start()
+        if args.serve:
+            log(f"A ({args.a}) on http://127.0.0.1:{ports['a']}, B ({args.b}) on http://127.0.0.1:{ports['b']}; "
+                f"send 'Host: {HOST}'. Seed values: {env.state / 'manifest.json'}. Ctrl-C stops.")
+            signal.pause()
+        log(f"comparing {len(cases)} cases: A={args.a} B={args.b} on {args.engine} ({env.mode})")
+        results = run_cases(env, ports, cases, args)
+    finally:
+        env.stop()
+    out = write_reports(results, args, started)
+    counts = {k: sum(r["outcome"] == k for r in results) for k in ("pass", "fail", "known", "error")}
+    print(f"\n{counts['pass']} pass, {counts['fail']} fail, {counts['known']} known, {counts['error']} error "
+          f"in {round(time.time() - started, 1)}s; report: {out / 'report.html'}")
+    return 0 if counts["fail"] == 0 and counts["error"] == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

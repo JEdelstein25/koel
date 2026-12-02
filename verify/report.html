@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Koel parity report</title>
+<style>
+  :root { --pass:#2e9d5b; --fail:#d6453d; --known:#d8a325; --error:#8e44ad; --a:#5b6ee1; --b:#e17b45;
+          --ink:#1d2330; --muted:#6b7385; --line:#e4e7ee; --bg:#f6f7fa; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width: 1180px; margin: 0 auto; padding: 20px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 14px; margin: 0 0 10px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .meta { color: var(--muted); margin-bottom: 14px; }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; margin: 10px 0 16px; }
+  .tabs button { border:1px solid var(--line); background:#fff; border-radius:8px; padding:7px 12px; cursor:pointer; font:inherit; }
+  .tabs button.on { background: var(--ink); color:#fff; border-color: var(--ink); }
+  .tiles { display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap:10px; margin-bottom: 14px; }
+  .tile { background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .tile b { display:block; font-size: 24px; }
+  .tile span { color: var(--muted); font-size: 12px; }
+  .grid { display:grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px; overflow:hidden; }
+  svg text { font-size: 11px; fill: var(--ink); }
+  .legend { display:flex; gap:12px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-top:6px; }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:4px; vertical-align:-1px; }
+  .filters { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px; }
+  .filters input { flex:1; min-width:180px; padding:7px 10px; border:1px solid var(--line); border-radius:8px; font:inherit; }
+  .filters label { font-size: 12px; color: var(--muted); }
+  table { width:100%; border-collapse: collapse; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align: top; }
+  th { font-size:12px; color:var(--muted); font-weight:600; cursor:pointer; user-select:none; }
+  td.num { text-align:right; font-variant-numeric: tabular-nums; }
+  .pill { display:inline-block; padding:1px 7px; border-radius:999px; color:#fff; font-size:11px; font-weight:600; text-transform:uppercase; }
+  tr.row { cursor: pointer; }
+  tr.row:hover { background: #f9fafc; }
+  pre { margin: 6px 0 4px; padding: 10px; background:#0f1420; color:#dfe6f3; border-radius:8px; font-size:12px; overflow:auto; max-height: 420px; }
+  pre .add { color:#7fd99a; } pre .del { color:#ff8b84; } pre .hdr { color:#8aa4ff; }
+  .path { color: var(--muted); font-size: 12px; word-break: break-all; }
+  .empty { color: var(--muted); padding: 10px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Koel parity report</h1>
+  <div class="meta" id="meta"></div>
+  <div class="tabs" id="tabs"></div>
+  <div class="tiles" id="tiles"></div>
+  <div class="grid">
+    <div class="card"><h2>Outcome by area</h2><div id="areas"></div>
+      <div class="legend"><span><i style="background:var(--pass)"></i>pass</span><span><i style="background:var(--fail)"></i>fail</span><span><i style="background:var(--known)"></i>known difference</span><span><i style="background:var(--error)"></i>error</span></div></div>
+    <div class="card"><h2>Median response time by area (ms)</h2><div id="latency"></div>
+      <div class="legend"><span><i style="background:var(--a)"></i>A</span><span><i style="background:var(--b)"></i>B</span></div></div>
+  </div>
+  <div class="grid">
+    <div class="card"><h2>Response time per request, A vs B (ms, log scale)</h2><div id="scatter"></div></div>
+    <div class="card"><h2>Status codes</h2><div id="statuses"></div>
+      <div class="legend"><span><i style="background:var(--a)"></i>A</span><span><i style="background:var(--b)"></i>B</span></div></div>
+  </div>
+  <div class="card">
+    <h2>Requests</h2>
+    <div class="filters">
+      <input id="q" placeholder="Filter by name or path">
+      <label><input type="checkbox" id="onlyBad"> differences and errors only</label>
+    </div>
+    <table><thead><tr><th data-k="outcome">Outcome</th><th data-k="name">Case</th><th data-k="compare">Compare</th>
+      <th data-k="a_status" class="num">A</th><th data-k="b_status" class="num">B</th>
+      <th data-k="a_ms" class="num">A ms</th><th data-k="b_ms" class="num">B ms</th></tr></thead>
+      <tbody id="rows"></tbody></table>
+  </div>
+</main>
+<script>
+const DATA = /*PARITY_DATA*/null;
+const RUNS = Array.isArray(DATA) ? DATA : [DATA];
+const COLORS = { pass: 'var(--pass)', fail: 'var(--fail)', known: 'var(--known)', error: 'var(--error)' };
+const OUTCOMES = ['pass', 'fail', 'known', 'error'];
+let run = 0, sortKey = null, sortDir = 1, open = new Set();
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const median = xs => { const v = xs.filter(x => typeof x === 'number').sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : 0; };
+const label = r => r.meta.title || `${r.meta.a.toUpperCase()} vs ${r.meta.b.toUpperCase()} · ${r.meta.engine} · ${r.meta.license}${r.meta.strict ? ' · strict' : ''}${r.meta.plant?.length ? ' · planted' : ''}`;
+
+function tabs() {
+  const el = document.getElementById('tabs');
+  el.style.display = RUNS.length > 1 ? '' : 'none';
+  el.innerHTML = RUNS.map((r, i) => `<button class="${i === run ? 'on' : ''}" data-i="${i}">${esc(label(r))}</button>`).join('');
+  el.querySelectorAll('button').forEach(b => b.onclick = () => { run = +b.dataset.i; open.clear(); render(); });
+}
+
+function bars(groups, series, colors, { stacked = false, width = 540 } = {}) {
+  const rowH = stacked ? 22 : 28, left = 110, h = groups.length * rowH + 20;
+  const max = Math.max(1, ...groups.map(g => stacked ? series.reduce((s, k) => s + (g[k] || 0), 0) : Math.max(...series.map(k => g[k] || 0))));
+  const scale = v => (v / max) * (width - left - 50);
+  let out = `<svg viewBox="0 0 ${width} ${h}" width="100%">`;
+  groups.forEach((g, i) => {
+    const y = i * rowH + 4;
+    out += `<text x="${left - 8}" y="${y + rowH / 2}" text-anchor="end" dominant-baseline="middle">${esc(g.label)}</text>`;
+    let x = left;
+    series.forEach((k, j) => {
+      const w = scale(g[k] || 0);
+      if (stacked) {
+        if (w > 0) out += `<rect x="${x}" y="${y + 2}" width="${w}" height="${rowH - 6}" fill="${colors[j]}"><title>${esc(g.label)} ${k}: ${g[k]}</title></rect>`;
+        x += w;
+      } else {
+        const bh = (rowH - 6) / series.length;
+        out += `<rect x="${left}" y="${y + 2 + j * bh}" width="${Math.max(w, 1)}" height="${bh - 1}" fill="${colors[j]}"><title>${esc(g.label)} ${k}: ${g[k]}</title></rect>`;
+        out += `<text x="${left + Math.max(w, 1) + 4}" y="${y + 2 + j * bh + bh / 2}" dominant-baseline="middle">${g[k] ?? ''}</text>`;
+      }
+    });
+    if (stacked) out += `<text x="${x + 4}" y="${y + rowH / 2}" dominant-baseline="middle">${series.reduce((s, k) => s + (g[k] || 0), 0)}</text>`;
+  });
+  return out + '</svg>';
+}
+
+function scatter(results) {
+  const pts = results.filter(r => r.a_ms && r.b_ms);
+  if (!pts.length) return '<div class="empty">No timings.</div>';
+  const W = 540, H = 300, pad = 40, lo = 0.5, hi = Math.max(10, ...pts.map(r => Math.max(r.a_ms, r.b_ms))) * 1.2;
+  const s = v => Math.log(Math.max(v, lo) / lo) / Math.log(hi / lo);
+  const X = v => pad + s(v) * (W - pad - 10), Y = v => H - pad - s(v) * (H - pad - 10);
+  let out = `<svg viewBox="0 0 ${W} ${H}" width="100%">`;
+  [1, 10, 100, 1000, 10000].filter(t => t < hi).forEach(t => {
+    out += `<line x1="${X(t)}" y1="${Y(lo)}" x2="${X(t)}" y2="${Y(hi)}" stroke="#eef0f4"/><text x="${X(t)}" y="${H - pad + 14}" text-anchor="middle">${t}</text>`;
+    out += `<line x1="${X(lo)}" y1="${Y(t)}" x2="${X(hi)}" y2="${Y(t)}" stroke="#eef0f4"/><text x="${pad - 6}" y="${Y(t)}" text-anchor="end" dominant-baseline="middle">${t}</text>`;
+  });
+  out += `<line x1="${X(lo)}" y1="${Y(lo)}" x2="${X(hi)}" y2="${Y(hi)}" stroke="#b8bfcc" stroke-dasharray="4 4"/>`;
+  out += `<text x="${W / 2}" y="${H - 6}" text-anchor="middle">A (ms)</text><text x="12" y="${H / 2}" transform="rotate(-90 12 ${H / 2})" text-anchor="middle">B (ms)</text>`;
+  pts.forEach(r => out += `<circle cx="${X(r.a_ms)}" cy="${Y(r.b_ms)}" r="4" fill="${COLORS[r.outcome]}" fill-opacity=".75"><title>${esc(r.name)}\nA ${r.a_ms} ms, B ${r.b_ms} ms</title></circle>`);
+  return out + '</svg>';
+}
+
+function diffHtml(text) {
+  return esc(text).split('\n').map(l => {
+    const t = l.trimStart();
+    if (t.startsWith('+++') || t.startsWith('---') || t.startsWith('@@')) return `<span class="hdr">${l}</span>`;
+    if (t.startsWith('+')) return `<span class="add">${l}</span>`;
+    if (t.startsWith('-')) return `<span class="del">${l}</span>`;
+    return l;
+  }).join('\n');
+}
+
+function render() {
+  tabs();
+  const r = RUNS[run], res = r.results, m = r.meta;
+  document.getElementById('meta').textContent =
+    `A = ${m.a}, B = ${m.b} on ${m.engine} with a ${m.license} license${m.strict ? ', strict' : ''}` +
+    `${m.plant?.length ? ', planted on B: ' + m.plant.join(', ') : ''} · ${m.started} · ${m.seconds}s` +
+    `${m.note ? ' · ' + m.note : ''}`;
+  const count = k => res.filter(x => x.outcome === k).length;
+  const tiles = [['Requests compared', res.length], ['Match', count('pass')], ['Differ', count('fail')],
+    ['Known differences', count('known')], ['Errors', count('error')],
+    ['Median A / B (ms)', `${median(res.map(x => x.a_ms))} / ${median(res.map(x => x.b_ms))}`]];
+  document.getElementById('tiles').innerHTML = tiles.map(([k, v]) => `<div class="tile"><b>${v}</b><span>${k}</span></div>`).join('');
+
+  const areas = [...new Set(res.map(x => x.area))];
+  const groups = areas.map(a => { const g = { label: a }; OUTCOMES.forEach(k => g[k] = res.filter(x => x.area === a && x.outcome === k).length); return g; });
+  document.getElementById('areas').innerHTML = bars(groups, OUTCOMES, OUTCOMES.map(k => COLORS[k]), { stacked: true });
+  const lat = areas.map(a => ({ label: a, A: median(res.filter(x => x.area === a).map(x => x.a_ms)), B: median(res.filter(x => x.area === a).map(x => x.b_ms)) }));
+  document.getElementById('latency').innerHTML = bars(lat, ['A', 'B'], ['var(--a)', 'var(--b)']);
+  document.getElementById('scatter').innerHTML = scatter(res);
+  const codes = [...new Set(res.flatMap(x => [x.a_status, x.b_status]).filter(Boolean))].sort();
+  const sg = codes.map(c => ({ label: String(c), A: res.filter(x => x.a_status === c).length, B: res.filter(x => x.b_status === c).length }));
+  document.getElementById('statuses').innerHTML = sg.length ? bars(sg, ['A', 'B'], ['var(--a)', 'var(--b)']) : '<div class="empty">No responses.</div>';
+  table();
+}
+
+function table() {
+  const res = RUNS[run].results, q = document.getElementById('q').value.toLowerCase(), bad = document.getElementById('onlyBad').checked;
+  let rows = res.filter(x => (!bad || x.outcome !== 'pass') && (!q || (x.name + ' ' + x.path).toLowerCase().includes(q)));
+  if (sortKey) rows = [...rows].sort((a, b) => ((a[sortKey] ?? '') > (b[sortKey] ?? '') ? 1 : (a[sortKey] ?? '') < (b[sortKey] ?? '') ? -1 : 0) * sortDir);
+  document.getElementById('rows').innerHTML = rows.map(x => {
+    const detail = open.has(x.name) && x.outcome !== 'pass'
+      ? `<tr><td></td><td colspan="6">${x.known_diff ? `<div class="path">Known difference: ${esc(x.known_diff)}</div>` : ''}<pre>${diffHtml((x.problems || []).join('\n'))}</pre></td></tr>` : '';
+    return `<tr class="row" data-n="${esc(x.name)}"><td><span class="pill" style="background:${COLORS[x.outcome]}">${x.outcome}</span></td>
+      <td>${esc(x.name)}<div class="path">${esc(x.method)} ${esc(x.path)}</div></td><td>${esc(x.compare)}</td>
+      <td class="num">${x.a_status ?? '–'}</td><td class="num">${x.b_status ?? '–'}</td><td class="num">${x.a_ms ?? '–'}</td><td class="num">${x.b_ms ?? '–'}</td></tr>${detail}`;
+  }).join('') || '<tr><td colspan="7" class="empty">Nothing matches.</td></tr>';
+  document.querySelectorAll('tr.row').forEach(tr => tr.onclick = () => { const n = tr.dataset.n; open.has(n) ? open.delete(n) : open.add(n); table(); });
+}
+
+document.getElementById('q').oninput = table;
+document.getElementById('onlyBad').onchange = table;
+document.querySelectorAll('th[data-k]').forEach(th => th.onclick = () => { const k = th.dataset.k; sortDir = sortKey === k ? -sortDir : 1; sortKey = k; table(); });
+render();
+</script>
+</body>
+</html>

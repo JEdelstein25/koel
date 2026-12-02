@@ -1,0 +1,280 @@
+<?php
+
+/**
+ * Baseline data for the side-by-side parity check (verify/parity.py).
+ *
+ * Runs inside the frozen legacy app (KOEL_LEGACY_DIR) against the database its DB_* variables name,
+ * after `koel:init` and `koel:scan` of tests/songs. Prints one JSON object on the last line of stdout:
+ * the names the corpus uses ({{song.alice_private}}, {{token.admin}}, ...) mapped to IDs and secrets.
+ *
+ * Extend it when a section needs data the baseline lacks; keep every value fixed so runs are comparable.
+ *
+ *   php verify/seed.php            seed and print the manifest
+ *   PARITY_PLUS=1 php verify/seed.php   also add a Plus license and prime PHP's license cache
+ */
+
+use App\Enums\Acl\Role;
+use App\Facades\License as LicenseFacade;
+use App\Models\Album;
+use App\Models\Artist;
+use App\Models\Favorite;
+use App\Models\Genre;
+use App\Models\Interaction;
+use App\Models\License;
+use App\Models\Organization;
+use App\Models\Playlist;
+use App\Models\PlaylistFolder;
+use App\Models\Podcast;
+use App\Models\QueueState;
+use App\Models\RadioStation;
+use App\Models\Rating;
+use App\Models\Song;
+use App\Models\Theme;
+use App\Models\User;
+use App\Services\Subsonic\AuthenticationService;
+use App\Values\License\LicenseStatus;
+use Carbon\Carbon;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+
+$legacy = getenv('KOEL_LEGACY_DIR') ?: dirname(__DIR__, 2) . '/koel-legacy';
+chdir($legacy);
+require $legacy . '/vendor/autoload.php';
+$app = require $legacy . '/bootstrap/app.php';
+$app->make(Kernel::class)->bootstrap();
+
+fake()->seed(20261202);
+mt_srand(20261202);
+
+// Every row gets a timestamp at midnight yesterday, so relative times such as "1 day ago" read the same on
+// both sides unless a run crosses midnight, and "last 7 days" statistics still include the seeded plays.
+Carbon::setTestNow(Carbon::yesterday());
+
+$m = [];
+$plus = (bool) getenv('PARITY_PLUS');
+
+// Users. admin is the default admin koel:init creates; its password is in User::FIRST_ADMIN_PASSWORD.
+$org = Organization::default();
+$otherOrg = Organization::query()->create(['name' => 'Elsewhere', 'slug' => 'elsewhere']);
+$admin = User::query()->where('email', User::FIRST_ADMIN_EMAIL)->firstOrFail();
+
+$makeUser = static function (string $name, string $email, Role $role, Organization $organization): User {
+    $user = User::factory()->create([
+        'name' => $name,
+        'email' => $email,
+        'password' => 'parity-password',
+        'preferences' => [],
+        'organization_id' => $organization->id,
+    ]);
+    $user->syncRoles($role);
+
+    return $user;
+};
+
+$users = [
+    'admin' => $admin,
+    'alice' => $makeUser('Alice Ångström', 'alice@parity.test', Role::USER, $org),
+    'bob' => $makeUser('Bob', 'bob@parity.test', Role::MANAGER, $org),
+    'carol' => $makeUser('Carol', 'carol@elsewhere.test', Role::ADMIN, $otherOrg),
+    'gina' => $makeUser('Gina Guest', 'gina@parity.test', Role::GUEST, $org),
+];
+
+$subsonic = app(AuthenticationService::class);
+
+foreach ($users as $key => $user) {
+    $m["user.$key"] = $user->id;
+    $m["user.$key.public_id"] = $user->public_id;
+    $m["user.$key.email"] = $user->email;
+
+    // Known plaintext tokens, so both backends accept the same Authorization header without a login.
+    foreach (['token' => ['*'], 'audio' => ['audio']] as $kind => $abilities) {
+        $plain = "parity-$kind-$key-" . str_repeat('0', 24);
+        $row = $user->tokens()->create([
+            'name' => 'Koel',
+            'token' => hash('sha256', $plain),
+            'abilities' => $abilities,
+        ]);
+        $m["$kind.$key"] = "{$row->id}|$plain";
+    }
+
+    $m["subsonic.$key"] = "parity-subsonic-$key";
+    $subsonic->assignApiKey($user, $m["subsonic.$key"]);
+}
+
+$m['password.admin'] = User::FIRST_ADMIN_PASSWORD;
+$m['password.others'] = 'parity-password';
+
+// Library: the songs koel:scan read from tests/songs (real files, streamable), plus generated rows.
+foreach (Song::query()->whereNull('podcast_id')->orderBy('path')->get() as $song) {
+    $m['song.file.' . pathinfo($song->path, PATHINFO_FILENAME)] = $song->id;
+}
+
+$compilation = Album::query()->whereHas('songs', static fn ($q) => $q->where('path', 'like', '%compilation%'))->first();
+if ($compilation) {
+    $m['album.compilation'] = $compilation->id;
+}
+
+$rock = Genre::query()->firstOrCreate(['name' => 'Rock']);
+$jazz = Genre::query()->firstOrCreate(['name' => 'Jazz']);
+$m['genre.rock'] = $rock->public_id;
+$m['genre.jazz'] = $jazz->public_id;
+
+$makeArtist = static fn (User $owner, string $name) => Artist::factory()->create(['user_id' => $owner->id, 'name' => $name]);
+$makeAlbum = static fn (Artist $artist, string $name, ?int $year) => Album::factory()->create([
+    'user_id' => $artist->user_id,
+    'artist_id' => $artist->id,
+    'artist_name' => $artist->name,
+    'name' => $name,
+    'year' => $year,
+]);
+
+$lrc = "[00:01.00]First line of the song\n[00:05.50]Second line, with ünïcödé\n[01:02.25]Last line";
+
+$catalog = [
+    // key, owner, artist, album, year, track, public, genre, title
+    ['sigur', 'admin', 'Sigur Rós', 'Ágætis byrjun', 1999, 1, true, $rock, 'Svefn-g-englar'],
+    ['sakamoto', 'admin', '坂本龍一', '音楽図鑑', 1984, 2, true, $jazz, 'Tibetan Dance'],
+    ['motor', 'admin', 'Motörhead', 'Ace of Spades', 1980, null, true, null, 'Ace of Spades'],
+    ['noyear', 'admin', 'Unknown Year Band', 'Undated', null, null, true, null, 'No Year No Track'],
+    ['alice_private', 'alice', 'Alice Band', 'Alice Private Album', 2020, 1, false, $rock, 'Alice Secret'],
+    ['alice_public', 'alice', 'Alice Band', 'Alice Private Album', 2020, 2, true, $rock, 'Alice Shared'],
+    ['bob_public', 'bob', 'Bob Duo', 'Bob Album', 2015, 1, true, $jazz, 'Bob Public'],
+    ['bob_private', 'bob', 'Bob Duo', 'Bob Album', 2015, 2, false, $jazz, 'Bob Private'],
+    ['carol', 'carol', 'Carol Elsewhere', 'Other Org Album', 2010, 1, true, null, 'Carol Elsewhere Song'],
+];
+
+$artists = [];
+$albums = [];
+
+foreach ($catalog as [$key, $owner, $artistName, $albumName, $year, $track, $public, $genre, $title]) {
+    $artists[$artistName] ??= $makeArtist($users[$owner], $artistName);
+    $albums[$albumName] ??= $makeAlbum($artists[$artistName], $albumName, $year);
+    $song = Song::factory()->create([
+        'album_id' => $albums[$albumName]->id,
+        'owner_id' => $users[$owner]->id,
+        'title' => $title,
+        'year' => $year,
+        'track' => $track,
+        'disc' => 1,
+        'is_public' => $public,
+        'length' => 100 + count($m),
+        'lyrics' => $key === 'sigur' ? $lrc : '',
+        'path' => "/parity/$key.mp3",
+    ]);
+    if ($genre) {
+        $song->genres()->attach($genre);
+    }
+    $m["song.$key"] = $song->id;
+    $m["artist.$key"] = $artists[$artistName]->id;
+    $m["album.$key"] = $albums[$albumName]->id;
+}
+
+$m['artist.unknown'] = Artist::query()->where('name', Artist::UNKNOWN_NAME)->value('id');
+$m['artist.various'] = Artist::query()->where('name', Artist::VARIOUS_NAME)->value('id');
+
+// Listening activity of admin.
+foreach (['sigur', 'sakamoto'] as $key) {
+    Favorite::query()->create([
+        'user_id' => $admin->id,
+        'favoriteable_type' => 'playable',
+        'favoriteable_id' => $m["song.$key"],
+    ]);
+}
+Favorite::query()->create(['user_id' => $admin->id, 'favoriteable_type' => 'album', 'favoriteable_id' => $m['album.sigur']]);
+Rating::query()->create(['user_id' => $admin->id, 'rateable_type' => 'playable', 'rateable_id' => $m['song.sigur'], 'rating' => 5]);
+Rating::query()->create(['user_id' => $admin->id, 'rateable_type' => 'album', 'rateable_id' => $m['album.motor'], 'rating' => 3]);
+foreach (['sigur' => 7, 'motor' => 2, 'bob_public' => 1] as $key => $count) {
+    Interaction::query()->create([
+        'user_id' => $admin->id,
+        'song_id' => $m["song.$key"],
+        'play_count' => $count,
+        'last_played_at' => now()->subDays($count),
+    ]);
+}
+DB::table('hidden_songs')->insert(['user_id' => $admin->id, 'song_id' => $m['song.noyear'], 'created_at' => now(), 'updated_at' => now()]);
+
+// Playlists: a folder with a regular playlist, a smart playlist, and a playlist alice shares with admin.
+$folder = PlaylistFolder::query()->create(['name' => 'Parity Folder', 'user_id' => $admin->id]);
+$m['playlist_folder.admin'] = $folder->id;
+
+$makePlaylist = static function (User $owner, string $name, ?array $rules = null) {
+    $playlist = Playlist::query()->create(['name' => $name, 'description' => "$name description", 'rules' => $rules]);
+    $playlist->users()->attach($owner, ['role' => 'owner']);
+
+    return $playlist;
+};
+
+$regular = $makePlaylist($admin, 'Parity Mix');
+$regular->addPlayables(Song::query()->whereIn('id', [$m['song.sigur'], $m['song.sakamoto'], $m['song.motor']])->get(), $admin);
+$folder->playlists()->attach($regular);
+$m['playlist.regular'] = $regular->id;
+
+$smart = $makePlaylist($admin, 'Parity Smart', [[
+    'id' => '9b1e2c3d-0000-4000-8000-000000000001',
+    'rules' => [[
+        'id' => '9b1e2c3d-0000-4000-8000-000000000002',
+        'model' => 'title',
+        'operator' => 'contains',
+        'value' => ['a'],
+    ]],
+]]);
+$m['playlist.smart'] = $smart->id;
+
+$shared = $makePlaylist($users['alice'], 'Alice Shared Playlist');
+$shared->addPlayables(Song::query()->whereIn('id', [$m['song.alice_public']])->get(), $users['alice']);
+$shared->users()->attach($admin, ['role' => 'collaborator']);
+$m['playlist.alice_shared'] = $shared->id;
+
+// Podcasts and radio. Feed URLs point at a fixture host nothing serves yet (see AGENTS.md).
+$podcast = Podcast::factory()->create([
+    'title' => 'Parity Podcast',
+    'url' => 'http://127.0.0.1:8401/podcast.xml',
+    'added_by' => $admin->id,
+]);
+$admin->podcasts()->attach($podcast);
+foreach ([1, 2] as $n) {
+    $episode = Song::factory()->asEpisode()->create([
+        'podcast_id' => $podcast->id,
+        'title' => "Parity Episode $n",
+        'episode_guid' => "parity-episode-$n",
+        'path' => "http://127.0.0.1:8401/episode-$n.mp3",
+        'created_at' => now()->subDays(3 - $n),
+    ]);
+    $m["episode.$n"] = $episode->id;
+}
+$m['podcast.subscribed'] = $podcast->id;
+$m['podcast.unsubscribed'] = Podcast::factory()->create([
+    'title' => 'Unsubscribed Podcast',
+    'url' => 'http://127.0.0.1:8401/other.xml',
+    'added_by' => $admin->id,
+])->id;
+
+$m['radio.admin_public'] = RadioStation::factory()->create([
+    'user_id' => $admin->id, 'name' => 'Parity FM', 'url' => 'http://127.0.0.1:8402/stream', 'is_public' => true,
+])->id;
+$m['radio.alice_private'] = RadioStation::factory()->create([
+    'user_id' => $users['alice']->id, 'name' => 'Alice Radio', 'url' => 'http://127.0.0.1:8402/alice', 'is_public' => false,
+])->id;
+
+$m['theme.admin'] = Theme::factory()->create(['user_id' => $admin->id, 'name' => 'Parity Theme'])->id;
+
+QueueState::query()->create([
+    'user_id' => $admin->id,
+    'song_ids' => [$m['song.sigur'], $m['song.motor']],
+    'current_song_id' => $m['song.motor'],
+    'playback_position' => 42,
+]);
+
+if ($plus) {
+    $license = License::factory()->create(['key' => 'parity-plus-license']);
+    Cache::forever('license_status', LicenseStatus::valid($license));
+    $m['license'] = 'plus';
+}
+
+$m['license'] ??= 'community';
+$m['plus.check'] = LicenseFacade::isPlus();
+
+$m = array_filter($m, static fn ($value) => $value !== null);
+
+echo json_encode($m, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), "\n";
