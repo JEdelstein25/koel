@@ -11,4 +11,11 @@ done
 sftp_redirect=(OUTPUT -p tcp -d 127.0.0.2 --dport 22 -j REDIRECT --to-ports 2022)
 sudo iptables -t nat -C "${sftp_redirect[@]}" 2>/dev/null || sudo iptables -t nat -A "${sftp_redirect[@]}"
 
+# koel's storage:link from the legacy worktree's public/storage, which an older parity run re-pointed at its
+# own storage; the images both apps share live under it.
+legacy_storage_link="$(dirname "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)")/koel-legacy/public/storage"
+if [[ -L "$legacy_storage_link" && "$(readlink "$legacy_storage_link")" != ../storage/app/public* ]]; then
+  ln -sfn ../storage/app/public "$legacy_storage_link"
+fi
+
 "$(dirname "${BASH_SOURCE[0]}")/prune-rust-target"
