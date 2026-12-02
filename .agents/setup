@@ -69,6 +69,19 @@ install_rust() {
     curl -sSf --compressed https://sh.rustup.rs | sh -s -- -y -q --profile minimal --default-toolchain none
   fi
   (cd "$repo_root/rust" && rustup toolchain install --no-self-update >/dev/null)
+  configure_cargo_jobs
+}
+
+# Cargo compiles the koel crate's lib and its unit tests at the same time, about 1.4 GB each; on an orb with
+# less than 7 GB of memory two jobs run out of memory (the kernel kills the build), while one job rebuilds the
+# crate in about 3.5 minutes. The user-level Cargo config makes one job the default for every cargo command
+# in the orb; CARGO_BUILD_JOBS or -j overrides it.
+configure_cargo_jobs() {
+  local config="$HOME/.cargo/config.toml" mem_gb
+  mem_gb=$(awk '/^MemTotal/ { print int($2 / 1048576) }' /proc/meminfo)
+  if ((mem_gb < 7)) && ! grep -q '^jobs = 1$' "$config" 2>/dev/null; then
+    printf '[build]\njobs = 1\n' >"$config"
+  fi
 }
 
 configure_mariadb() {
@@ -173,15 +186,7 @@ build_frontend() {
 # Both backends store images in the repository's public/storage/images, as one checkout does after the cutover. The
 # legacy worktree has its own public directory, so its image directory links there; images it stored before move over.
 share_images() {
-  local shared="$repo_root/public/storage/images" legacy_images="$legacy_dir/public/storage/images"
-  # public/storage may be koel's storage:link to storage/app/public, which may not exist yet...
-  mkdir -p "$shared" "$(realpath -m "$legacy_dir/public/storage")"
-  [[ -L "$legacy_images" ]] && return
-  if [[ -d "$legacy_images" ]]; then
-    cp -an "$legacy_images/." "$shared/"
-    rm -rf "$legacy_images"
-  fi
-  ln -s "$shared" "$legacy_images"
+  "$repo_root/.agents/repair-legacy-storage"
 }
 
 # Real OpenSubsonic web clients for scripts/subsonic-smoke/run.sh, pinned by version and checksum. Feishin publishes
@@ -258,7 +263,9 @@ build_rust() {
   sed -i "s|^APP_KEY=.*|$(grep '^APP_KEY=' "$legacy_dir/.env")|" .env
   "$repo_root/.agents/prune-rust-target"
 
-  cargo_within_budget build -q --bins
+  # The dependencies compile in parallel; the bins build has only one large crate (the lib), so it is safe with
+  # every CPU. The test targets then build with the orb's default of one job.
+  CARGO_BUILD_JOBS="$(nproc)" cargo_within_budget build -q --bins
   [[ -z "$rust_build_cut_short" ]] || return 0
   # The Rust migrations (the database cache store's tables) on the shared database PHP migrated.
   cargo run -q -- migrate --force >/dev/null

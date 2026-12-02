@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Puts the legacy worktree's public/storage back to koel's storage:link (../storage/app/public), with its images
+# directory a link to the repository's public/storage/images, which both apps share. koel:init re-points
+# public/storage at LARAVEL_STORAGE_PATH when a parity harness runs it with its own storage. Setup, resume and
+# the harnesses (after koel:init) run this; it changes nothing when both links are already right.
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+legacy_dir="${KOEL_LEGACY_DIR:-$(dirname "$repo_root")/koel-legacy}"
+link="$legacy_dir/public/storage"
+storage="$legacy_dir/storage/app/public"
+shared="$repo_root/public/storage/images"
+
+[[ -d "$legacy_dir/public" ]] || exit 0
+mkdir -p "$storage" "$shared"
+
+# Moves what a plain directory $1 holds into $2 and removes it; a link (whose target belongs to someone else, such
+# as a parity harness) is left alone.
+merge_plain_dir() {
+  if [[ -d "$1" && ! -L "$1" ]]; then
+    cp -an "$1/." "$2/"
+    rm -rf "$1"
+  fi
+}
+
+if [[ ! -L "$link" || "$(readlink "$link")" != ../storage/app/public* ]]; then
+  if [[ ! -L "$link" ]]; then
+    merge_plain_dir "$link/images" "$shared"
+    merge_plain_dir "$link" "$storage"
+  fi
+  ln -sfn ../storage/app/public "$link"
+fi
+if [[ ! -L "$storage/images" || "$(readlink "$storage/images")" != "$shared" ]]; then
+  merge_plain_dir "$storage/images" "$shared"
+  ln -sfn "$shared" "$storage/images"
+fi

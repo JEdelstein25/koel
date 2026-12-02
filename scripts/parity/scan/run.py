@@ -153,16 +153,12 @@ class Side:
         self.db.reset()
         # The legacy app creates the schema, seed rows, first admin and media_path setting for both sides.
         # koel:init's storage:link points the worktree's public/storage at LARAVEL_STORAGE_PATH, which takes the
-        # dev legacy app and the images both apps share away from them, so the link is put back.
-        link = LEGACY / "public" / "storage"
-        target = os.readlink(link) if link.is_symlink() else None
+        # dev legacy app and the images both apps share away from them, so the link is repaired after.
         try:
             out = run(["php", "artisan", "koel:init", "--no-interaction", "--no-assets", "--no-scheduler"],
                       env=self.env(), cwd=LEGACY)
         finally:
-            if target is not None and not (link.is_symlink() and os.readlink(link) == target):
-                link.unlink(missing_ok=True)
-                link.symlink_to(target)
+            run([str(REPO / ".agents" / "repair-legacy-storage")], env={**os.environ, "KOEL_LEGACY_DIR": str(LEGACY)})
         if "ERROR" in out:
             raise RuntimeError(out)
 

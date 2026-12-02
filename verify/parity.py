@@ -294,16 +294,12 @@ def run(cmd: list[str], *, env: dict[str, str] | None = None, cwd: Path | None =
 
 def koel_init(env: dict[str, str]) -> str:
     """Runs the legacy koel:init. Its storage:link points the worktree's public/storage at LARAVEL_STORAGE_PATH,
-    which takes the dev legacy app and the images both apps share away from them, so the link is put back."""
-    link = LEGACY / "public" / "storage"
-    target = os.readlink(link) if link.is_symlink() else None
+    which takes the dev legacy app and the images both apps share away from them, so the link is repaired after."""
     try:
         return run(["php", "artisan", "koel:init", "--no-interaction", "--no-assets", "--no-scheduler"], env=env,
                    cwd=LEGACY, capture=True)
     finally:
-        if target is not None and not (link.is_symlink() and os.readlink(link) == target):
-            link.unlink(missing_ok=True)
-            link.symlink_to(target)
+        run([str(REPO / ".agents" / "repair-legacy-storage")], env={**os.environ, "KOEL_LEGACY_DIR": str(LEGACY)})
 
 
 # -------------------------------------------------------------------------------------------- environment
