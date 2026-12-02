@@ -4,5 +4,7 @@ use std::process::ExitCode;
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() -> ExitCode {
-    app::configure().run()
+    let env = laravel::config::Env::from_process();
+
+    app::configure().with_envs(app::logging::php_channel_env(&env)).run()
 }

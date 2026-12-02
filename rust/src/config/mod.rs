@@ -4,6 +4,7 @@ mod cache;
 mod database;
 pub mod integrations;
 pub mod koel;
+pub mod logging;
 mod mail;
 pub mod queue;
 mod redis;

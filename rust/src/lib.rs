@@ -5,6 +5,7 @@ pub mod events;
 pub mod helpers;
 pub mod http;
 pub mod jobs;
+pub mod logging;
 pub mod mail;
 pub mod models;
 pub mod routes;

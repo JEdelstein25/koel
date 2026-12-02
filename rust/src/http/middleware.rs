@@ -163,13 +163,15 @@ fn redirect_page(response: &mut Response) {
 }
 
 /// Tags everything the request logs, including the jobs it dispatches, with its request ID, as
-/// PHP's `AddRequestContextForLogging` does. The auth section adds `user_id` once koel's guard
-/// exists.
+/// PHP's `AddRequestContextForLogging` does. `user_id` starts as `null`, as it is for PHP's
+/// guests. PHP resolves the user here, before any route's auth middleware; koel's token guard
+/// (#171) adds the user's ID with `laravel::context::add("user_id", ..)` when it finds the user.
 #[middleware]
 pub async fn add_request_context(request: Request, next: Next) -> Response {
     if let Some(id) = request.extension::<RequestId>() {
         laravel::context::add("request_id", id.as_str());
     }
+    laravel::context::add("user_id", serde_json::Value::Null);
 
     next.run(request).await
 }
