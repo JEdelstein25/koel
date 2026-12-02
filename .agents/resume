@@ -13,4 +13,14 @@ sudo iptables -t nat -C "${sftp_redirect[@]}" 2>/dev/null || sudo iptables -t na
 
 "$(dirname "${BASH_SOURCE[0]}")/repair-legacy-storage"
 
+# Cargo compiles the koel crate's lib and its unit tests at the same time, about 1.4 GB each; on an orb with
+# less than 7 GB of memory two jobs run out of memory (the kernel kills the build), while one job rebuilds the
+# crate in about 3.5 minutes. The user-level Cargo config makes one job the default for every cargo command
+# in the orb; CARGO_BUILD_JOBS or -j overrides it.
+cargo_config="$HOME/.cargo/config.toml"
+if (($(awk '/^MemTotal/ { print int($2 / 1048576) }' /proc/meminfo) < 7)) && ! grep -q '^jobs = 1$' "$cargo_config" 2>/dev/null; then
+  mkdir -p "$(dirname "$cargo_config")"
+  printf '[build]\njobs = 1\n' >"$cargo_config"
+fi
+
 "$(dirname "${BASH_SOURCE[0]}")/prune-rust-target"

@@ -69,20 +69,8 @@ install_rust() {
     curl -sSf --compressed https://sh.rustup.rs | sh -s -- -y -q --profile minimal --default-toolchain none
   fi
   (cd "$repo_root/rust" && rustup toolchain install --no-self-update >/dev/null)
-  configure_cargo_jobs
 }
 
-# Cargo compiles the koel crate's lib and its unit tests at the same time, about 1.4 GB each; on an orb with
-# less than 7 GB of memory two jobs run out of memory (the kernel kills the build), while one job rebuilds the
-# crate in about 3.5 minutes. The user-level Cargo config makes one job the default for every cargo command
-# in the orb; CARGO_BUILD_JOBS or -j overrides it.
-configure_cargo_jobs() {
-  local config="$HOME/.cargo/config.toml" mem_gb
-  mem_gb=$(awk '/^MemTotal/ { print int($2 / 1048576) }' /proc/meminfo)
-  if ((mem_gb < 7)) && ! grep -q '^jobs = 1$' "$config" 2>/dev/null; then
-    printf '[build]\njobs = 1\n' >"$config"
-  fi
-}
 
 configure_mariadb() {
   sudo tee /etc/mysql/mariadb.conf.d/90-koel-dev.cnf >/dev/null <<'CNF'
