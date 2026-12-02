@@ -77,6 +77,9 @@ impl Written for Playlist {
 
 impl Written for PlaylistFolder {
     const AUDITED: bool = true;
+    // `$user->playlistFolders()->create(['name' => .., 'parent_id' => ..])`, then `user_id` and the
+    // UUID.
+    const CREATED_ORDER: &'static [&'static str] = &["name", "parent_id", "user_id", "id"];
 }
 
 impl Written for RadioStation {

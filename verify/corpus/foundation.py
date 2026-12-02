@@ -112,7 +112,11 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               # #161: themes.
               "GET api/themes", "POST api/themes", "DELETE api/themes/{theme}",
               # #42
-              "GET api/songs/{song}/waveform"]:
+              "GET api/songs/{song}/waveform",
+              # #162: playlist folders.
+              "GET api/playlist-folders", "POST api/playlist-folders", "PUT api/playlist-folders/{playlist_folder}",
+              "DELETE api/playlist-folders/{playlist_folder}", "POST api/playlist-folders/{playlist_folder}/playlists",
+              "DELETE api/playlist-folders/{playlistFolder}/playlists"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 

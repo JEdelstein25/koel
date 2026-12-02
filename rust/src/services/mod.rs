@@ -15,6 +15,7 @@ pub mod listening_statistics_service;
 pub mod media_browser;
 pub mod network;
 pub mod personal_data;
+pub mod playlist_folder_service;
 pub mod podcast_feed;
 pub mod podcast_service;
 pub mod radio_service;

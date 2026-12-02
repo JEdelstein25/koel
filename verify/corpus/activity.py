@@ -32,7 +32,7 @@ NEW_PLAYLIST = dict(playlists=["id"], playlist_song=["playlist_id"], playlist_us
 
 
 def rows(**extra: list[str]) -> dict[str, list[str]]:
-    return {table: masked + extra.get(table, []) for table, masked in ACTIVITY.items()}
+    return {table: ACTIVITY.get(table, []) + extra.get(table, []) for table in {**ACTIVITY, **extra}}
 
 
 def write(path: str, method: str = "POST", *, name: str, masked: dict[str, list[str]] | None = None,
@@ -49,6 +49,29 @@ THEME_PNG = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIAQMAAAD+wSzI
 NO_DEBUG = {"APP_DEBUG": "false"}  # PHP's debug mode adds the exception and trace to JSON errors
 
 SONGS = ["{{song.sigur}}", "{{song.sakamoto}}"]
+
+# #162: a subfolder of admin's folder holding the smart playlist, a second top-level folder of admin's, and a
+# folder of alice's.
+CHILD_FOLDER = "9b1e2c3d-0000-4000-8000-0000000000f1"
+OTHER_FOLDER = "9b1e2c3d-0000-4000-8000-0000000000f2"
+ALICE_FOLDER = "9b1e2c3d-0000-4000-8000-0000000000f3"
+CHILD_FOLDERS = [
+    "INSERT INTO playlist_folders (id, name, user_id, parent_id) VALUES "
+    f"('{CHILD_FOLDER}', 'Parity Child', {{{{user.admin}}}}, '{{{{playlist_folder.admin}}}}'), "
+    f"('{OTHER_FOLDER}', 'Parity Other', {{{{user.admin}}}}, NULL), "
+    f"('{ALICE_FOLDER}', 'Alice Folder', {{{{user.alice}}}}, NULL)",
+    f"INSERT INTO playlist_playlist_folder (folder_id, playlist_id) VALUES ('{CHILD_FOLDER}', '{{{{playlist.smart}}}}')",
+]
+
+
+def folder_write(path: str, method: str = "POST", *, name: str, **kwargs) -> Case:
+    """A playlist folder write, which also diffs `audits`. A new folder's generated id is masked in the rows and
+    its audit, and ignored in the response."""
+    if path != "/api/playlist-folders":
+        return write(path, method, name=name, masked={"audits": ["id"]}, **kwargs)
+    return write(path, method, name=name, masked={"audits": ["id", "auditable_id"], "playlist_folders": ["id"]},
+                 ignore=["id"], scrub=[r'(?<="id":")[0-9a-f-]{36}', r'(?<=\\"id\\":\\")[0-9a-f-]{36}'], **kwargs)
+
 
 CASES = [
     # Favorites and the deprecated likes
@@ -238,7 +261,7 @@ CASES = [
     write("/api/playlist-folders/{{playlist_folder.admin}}", "PATCH", json={"name": "Renamed Folder"},
           name="playlist-folders update"),
     write("/api/playlist-folders/{{playlist_folder.admin}}", "PATCH", json={"name": "Mine"}, auth="alice",
-          name="playlist-folders update as non-owner"),
+          name="playlist-folders update as non-owner", env=NO_DEBUG),
     write("/api/playlist-folders/{{playlist_folder.admin}}", "DELETE", name="playlist-folders destroy"),
     write("/api/playlist-folders/{{playlist_folder.admin}}/playlists", json={"playlists": ["{{playlist.smart}}"]},
           name="playlist-folders/playlists store"),
@@ -246,7 +269,95 @@ CASES = [
           json={"playlists": ["{{playlist.regular}}"]}, name="playlist-folders/playlists destroy"),
     write("/api/playlist-folders/{{playlist_folder.admin}}/playlists",
           json={"playlists": ["{{playlist.alice_shared}}"]}, auth="alice",
-          name="playlist-folders/playlists store as non-owner"),
+          name="playlist-folders/playlists store as non-owner", env=NO_DEBUG),
+    # #162: what reaches Rust's playlist folder routes besides the cases above. Folder writes also diff
+    # `audits` (PlaylistFolder is Auditable).
+    *[folder_write(path, method, name=f"playlist-folders {label}", **kwargs) for label, path, method, kwargs in [
+        ("store form body", "/api/playlist-folders", "POST", dict(form={"name": "  Form Folder  "})),
+        ("store non-ASCII", "/api/playlist-folders", "POST", dict(json={"name": "Sigur Rós ✨"})),
+        ("store parent null", "/api/playlist-folders", "POST", dict(json={"name": "Top", "parent_id": None})),
+        ("store parent blank", "/api/playlist-folders", "POST", dict(json={"name": "Top", "parent_id": " "})),
+        ("store parent in another case", "/api/playlist-folders", "POST",
+         dict(json={"name": "Upper", "parent_id": OTHER_FOLDER.upper()}, sql=CHILD_FOLDERS)),
+        ("store 422 every message", "/api/playlist-folders", "POST", dict(json={"name": 123, "parent_id": "abc"})),
+        ("store 422 too long", "/api/playlist-folders", "POST", dict(json={"name": "x" * 192, "parent_id": 5})),
+        ("store 422 a list", "/api/playlist-folders", "POST", dict(json={"name": ["a"]})),
+        ("store 422 unknown parent", "/api/playlist-folders", "POST",
+         dict(json={"name": "Orphan", "parent_id": "00000000-0000-4000-8000-000000000000"})),
+        ("store 422 another user's parent", "/api/playlist-folders", "POST",
+         dict(json={"name": "Mine", "parent_id": ALICE_FOLDER}, sql=CHILD_FOLDERS)),
+        ("store guest 401", "/api/playlist-folders", "POST", dict(json={"name": "Guest"}, auth=None)),
+        ("update PUT", "/api/playlist-folders/{{playlist_folder.admin}}", "PUT", dict(json={"name": "Put Folder"})),
+        ("update same name", "/api/playlist-folders/{{playlist_folder.admin}}", "PATCH",
+         dict(json={"name": "Parity Folder"})),
+        ("update nothing", "/api/playlist-folders/{{playlist_folder.admin}}", "PATCH", dict(json={})),
+        ("update 422 name null", "/api/playlist-folders/{{playlist_folder.admin}}", "PATCH",
+         dict(json={"name": None})),
+        ("update 422 into itself", "/api/playlist-folders/{{playlist_folder.admin}}", "PATCH",
+         dict(json={"name": "Loop", "parent_id": "{{playlist_folder.admin}}"})),
+        ("update 422 into a descendant", "/api/playlist-folders/{{playlist_folder.admin}}", "PATCH",
+         dict(json={"parent_id": CHILD_FOLDER}, sql=CHILD_FOLDERS)),
+        ("update 422 into another user's folder", "/api/playlist-folders/{{playlist_folder.admin}}", "PATCH",
+         dict(json={"parent_id": ALICE_FOLDER}, sql=CHILD_FOLDERS)),
+        ("update 422 as non-owner", "/api/playlist-folders/{{playlist_folder.admin}}", "PATCH",
+         dict(json={"name": ""}, auth="alice")),
+        ("update move to root", f"/api/playlist-folders/{CHILD_FOLDER}", "PATCH",
+         dict(json={"parent_id": None}, sql=CHILD_FOLDERS)),
+        ("update move and rename", "/api/playlist-folders/{{playlist_folder.admin}}", "PATCH",
+         dict(json={"name": "Moved", "parent_id": OTHER_FOLDER}, sql=CHILD_FOLDERS)),
+        ("update parent in another case", "/api/playlist-folders/{{playlist_folder.admin}}", "PATCH",
+         dict(json={"parent_id": OTHER_FOLDER.upper()}, sql=CHILD_FOLDERS)),
+        ("update unknown 404", "/api/playlist-folders/nope", "PATCH", dict(json={"name": "x"}, env=NO_DEBUG)),
+        ("update guest 401", "/api/playlist-folders/{{playlist_folder.admin}}", "PATCH",
+         dict(json={"name": "x"}, auth=None)),
+        ("destroy with subfolders and playlists", "/api/playlist-folders/{{playlist_folder.admin}}", "DELETE",
+         dict(sql=CHILD_FOLDERS)),
+        ("destroy as non-owner", "/api/playlist-folders/{{playlist_folder.admin}}", "DELETE",
+         dict(auth="alice", env=NO_DEBUG)),
+        ("destroy unknown 404", "/api/playlist-folders/nope", "DELETE", dict(env=NO_DEBUG)),
+    ]],
+    *[write(path, method, name=f"playlist-folders/playlists {label}", **kwargs) for label, path, method, kwargs in [
+        ("store from another folder", "/api/playlist-folders/{{playlist_folder.admin}}/playlists", "POST",
+         dict(json={"playlists": ["{{playlist.smart}}", "{{playlist.regular}}"]}, sql=CHILD_FOLDERS)),
+        ("store into a subfolder", f"/api/playlist-folders/{CHILD_FOLDER}/playlists", "POST",
+         dict(json={"playlists": ["{{playlist.regular}}"]}, sql=CHILD_FOLDERS)),
+        ("store one not as a list", "/api/playlist-folders/{{playlist_folder.admin}}/playlists", "POST",
+         dict(json={"playlists": "{{playlist.smart}}"})),
+        ("store a collaborated playlist", "/api/playlist-folders/{{playlist_folder.admin}}/playlists", "POST",
+         dict(json={"playlists": ["{{playlist.alice_shared}}"]})),
+        ("store form body", "/api/playlist-folders/{{playlist_folder.admin}}/playlists", "POST",
+         dict(form={"playlists[]": "{{playlist.smart}}"})),
+        ("store 422 missing", "/api/playlist-folders/{{playlist_folder.admin}}/playlists", "POST", dict(json={})),
+        ("store 422 empty", "/api/playlist-folders/{{playlist_folder.admin}}/playlists", "POST",
+         dict(json={"playlists": []})),
+        ("store 422 not a list", "/api/playlist-folders/{{playlist_folder.admin}}/playlists", "POST",
+         dict(json={"playlists": "nope"})),
+        ("store 422 unknown", "/api/playlist-folders/{{playlist_folder.admin}}/playlists", "POST",
+         dict(json={"playlists": ["{{playlist.smart}}", "nope", 1]})),
+        ("store 422 another user's", "/api/playlist-folders/{{playlist_folder.admin}}/playlists", "POST",
+         dict(json={"playlists": ["{{playlist.alice_shared}}"]}, auth="bob")),
+        ("store unknown folder 404", "/api/playlist-folders/nope/playlists", "POST",
+         dict(json={"playlists": ["{{playlist.smart}}"]}, env=NO_DEBUG)),
+        ("store guest 401", "/api/playlist-folders/{{playlist_folder.admin}}/playlists", "POST",
+         dict(json={"playlists": ["{{playlist.smart}}"]}, auth=None)),
+        ("destroy one not in it", "/api/playlist-folders/{{playlist_folder.admin}}/playlists", "DELETE",
+         dict(json={"playlists": ["{{playlist.smart}}"]})),
+        ("destroy as non-owner", "/api/playlist-folders/{{playlist_folder.admin}}/playlists", "DELETE",
+         dict(json={"playlists": ["{{playlist.alice_shared}}"]}, auth="alice", env=NO_DEBUG)),
+        ("destroy 422", "/api/playlist-folders/{{playlist_folder.admin}}/playlists", "DELETE",
+         dict(json={"playlists": "nope"})),
+        ("destroy unknown folder 404", "/api/playlist-folders/nope/playlists", "DELETE",
+         dict(json={"playlists": ["{{playlist.regular}}"]}, env=NO_DEBUG)),
+    ]],
+    # The resource routes without a controller method stay in PHP (its 500), as do the other methods.
+    Case("/api/playlist-folders/{{playlist_folder.admin}}", name="playlist-folders show 500", env=NO_DEBUG),
+    Case("/api/playlist-folders/{{playlist_folder.admin}}/playlists", name="playlist-folders/playlists index 500",
+         env=NO_DEBUG),
+    write("/api/playlist-folders", "DELETE", name="playlist-folders other methods/DELETE 405", env=NO_DEBUG),
+    write("/api/playlist-folders/{{playlist_folder.admin}}", "POST", name="playlist-folders other methods/POST 405",
+          env=NO_DEBUG),
+    write("/api/playlist-folders/{{playlist_folder.admin}}/playlists", "PUT",
+          name="playlist-folders other methods/playlists PUT 405", env=NO_DEBUG),
 
     # Playlists
     Case("/api/playlists", name="playlists"),

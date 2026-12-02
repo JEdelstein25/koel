@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use crate::http::auth::ApiToken;
 use crate::http::handlers::{
     albums, artist_events, artists, broadcasting, genres, interactions, lastfm, library_statistics, listenbrainz,
-    media_browser, profile, ratings, scrobble, song_waveform, themes, youtube,
+    media_browser, playlist_folders, profile, ratings, scrobble, song_waveform, themes, youtube,
 };
 use crate::http::middleware::requires_plus;
 use crate::http::proxy::php_unless_song_uuid;
@@ -56,6 +56,19 @@ pub fn routes(route: &mut Router) {
         route.put("/artists/{artist}/rating", ratings::artist);
         route.post("/interaction/play", interactions::play);
         route.get("/songs/recently-played", interactions::recently_played);
+        route.get("/playlist-folders", playlist_folders::index);
+        route.post("/playlist-folders", playlist_folders::store);
+        route.put("/playlist-folders/{playlistFolder}", playlist_folders::update);
+        route.patch("/playlist-folders/{playlistFolder}", playlist_folders::update);
+        route.delete("/playlist-folders/{playlistFolder}", playlist_folders::destroy);
+        route.post(
+            "/playlist-folders/{playlistFolder}/playlists",
+            playlist_folders::add_playlists,
+        );
+        route.delete(
+            "/playlist-folders/{playlistFolder}/playlists",
+            playlist_folders::remove_playlists,
+        );
     });
 
     // PHP's `{song}` routes match only UUIDs; PHP answers the rest, before authentication.
