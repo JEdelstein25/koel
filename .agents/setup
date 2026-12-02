@@ -22,7 +22,7 @@ install_system_packages() {
   local packages=(
     php8.4-cli php8.4-sqlite3 php8.4-mysql php8.4-pgsql php8.4-gd php8.4-xml php8.4-mbstring
     php8.4-zip php8.4-curl php8.4-intl php8.4-bcmath
-    mariadb-server postgresql rclone pkg-config ffmpeg libssl-dev libsqlite3-dev build-essential
+    mariadb-server postgresql redis-server rclone pkg-config ffmpeg libssl-dev libsqlite3-dev build-essential
   )
   local missing=()
   for package in "${packages[@]}"; do
@@ -51,6 +51,16 @@ install_storage_servers() {
   fi
   mkdir -p "$s3_root/koel" "$storage_root/sftp" "$storage_root/webdav"
   "$repo_root/.agents/resume"
+}
+
+# Redis and Mailpit run as orb services (.amp/services.yaml), so the packaged Redis unit stays off.
+install_mail_and_redis() {
+  sudo systemctl disable --now redis-server >/dev/null 2>&1 || true
+  local version="1.34.1"
+  if ! mailpit version 2>/dev/null | grep -q "v$version"; then
+    curl -sSfL --compressed "https://github.com/axllent/mailpit/releases/download/v$version/mailpit-linux-amd64.tar.gz" \
+      | sudo tar -xz -C /usr/local/bin mailpit
+  fi
 }
 
 install_rust() {
@@ -170,6 +180,7 @@ step "System packages" install_system_packages
 step "Composer" install_composer
 step "Rust toolchain" install_rust
 step "Storage test servers" install_storage_servers
+step "Redis and Mailpit" install_mail_and_redis
 step "MariaDB" configure_mariadb
 step "PostgreSQL" configure_postgres
 step "Legacy worktree at $legacy_commit" checkout_legacy

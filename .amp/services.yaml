@@ -28,3 +28,13 @@ services:
   webdav:
     command: exec rclone serve webdav ../storage-servers/webdav --addr "127.0.0.1:$PORT" --user koel --pass koel-webdav
     port: 8300
+  redis:
+    command: exec redis-server --bind 127.0.0.1 --port "$PORT" --save '' --appendonly no
+    port: 6379
+  mailpit:
+    command: exec mailpit --listen "0.0.0.0:$PORT" --smtp 127.0.0.1:1025 --smtp-auth-accept-any --smtp-auth-allow-insecure
+    port: 8025
+    health: /livez
+    portal:
+      title: Mailpit
+      description: Catches every email sent to SMTP 127.0.0.1:1025 (MAIL_HOST=127.0.0.1 MAIL_PORT=1025) by either app.
