@@ -1,0 +1,53 @@
+name: PHP Lint and Static Analysis
+# PHP still answers most routes behind the Rust front door, so its checks run for PHP changes
+# until the PHP backend is deleted (#86). Rust-only changes skip them.
+
+on:
+  pull_request:
+    branches:
+      - master
+    paths-ignore:
+      - resources/assets/**
+      - docs/**
+      - rust/**
+  push:
+    branches:
+      - master
+    paths-ignore:
+      - resources/assets/**
+      - docs/**
+      - rust/**
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/master' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php-version: [ 8.3 ]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Set up PHP
+        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        with:
+          php-version: ${{ matrix.php-version }}
+          tools: composer:v2
+      - name: Install PHP dependencies
+        uses: ramsey/composer-install@1919f6c305aea6ab10e6181a8ddf72317ad77e0e # 2.3.1
+        with:
+          composer-options: --prefer-dist
+      - name: Run code style checker
+        run: composer cs
+      - name: Run linter
+        run: composer lint
+      - name: Run static analysis
+        run: composer analyze -- --no-progress

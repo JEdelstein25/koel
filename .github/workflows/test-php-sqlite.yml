@@ -1,0 +1,62 @@
+name: PHP Tests - SQLite
+# PHP still answers most routes behind the Rust front door, so its checks run for PHP changes
+# until the PHP backend is deleted (#86). Rust-only changes skip them.
+
+on:
+  pull_request:
+    branches:
+      - master
+    paths-ignore:
+      - resources/assets/**
+      - docs/**
+      - rust/**
+  push:
+    branches:
+      - master
+    paths-ignore:
+      - resources/assets/**
+      - docs/**
+      - rust/**
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/master' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php-version: [ 8.3 ]
+      fail-fast: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Set up PHP
+        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        with:
+          php-version: ${{ matrix.php-version }}
+          tools: composer:v2
+          coverage: none
+          extensions: pdo_sqlite, zip, gd
+      - name: Install PHP dependencies
+        uses: ramsey/composer-install@1919f6c305aea6ab10e6181a8ddf72317ad77e0e # 2.3.1
+        with:
+          composer-options: --prefer-dist
+      - name: Generate app key
+        run: php artisan key:generate --quiet
+      - name: Run tests
+        run: composer test
+        env:
+          COMPOSER_PROCESS_TIMEOUT: 600
+      - name: Upload logs if broken
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: failure()
+        with:
+          name: unit-be-logs-${{ github.run_id }}-${{ github.run_attempt }}-sqlite
+          path: storage/logs

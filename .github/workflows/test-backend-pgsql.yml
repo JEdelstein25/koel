@@ -7,14 +7,12 @@ on:
     paths-ignore:
       - resources/assets/**
       - docs/**
-      - rust/**
   push:
     branches:
       - master
     paths-ignore:
       - resources/assets/**
       - docs/**
-      - rust/**
   workflow_dispatch:
 
 concurrency:
@@ -24,17 +22,17 @@ concurrency:
 permissions:
   contents: read
 
+defaults:
+  run:
+    working-directory: rust
+
 jobs:
   test:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        php-version: [ 8.3 ]
-        postgres-version: [ 15 ]
-      fail-fast: false
+    # The mail tests send through Mailpit, and the cache and queue tests use Redis.
     services:
       postgres:
-        image: postgres:${{ matrix.postgres-version }}
+        image: postgres:17
         env:
           POSTGRES_DB: koel
           POSTGRES_USER: postgres
@@ -46,36 +44,56 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      redis:
+        image: redis:8
+        ports:
+          - 6379:6379
+      mailpit:
+        image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+        env:
+          MP_SMTP_AUTH_ACCEPT_ANY: 1
+          MP_SMTP_AUTH_ALLOW_INSECURE: 1
+        ports:
+          - 1025:1025
+          - 8025:8025
+        options: >-
+          --health-cmd "/mailpit readyz"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
     env:
-      DB_CONNECTION: pgsql-ci
-      DB_HOST: localhost
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
       DB_PORT: 5432
       DB_DATABASE: koel
       DB_USERNAME: postgres
       DB_PASSWORD: postgres
+      # For scripts/php-final-fixtures/check.sh.
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: postgres
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - name: Set up PHP
-        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install && rustup show active-toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          php-version: ${{ matrix.php-version }}
-          tools: composer:v2
-          extensions: pdo_pgsql, zip, gd
-      - name: Install PHP dependencies
-        uses: ramsey/composer-install@1919f6c305aea6ab10e6181a8ddf72317ad77e0e # 2.3.1
-        with:
-          composer-options: --prefer-dist
-      - name: Generate app key
-        run: php artisan key:generate --quiet
+          workspaces: rust
+      - name: Install dav1d (AVIF decoding)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libdav1d-dev
+      - name: Check the php-final fixture
+        run: ../scripts/php-final-fixtures/check.sh postgres
+      - name: Upgrade the php-final fixture
+        # Loads the database the last PHP release created and runs the Rust migrations on it.
+        run: cargo test --locked --test it 'database::'
       - name: Run tests
-        run: composer test
-        env:
-          COMPOSER_PROCESS_TIMEOUT: 600
+        run: cargo test --locked
       - name: Upload logs if broken
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: failure()
         with:
           name: unit-be-pgsql-logs-${{ github.run_id }}-${{ github.run_attempt }}
           path: storage/logs
+          if-no-files-found: ignore

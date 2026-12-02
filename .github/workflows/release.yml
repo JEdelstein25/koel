@@ -17,39 +17,43 @@ jobs:
     steps:
       - name: Get the version
         id: get_version
-        run: echo ::set-output name=VERSION::${GITHUB_REF/refs\/tags\//}
+        run: echo "VERSION=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - name: Set up PHP
-        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
-        with:
-          php-version: 8.4
-          tools: composer:v2
-          extensions: pdo_sqlite, zip, gd
-      - name: Install PHP dependencies
-        uses: ramsey/composer-install@1919f6c305aea6ab10e6181a8ddf72317ad77e0e # 2.3.1
-        with:
-          composer-options: "--prefer-dist --no-dev --optimize-autoloader"
+      - name: Install the pinned Rust toolchain
+        working-directory: rust
+        run: rustup toolchain install && rustup show active-toolchain
+      - name: Install dav1d (AVIF decoding) and zip
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libdav1d-dev zip
+      - name: Build the release binary
+        working-directory: rust
+        run: cargo build --release --locked --bin koel
       - name: Set up Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-      - name: Build project
+      - name: Build the frontend
         run: |
-          sudo apt install pngquant zip unzip
-          sed -i 's/DB_CONNECTION=mysql/DB_CONNECTION=sqlite/' .env
-          sed -i 's|^DB_DATABASE=.*$|DB_DATABASE=:memory:|' .env
-          php artisan koel:init --no-interaction
+          pnpm install --frozen-lockfile
+          pnpm build
       - name: Create archives
+        # The binary keeps its place in rust/: it finds its views in rust/resources and serves
+        # public/ and storage/ from the directory above it.
+        env:
+          VERSION: ${{ steps.get_version.outputs.VERSION }}
         run: |
-          sed -i 's/DB_CONNECTION=sqlite/DB_CONNECTION=sqlite-persistent/' .env
-          sed -i 's|^DB_DATABASE=.*$|DB_DATABASE=koel.db|' .env
-          rm -rf .git ./node_modules ./storage/search-indexes/*.index ./koel.db ./.env
-          cd ../
-          zip -r /tmp/koel-${{ steps.get_version.outputs.VERSION }}.zip koel/
-          tar -zcf /tmp/koel-${{ steps.get_version.outputs.VERSION }}.tar.gz koel/
+          stage=$(mktemp -d)/koel
+          mkdir -p "$stage/rust"
+          install -m 755 rust/target/release/koel "$stage/rust/koel"
+          cp -r rust/resources rust/.env.example "$stage/rust/"
+          cp -r public "$stage/public"
+          git ls-files -z storage | xargs -0 cp --parents -t "$stage"
+          cp .version LICENSE.md README.md "$stage/"
+          cd "$(dirname "$stage")"
+          zip -qr "/tmp/koel-$VERSION.zip" koel/
+          tar -zcf "/tmp/koel-$VERSION.tar.gz" koel/
       - name: Create release
         id: create_release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
