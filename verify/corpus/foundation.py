@@ -137,6 +137,8 @@ OVERRIDES: dict[str, dict] = {
        for route in ["POST api/os/s3/song", "DELETE api/os/s3/song"] for auth in ["admin", "guest"]},
     # Rust serves it (#180); PHP's debug mode adds the trace to the invalid signature's 403.
     **{f"POST api/email-change/confirm/{{user}}/{auth}": {"env": {"APP_DEBUG": "false"}} for auth in ["admin", "guest"]},
+    # Rust serves it (#178); PHP's debug mode adds the trace to the unknown passkey's 404.
+    "DELETE api/me/passkeys/{passkey}/admin": {"env": {"APP_DEBUG": "false"}},
     # Rust answers them (#36, #40): Laravel's errors.401 page, into which Laravel Boost (a PHP dev dependency)
     # injects its browser logger on PHP's side.
     **{f"GET {route}/guest": {"scrub": [r'(?s)\s*(<script id="browser-logger-active">.*?</script>\s*)?</head>']}
@@ -229,6 +231,10 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               "POST api/invitations/accept",
               # #183: user deletion.
               "DELETE api/users/{user}", "DELETE api/user/{user}",
+              # #178: passkeys.
+              "GET api/me/passkey-login-options", "POST api/me/passkey-login", "GET api/me/passkeys",
+              "POST api/me/passkeys", "GET api/me/passkeys/confirmation-options",
+              "POST api/me/passkeys/registration-options", "DELETE api/me/passkeys/{passkey}",
               # #160: equalizer presets.
               "POST api/me/equalizer-presets", "DELETE api/me/equalizer-presets/{id}"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
