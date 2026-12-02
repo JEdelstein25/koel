@@ -38,8 +38,10 @@ use App\Repositories\FolderRepository;
 use App\Services\Image\ImageStorage;
 use App\Services\MediaBrowser;
 use App\Services\Subsonic\AuthenticationService;
+use App\Services\UserService;
 use App\Values\EmbedOptions;
 use App\Values\License\LicenseStatus;
+use App\Values\User\UserPreferences;
 use Carbon\Carbon;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Cache;
@@ -253,6 +255,11 @@ foreach ([
     $m["folder.$key"] = app(FolderRepository::class)->findByPath($path)?->id;
 }
 
+// One song added long ago, for the smart playlist rules on created_at.
+Song::query()
+    ->whereKey($m['song.bob_public'])
+    ->update(['created_at' => now()->subYears(2)]);
+
 $m['artist.unknown'] = Artist::query()->where('name', Artist::UNKNOWN_NAME)->value('id');
 $m['artist.various'] = $various->id;
 
@@ -330,6 +337,112 @@ $shared = $makePlaylist($users['alice'], 'Alice Shared Playlist');
 $shared->addPlayables(Song::query()->whereIn('id', [$m['song.alice_public']])->get(), $users['alice']);
 $shared->users()->attach($admin, ['role' => 'collaborator']);
 $m['playlist.alice_shared'] = $shared->id;
+
+// One smart playlist of admin per rule model/operator pair of SmartPlaylistServiceTest, named
+// {{playlist.smart.<model>.<operator>}} (verify/corpus/activity.py lists the same keys). Dates are relative to the
+// seeded "now" (midnight yesterday): admin last played motor 2 days and sigur 7 days before it.
+$smartRules = [
+    'title.is' => [['title', 'is', ['Ace of Spades']]],
+    'title.is_case' => [['title', 'is', ['ace OF spades']]],
+    'title.isNot' => [['title', 'isNot', ['Ace of Spades']]],
+    'title.contains' => [['title', 'contains', ['Dance']]],
+    'title.notContain' => [['title', 'notContain', ['a']]],
+    'title.beginsWith' => [['title', 'beginsWith', ['Bob']]],
+    'title.endsWith' => [['title', 'endsWith', ['Spades']]],
+    'album.name.is' => [['album.name', 'is', ['Ágætis byrjun']]],
+    'artist.name.is' => [['artist.name', 'is', ['sigur rÓs']]],
+    'artist.name.beginsWith' => [['artist.name', 'beginsWith', ['MOTÖ']]],
+    'genre.is' => [['genre', 'is', ['Rock']]],
+    'genre.isNot' => [['genre', 'isNot', ['Rock']]],
+    'year.is' => [['year', 'is', [1999]]],
+    'year.isNot' => [['year', 'isNot', [1999]]],
+    'year.isGreaterThan' => [['year', 'isGreaterThan', [2010]]],
+    'year.isLessThan' => [['year', 'isLessThan', [1985]]],
+    'year.isBetween' => [['year', 'isBetween', [1980, 2000]]],
+    'interactions.play_count.isGreaterThan' => [['interactions.play_count', 'isGreaterThan', [1]]],
+    'interactions.last_played_at.inLast' => [['interactions.last_played_at', 'inLast', [3]]],
+    'interactions.last_played_at.notInLast' => [['interactions.last_played_at', 'notInLast', [3]]],
+    'interactions.last_played_at.is' => [['interactions.last_played_at', 'is', [now()->subDays(2)->format('Y-m-d')]]],
+    'length.isGreaterThan' => [['length', 'isGreaterThan', [120]]],
+    'length.isBetween' => [['length', 'isBetween', [140, 155]]],
+    'created_at.inLast' => [['created_at', 'inLast', [3]]],
+    'created_at.notInLast' => [['created_at', 'notInLast', [3]]],
+    'created_at.isBetween' => [[
+        'created_at',
+        'isBetween',
+        [
+            now()->subDays(1)->format('Y-m-d'),
+            now()->format('Y-m-d'),
+        ],
+    ]],
+    // Two groups match either; episodes stay out of every group.
+    'groups.or' => [['title', 'is', ['Ace of Spades']], ['artist.name', 'is', ['Bob Duo']]],
+    'episodes.excluded' => [['title', 'contains', ['Parity Episode']]],
+];
+$ruleNumber = 100;
+foreach ($smartRules as $key => $groups) {
+    $m["playlist.smart.$key"] = $makePlaylist($admin, "Smart $key", array_map(static function (array $rule) use (
+        &$ruleNumber,
+    ): array {
+        [$model, $operator, $value] = $rule;
+
+        return [
+            'id' => sprintf('9b1e2c3d-0000-4000-8000-%012d', $ruleNumber++),
+            'rules' => [[
+                'id' => sprintf('9b1e2c3d-0000-4000-8000-%012d', $ruleNumber++),
+                'model' => $model,
+                'operator' => $operator,
+                'value' => $value,
+            ]],
+        ];
+    }, $groups))->id;
+}
+
+// An open collaboration invite to admin's regular playlist, a favorite of bob's (deleting bob is the approved
+// difference in activity.py), plays of admin across the statistics periods and around midnight UTC (so the
+// two timezones bucket them differently), and a saved equalizer preset.
+DB::table('playlist_collaboration_tokens')->insert([
+    'playlist_id' => $regular->id,
+    'token' => 'parity-collaboration-token',
+    'created_at' => now(),
+    'updated_at' => now(),
+]);
+Favorite::query()->create([
+    'user_id' => $users['bob']->id,
+    'favoriteable_type' => 'playable',
+    'favoriteable_id' => $m['song.bob_public'],
+]);
+// Every song has a different play count in every period, so the top lists have no ties to order at random.
+foreach ([
+    ['sigur', -1],
+    ['sigur', -2],
+    ['sigur', -23],
+    ['sigur', -24],
+    ['motor', -25],
+    ['motor', -30],
+    ['motor', -31],
+    ['sakamoto', -49],
+    ['bob_public', -24 * 20],
+    ['bob_public', (-24 * 20) - 1],
+    ['motor', -24 * 100],
+    ['motor', (-24 * 100) - 1],
+    ['motor', (-24 * 100) - 2],
+    ['sakamoto', -24 * 400],
+    ['sakamoto', (-24 * 400) - 1],
+] as [$key, $hours]) {
+    DB::table('plays')->insert([
+        'user_id' => $admin->id,
+        'song_id' => $m["song.$key"],
+        'played_at' => now()->addHours($hours),
+    ]);
+}
+app(UserService::class)->updatePreferences($admin, static fn (UserPreferences $preferences) => $preferences->set('equalizer_presets', [[
+    'id' => 'parity-equalizer-preset',
+    'name' => 'Parity Preset',
+    'preamp' => 1.5,
+    'gains' => [1, 2, 3, 4, 5, -1, -2, -3, -4, -5],
+]]));
+$m['equalizer_preset.admin'] = 'parity-equalizer-preset';
 
 // Podcasts and radio. Feed URLs point at a fixture host nothing serves yet (see AGENTS.md).
 $podcast = Podcast::factory()->create([

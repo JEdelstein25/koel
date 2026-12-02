@@ -1,26 +1,277 @@
-"""Section #6 starter: playlists, favorites and listening activity. #152 grows this into every route."""
+"""Section #6 (#152): playlists, playlist folders, smart playlists, collaboration, favorites and likes, ratings,
+hidden songs, the queue, plays, listening statistics, equalizer presets and themes.
+
+Every write case diffs all of the section's tables (ACTIVITY), with generated IDs, tokens and times masked, so a
+route that writes the wrong row, or a row it should not touch, fails. Run the area with and without --plus:
+Plus changes payloads (CollaborativeSongResource, is_collaborative) and gates themes and collaboration.
+"""
 
 from parity import Case
 
+# Tables the section writes -> columns compared only as null or set (created_at and updated_at always are).
+ACTIVITY = {
+    "favorites": ["id"],
+    "ratings": ["id"],
+    "hidden_songs": ["id"],
+    "interactions": ["id", "last_played_at"],
+    "plays": ["id", "played_at"],
+    "queue_states": ["id"],
+    "playlists": [],
+    "playlist_song": ["id"],
+    "playlist_folders": [],
+    "playlist_playlist_folder": [],
+    "playlist_user": ["id"],  # the playlist collaborators and owners
+    "playlist_collaboration_tokens": ["id"],
+    "themes": [],
+    "users": ["password", "remember_token"],  # for users.preferences
+}
+TIMES = ["**.created_at", "**.updated_at", "**.added_at", "**.fmt_added_at"]  # added_at: songs a collaborator adds
+ULID = r"[0-9A-HJKMNP-TV-Z]{26}"  # equalizer preset and theme IDs
+NEW_PLAYLIST = dict(playlists=["id"], playlist_song=["playlist_id"], playlist_user=["playlist_id"],
+                    playlist_playlist_folder=["playlist_id"])
+
+
+def rows(**extra: list[str]) -> dict[str, list[str]]:
+    return {table: masked + extra.get(table, []) for table, masked in ACTIVITY.items()}
+
+
+def write(path: str, method: str = "POST", *, name: str, masked: dict[str, list[str]] | None = None,
+          ignore: list[str] | None = None, **kwargs) -> Case:
+    return Case(path, method=method, name=name, rows=rows(**(masked or {})), ignore=TIMES + (ignore or []),
+                **kwargs)
+
+
+SONGS = ["{{song.sigur}}", "{{song.sakamoto}}"]
+
 CASES = [
-    Case("/api/songs/favorites", name="favorite songs"),
-    Case("/api/songs/recently-played", name="recently played"),
-    Case("/api/songs/hidden", name="hidden songs"),
-    Case("/api/playlists", name="playlists"),
-    Case("/api/playlists/{{playlist.regular}}/songs", name="playlist songs"),
-    Case("/api/playlists/{{playlist.smart}}/songs", name="smart playlist songs"),
-    Case("/api/playlists/{{playlist.alice_shared}}/songs", name="collaborative playlist songs"),
-    Case("/api/playlist-folders", name="playlist folders"),
-    Case("/api/queue/state", name="queue state"),
+    # Favorites and the deprecated likes
+    Case("/api/songs/favorites", name="songs/favorites"),
+    Case("/api/songs/favorite", name="songs/favorite (deprecated)"),
+    Case("/api/songs/favorites", auth="alice", name="songs/favorites as alice"),
+    write("/api/favorites/toggle", json={"type": "playable", "id": "{{song.motor}}"}, name="favorites/toggle on"),
+    write("/api/favorites/toggle", json={"type": "playable", "id": "{{song.sigur}}"}, name="favorites/toggle off"),
+    write("/api/favorites/toggle", json={"type": "album", "id": "{{album.motor}}"}, name="favorites/toggle album"),
+    write("/api/favorites/toggle", json={"type": "artist", "id": "{{artist.sigur}}"},
+          name="favorites/toggle artist"),
+    write("/api/favorites/toggle", json={"type": "radio-station", "id": "{{radio.admin_public}}"},
+          name="favorites/toggle radio station"),
+    write("/api/favorites/toggle", json={"type": "playable", "id": "{{song.bob_private}}"}, auth="alice",
+          name="favorites/toggle an inaccessible song"),
+    write("/api/favorites/toggle", json={"type": "nope", "id": "{{song.motor}}"}, name="favorites/toggle 422"),
+    write("/api/favorites", json={"type": "playable", "ids": ["{{song.motor}}", "{{song.noyear}}",
+                                                              "{{song.sigur}}"]}, name="favorites/store"),
+    write("/api/favorites", method="DELETE", json={"type": "playable", "ids": SONGS}, name="favorites/destroy"),
+    write("/api/favorites", json={"type": "playable", "ids": []}, name="favorites/store 422"),
+    write("/api/favorites/move", json={"songs": ["{{song.sakamoto}}"], "target": "{{song.sigur}}",
+                                       "placement": "before"}, name="favorites/move before"),
+    write("/api/favorites/move", json={"songs": ["{{song.sigur}}"], "target": "{{song.sakamoto}}",
+                                       "placement": "after"}, name="favorites/move after"),
+    write("/api/favorites/move", json={"songs": ["{{song.motor}}"], "target": "{{song.sigur}}",
+                                       "placement": "after"}, name="favorites/move a non-favorite 422"),
+    write("/api/interaction/like", json={"song": "{{song.motor}}"}, name="interaction/like"),
+    write("/api/interaction/like", json={"song": "{{song.sigur}}"}, name="interaction/like off"),
+    write("/api/interaction/batch/like", json={"songs": ["{{song.motor}}", "{{song.sigur}}"]},
+          name="interaction/batch/like"),
+    write("/api/interaction/batch/unlike", json={"songs": SONGS}, name="interaction/batch/unlike"),
+    write("/api/interaction/batch/like", json={"songs": ["00000000-0000-0000-0000-000000000000"]},
+          name="interaction/batch/like 422"),
+
+    # Plays and recently played
+    Case("/api/songs/recently-played", name="songs/recently-played"),
+    Case("/api/songs/recently-played", query={"count": 1}, name="songs/recently-played count"),
+    write("/api/interaction/play", json={"song": "{{song.motor}}"}, name="interaction/play",
+          ignore=["**.last_played_at"]),
+    write("/api/interaction/play", json={"song": "{{song.sakamoto}}"}, name="interaction/play first play",
+          ignore=["**.last_played_at"]),
+    write("/api/interaction/play", json={"song": "{{song.bob_private}}"}, auth="alice",
+          name="interaction/play an inaccessible song"),
+    write("/api/interaction/play", json={"song": "{{episode.1}}"}, name="interaction/play an episode",
+          ignore=["**.last_played_at"]),
+
+    # Hidden songs
+    Case("/api/songs/hidden", name="songs/hidden"),
+    write("/api/songs/hide", json={"songs": SONGS}, name="songs/hide"),
+    write("/api/songs/unhide", json={"songs": ["{{song.noyear}}"]}, name="songs/unhide"),
+    write("/api/songs/hide", json={"songs": []}, name="songs/hide 422"),
+
+    # Ratings
+    write("/api/songs/{{song.motor}}/rating", "PUT", json={"rating": 4}, name="songs/rating new"),
+    write("/api/songs/{{song.sigur}}/rating", "PUT", json={"rating": 2}, name="songs/rating change"),
+    write("/api/songs/{{song.sigur}}/rating", "PUT", json={"rating": 0}, name="songs/rating clear"),
+    write("/api/songs/{{song.sigur}}/rating", "PUT", json={"rating": 6}, name="songs/rating 422"),
+    write("/api/songs/{{song.bob_private}}/rating", "PUT", json={"rating": 3}, auth="alice",
+          name="songs/rating an inaccessible song"),
+    write("/api/albums/{{album.sigur}}/rating", "PUT", json={"rating": 5}, name="albums/rating new"),
+    write("/api/albums/{{album.motor}}/rating", "PUT", json={"rating": 1}, name="albums/rating change"),
+    write("/api/artists/{{artist.sakamoto}}/rating", "PUT", json={"rating": 3}, name="artists/rating"),
+
+    # Queue
+    Case("/api/queue/state", name="queue/state"),
+    Case("/api/queue/state", auth="alice", name="queue/state without one"),
+    write("/api/queue/state", "PUT", json={"songs": ["{{song.sakamoto}}", "{{song.sigur}}", "{{song.motor}}"]},
+          name="queue/state update"),
+    write("/api/queue/state", "PUT", json={"songs": []}, name="queue/state clear"),
+    write("/api/queue/state", "PUT", json={"songs": ["{{song.motor}}"]}, auth="alice", name="queue/state create"),
+    write("/api/queue/state", "PUT", json={"songs": ["{{song.bob_private}}"]}, auth="alice",
+          name="queue/state an inaccessible song"),
+    write("/api/queue/playback-status", "PUT", json={"song": "{{song.sigur}}", "position": 77},
+          name="queue/playback-status"),
+    write("/api/queue/playback-status", "PUT", json={"song": "{{song.sigur}}", "position": 5}, auth="alice",
+          name="queue/playback-status without a queue"),
+    write("/api/queue/playback-status", "PUT", json={"song": "{{song.sigur}}"}, name="queue/playback-status 422"),
+
+    # Equalizer presets (in users.preferences; new IDs are ULIDs)
+    write("/api/me/equalizer-presets", json={"name": "Another Preset", "preamp": -3,
+                                             "gains": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]},
+          name="me/equalizer-presets store", scrub=[ULID]),
+    write("/api/me/equalizer-presets", json={"name": "Short", "preamp": 0, "gains": [1, 2]},
+          name="me/equalizer-presets store 422"),
+    write("/api/me/equalizer-presets/{{equalizer_preset.admin}}", "DELETE", name="me/equalizer-presets destroy"),
+    write("/api/me/equalizer-presets/unknown", "DELETE", name="me/equalizer-presets destroy unknown"),
+
+    # Themes (Plus)
     Case("/api/themes", name="themes"),
-    Case("/api/me/listening-statistics", query={"period": "all"}, name="listening statistics"),
-    Case("/api/favorites/toggle", method="POST", json={"type": "playable", "id": "{{song.motor}}"},
-         name="toggle a favorite", ignore=["created_at"], rows={"favorites": ["id"]}),
-    Case("/api/songs/{{song.motor}}/rating", method="PUT", json={"rating": 4}, name="rate a song",
-         rows={"ratings": ["id"]}),
-    Case("/api/interaction/play", method="POST", json={"song": "{{song.motor}}"}, name="record a play",
-         ignore=["**.last_played_at"], rows={"interactions": ["last_played_at"], "plays": ["id", "played_at"]}),
-    Case("/api/playlists", method="POST", json={"name": "Parity New", "songs": ["{{song.sigur}}"]},
-         name="create a playlist", ignore=["id", "created_at", "cover"],
-         rows={"playlists": ["id"], "playlist_user": ["id", "playlist_id"], "playlist_song": ["id", "playlist_id"]}),
+    Case("/api/themes", auth="alice", name="themes as alice"),
+    write("/api/themes", json={"name": "Parity Night", "fg_color": "#eeeeee", "bg_color": "#111111",
+                               "highlight_color": "#ff0066", "font_family": "Inter", "font_size": 14},
+          name="themes store", masked={"themes": ["id"]}, ignore=["id"]),
+    write("/api/themes", json={"name": ""}, name="themes store 422"),
+    write("/api/themes/{{theme.admin}}", "DELETE", name="themes destroy"),
+    write("/api/themes/{{theme.admin}}", "DELETE", auth="alice", name="themes destroy as non-owner"),
+
+    # Playlist folders
+    Case("/api/playlist-folders", name="playlist-folders"),
+    Case("/api/playlist-folders", auth="alice", name="playlist-folders as alice"),
+    write("/api/playlist-folders", json={"name": "New Folder"}, name="playlist-folders store",
+          masked={"playlist_folders": ["id"]}, ignore=["id"]),
+    write("/api/playlist-folders", json={"name": "Child", "parent_id": "{{playlist_folder.admin}}"},
+          name="playlist-folders store nested", masked={"playlist_folders": ["id"]}, ignore=["id"]),
+    write("/api/playlist-folders", json={"name": ""}, name="playlist-folders store 422"),
+    write("/api/playlist-folders/{{playlist_folder.admin}}", "PATCH", json={"name": "Renamed Folder"},
+          name="playlist-folders update"),
+    write("/api/playlist-folders/{{playlist_folder.admin}}", "PATCH", json={"name": "Mine"}, auth="alice",
+          name="playlist-folders update as non-owner"),
+    write("/api/playlist-folders/{{playlist_folder.admin}}", "DELETE", name="playlist-folders destroy"),
+    write("/api/playlist-folders/{{playlist_folder.admin}}/playlists", json={"playlists": ["{{playlist.smart}}"]},
+          name="playlist-folders/playlists store"),
+    write("/api/playlist-folders/{{playlist_folder.admin}}/playlists", "DELETE",
+          json={"playlists": ["{{playlist.regular}}"]}, name="playlist-folders/playlists destroy"),
+    write("/api/playlist-folders/{{playlist_folder.admin}}/playlists",
+          json={"playlists": ["{{playlist.alice_shared}}"]}, auth="alice",
+          name="playlist-folders/playlists store as non-owner"),
+
+    # Playlists
+    Case("/api/playlists", name="playlists"),
+    Case("/api/playlists", auth="alice", name="playlists as alice"),
+    Case("/api/playlists/{{playlist.regular}}/songs", name="playlists/songs"),
+    Case("/api/playlists/{{playlist.alice_shared}}/songs", name="playlists/songs as collaborator"),
+    Case("/api/playlists/{{playlist.alice_shared}}/songs", auth="alice", name="playlists/songs as owner of shared"),
+    Case("/api/playlists/{{playlist.regular}}/songs", auth="bob", name="playlists/songs as stranger"),
+    write("/api/playlists", json={"name": "Parity New", "songs": ["{{song.sigur}}", "{{song.motor}}"],
+                                  "description": "made by the parity check"},
+          name="playlists store", masked=NEW_PLAYLIST, ignore=["id"]),
+    write("/api/playlists", json={"name": "In A Folder", "folder_id": "{{playlist_folder.admin}}"},
+          name="playlists store in a folder", masked=NEW_PLAYLIST, ignore=["id"]),
+    write("/api/playlists", json={"name": "In A New Folder", "folder_name": "Fresh Folder"},
+          name="playlists store in a new folder",
+          masked={**NEW_PLAYLIST, "playlist_folders": ["id"], "playlist_playlist_folder": ["folder_id", "playlist_id"]},
+          ignore=["id", "folder_id"]),
+    write("/api/playlists", json={"name": "Smart New", "rules": [{
+        "id": "9b1e2c3d-0000-4000-8000-000000000901",
+        "rules": [{"id": "9b1e2c3d-0000-4000-8000-000000000902", "model": "artist.name", "operator": "is",
+                   "value": ["Motörhead"]}]}]},
+          name="playlists store smart", masked=NEW_PLAYLIST, ignore=["id"]),
+    write("/api/playlists", json={"name": "Bad Rules", "rules": [{"id": "x", "rules": [{"model": "nope"}]}]},
+          name="playlists store smart 422"),
+    write("/api/playlists", json={"name": "Stolen", "songs": ["{{song.bob_private}}"]}, auth="alice",
+          name="playlists store with an inaccessible song", masked=NEW_PLAYLIST, ignore=["id"]),
+    write("/api/playlists", json={}, name="playlists store 422"),
+    write("/api/playlists/{{playlist.regular}}", "PUT", json={"name": "Parity Mix 2", "description": "changed"},
+          name="playlists update"),
+    write("/api/playlists/{{playlist.regular}}", "PUT", json={"name": "Parity Mix", "folder_id": None},
+          name="playlists update out of its folder"),
+    write("/api/playlists/{{playlist.smart}}", "PUT", json={"name": "Parity Smart", "rules": [{
+        "id": "9b1e2c3d-0000-4000-8000-000000000903",
+        "rules": [{"id": "9b1e2c3d-0000-4000-8000-000000000904", "model": "year", "operator": "isLessThan",
+                   "value": [1990]}]}]},
+          name="playlists update rules"),
+    write("/api/playlists/{{playlist.regular}}", "PUT", json={"name": "Hijacked"}, auth="alice",
+          name="playlists update as non-owner"),
+    write("/api/playlists/{{playlist.regular}}", "DELETE", name="playlists destroy"),
+    write("/api/playlists/{{playlist.alice_shared}}", "DELETE", name="playlists destroy as collaborator"),
+    write("/api/playlists/{{playlist.regular}}/songs", json={"songs": ["{{song.noyear}}", "{{song.bob_public}}"]},
+          name="playlists/songs store"),
+    write("/api/playlists/{{playlist.regular}}/songs", json={"songs": ["{{song.sigur}}"]},
+          name="playlists/songs store a duplicate"),
+    write("/api/playlists/{{playlist.alice_shared}}/songs", json={"songs": ["{{song.motor}}"]},
+          name="playlists/songs store as collaborator"),
+    write("/api/playlists/{{playlist.smart}}/songs", json={"songs": ["{{song.motor}}"]},
+          name="playlists/songs store on a smart playlist"),
+    write("/api/playlists/{{playlist.regular}}/songs", json={"songs": ["{{song.motor}}"]}, auth="bob",
+          name="playlists/songs store as stranger"),
+    write("/api/playlists/{{playlist.regular}}/songs", "DELETE", json={"songs": ["{{song.sakamoto}}"]},
+          name="playlists/songs destroy"),
+    write("/api/playlists/{{playlist.regular}}/songs", "DELETE", json={"songs": []},
+          name="playlists/songs destroy 422"),
+    write("/api/playlists/{{playlist.regular}}/songs/move",
+          json={"songs": ["{{song.motor}}"], "target": "{{song.sigur}}", "placement": "before"},
+          name="playlists/songs/move before"),
+    write("/api/playlists/{{playlist.regular}}/songs/move",
+          json={"songs": ["{{song.sigur}}", "{{song.sakamoto}}"], "target": "{{song.motor}}", "placement": "after"},
+          name="playlists/songs/move after"),
+    write("/api/playlists/{{playlist.regular}}/songs/move",
+          json={"songs": ["{{song.sigur}}"], "target": "{{song.motor}}", "placement": "sideways"},
+          name="playlists/songs/move 422"),
+
+    # Collaboration (Plus)
+    Case("/api/playlists/{{playlist.alice_shared}}/collaborators", name="playlists/collaborators"),
+    Case("/api/playlists/{{playlist.regular}}/collaborators", auth="bob", name="playlists/collaborators as stranger"),
+    write("/api/playlists/{{playlist.regular}}/collaborators/invite", name="playlists/collaborators/invite",
+          masked={"playlist_collaboration_tokens": ["token"]}, scrub=[r'"token":"[^"]+"']),
+    write("/api/playlists/{{playlist.alice_shared}}/collaborators/invite",
+          name="playlists/collaborators/invite as collaborator"),
+    write("/api/playlists/collaborators/accept", json={"token": "parity-collaboration-token"}, auth="bob",
+          name="playlists/collaborators/accept"),
+    write("/api/playlists/collaborators/accept", json={"token": "no-such-token"}, auth="bob",
+          name="playlists/collaborators/accept unknown token"),
+    write("/api/playlists/{{playlist.alice_shared}}/collaborators", "DELETE",
+          json={"collaborator": "{{user.admin.public_id}}"}, auth="alice", name="playlists/collaborators destroy"),
+    write("/api/playlists/{{playlist.alice_shared}}/collaborators", "DELETE",
+          json={"collaborator": "{{user.alice.public_id}}"}, auth="alice",
+          name="playlists/collaborators destroy the owner"),
+    write("/api/playlists/{{playlist.alice_shared}}/collaborators", "DELETE",
+          json={"collaborator": "{{user.bob.public_id}}"}, auth="alice",
+          name="playlists/collaborators destroy a non-collaborator"),
+
+    # The approved difference (Jesse): PHP fails to delete a user who has favorites, Rust deletes them.
+    write("/api/users/{{user.bob.public_id}}", "DELETE", name="delete a user with favorites",
+          masked={"users": ["deletion_requested_at"]},
+          known_diff="approved: deleting a user with favorites succeeds in Rust and fails in PHP"),
 ]
+
+# Listening statistics: every period, in UTC (the default) and two timezones on either side of it. Each case
+# starts from the snapshot, so neither side reads statistics the other cached.
+for period in ("week", "month", "year", "all"):
+    for tz in (None, "America/Los_Angeles", "Asia/Tokyo"):
+        CASES.append(Case("/api/me/listening-statistics", query={"period": period, **({"timezone": tz} if tz else {})},
+                          name=f"me/listening-statistics {period} {tz or 'UTC'}", write=True))
+CASES += [
+    Case("/api/me/listening-statistics", query={"period": "all"}, auth="alice", write=True,
+         name="me/listening-statistics without plays"),
+    Case("/api/me/listening-statistics", query={"period": "decade"}, name="me/listening-statistics 422"),
+    Case("/api/me/listening-statistics", query={"period": "week", "timezone": "Mars/Base"},
+         name="me/listening-statistics bad timezone 422"),
+]
+
+# One smart playlist per rule model/operator pair of SmartPlaylistServiceTest (seeded in verify/seed.php).
+SMART_RULES = [
+    "title.is", "title.is_case", "title.isNot", "title.contains", "title.notContain", "title.beginsWith",
+    "title.endsWith", "album.name.is", "artist.name.is", "artist.name.beginsWith", "genre.is", "genre.isNot",
+    "year.is", "year.isNot", "year.isGreaterThan", "year.isLessThan", "year.isBetween",
+    "interactions.play_count.isGreaterThan", "interactions.last_played_at.inLast",
+    "interactions.last_played_at.notInLast", "interactions.last_played_at.is", "length.isGreaterThan",
+    "length.isBetween", "created_at.inLast", "created_at.notInLast", "created_at.isBetween", "groups.or",
+    "episodes.excluded",
+]
+CASES += [Case(f"/api/playlists/{{{{playlist.smart.{key}}}}}/songs", name=f"smart playlist {key}")
+          for key in SMART_RULES]

@@ -100,7 +100,7 @@ class Case:
     compare: str = "json"
     ignore: list[str] = dataclasses.field(default_factory=list)  # JSON paths: a.b, a.*.c, **.created_at
     unordered: list[str] = dataclasses.field(default_factory=list)  # JSON paths of arrays compared as sets; $ = root
-    scrub: list[str] = dataclasses.field(default_factory=list)  # regexes blanked in bodies and headers first
+    scrub: list[str] = dataclasses.field(default_factory=list)  # regexes blanked in bodies, headers and rows first
     compare_headers: list[str] | None = None  # replaces the mode's header list
     ignore_headers: list[str] = dataclasses.field(default_factory=list)
     location: str = "exact"  # or "path": compare only scheme, host and path of Location
@@ -701,7 +701,7 @@ def compare(case: Case, a: Response, b: Response, strict: bool) -> list[str]:
 
     for table in sorted(a.rows):
         masked = (case.rows or {}).get(table, []) if isinstance(case.rows, dict) else []
-        ra, rb = mask_rows(a.rows[table], masked), mask_rows(b.rows[table], masked)
+        ra, rb = mask_rows(a.rows[table], masked, case.scrub), mask_rows(b.rows[table], masked, case.scrub)
         if ra != rb:
             problems.append(text_diff(ra, rb, f"rows of {table}"))
 
@@ -713,12 +713,15 @@ def compare(case: Case, a: Response, b: Response, strict: bool) -> list[str]:
     return problems
 
 
-def mask_rows(rows: list[dict[str, Any]], masked: list[str]) -> list[str]:
+def mask_rows(rows: list[dict[str, Any]], masked: list[str], scrub: list[str]) -> list[str]:
     cols = VOLATILE_COLUMNS | set(masked)
     out = []
     for r in rows:
-        out.append(json.dumps({k: (v if k not in cols or v is None else "<set>") for k, v in r.items()},
-                              sort_keys=True, ensure_ascii=False, default=str))
+        line = json.dumps({k: (v if k not in cols or v is None else "<set>") for k, v in r.items()},
+                          sort_keys=True, ensure_ascii=False, default=str)
+        for pat in scrub:  # such as a generated ID inside a JSON column
+            line = re.sub(pat, "<scrubbed>", line)
+        out.append(line)
     return sorted(out)
 
 
