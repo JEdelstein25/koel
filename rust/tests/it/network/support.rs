@@ -78,6 +78,11 @@ pub struct Fixture {
 
 impl Fixture {
     pub async fn start(ip: &str, port: u16, response: String) -> Self {
+        Self::serve(ip, port, move |_| response.clone()).await
+    }
+
+    /// Answers each request with what `respond` returns for its head (request line and headers).
+    pub async fn serve(ip: &str, port: u16, respond: impl Fn(&str) -> String + Send + 'static) -> Self {
         let listener = TcpListener::bind((ip, port)).await.unwrap();
         let address = listener.local_addr().unwrap();
         let requests = Arc::new(Mutex::new(Vec::new()));
@@ -93,7 +98,9 @@ impl Fixture {
                         Ok(read) => head.extend_from_slice(&buffer[..read]),
                     }
                 }
-                log.lock().unwrap().push(String::from_utf8_lossy(&head).into_owned());
+                let head = String::from_utf8_lossy(&head).into_owned();
+                let response = respond(&head);
+                log.lock().unwrap().push(head);
                 let _ = stream.write_all(response.as_bytes()).await;
                 let _ = stream.shutdown().await;
             }
