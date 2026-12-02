@@ -213,7 +213,8 @@ fn app_based_in(root: &Path) -> Application {
 async fn images_land_in_the_public_directory_php_serves(_app: Application) {
     // The real repository layout: what PHP's public_path('storage/images') is.
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let php_images = repository.join("public/storage/images").canonicalize().unwrap();
+    // A fresh checkout has no image directory yet; storing creates it...
+    let php_images = repository.canonicalize().unwrap().join("public/storage/images");
 
     let file_name = storage()
         .store_image(cover_path().to_str().unwrap(), None, None)
