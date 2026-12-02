@@ -122,6 +122,17 @@ install_legacy_dependencies() {
   composer install --no-interaction --prefer-dist --no-progress -q
 }
 
+# The pre-commit hook (vp staged) runs `composer cs`, which needs the mago binary pinned in
+# composer.lock. Composer installs the vendor/bin/mago wrapper (scripts stay off: the root app isn't
+# run from this checkout), and the wrapper downloads the binary on its first run, printing a long
+# progress bar, so that first run happens here, quietly.
+install_root_php_tooling() {
+  cd "$repo_root"
+  composer install --no-interaction --prefer-dist --no-progress --no-scripts -q
+  vendor/bin/mago --version >/dev/null 2>&1 || true
+  vendor/bin/mago --version
+}
+
 write_legacy_env() {
   cd "$legacy_dir"
   grep -qx '# koel-migration-dev' .env 2>/dev/null && return
@@ -282,6 +293,7 @@ step "Legacy worktree at $legacy_commit" checkout_legacy
 step "Legacy .env" write_legacy_env
 step "Broadcasting on the shared Reverb server" share_reverb
 step "Legacy dependencies" install_legacy_dependencies
+step "PHP tooling for the pre-commit hook (mago)" install_root_php_tooling
 step "Legacy database" initialize_legacy
 step "Frontend build (shared by both systems)" build_frontend
 step "Shared image directory" share_images
