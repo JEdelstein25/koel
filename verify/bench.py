@@ -127,13 +127,13 @@ class Client:
         url = urllib.parse.urlsplit(base)
         self.conn = http.client.HTTPConnection(url.hostname, url.port or 80, timeout=60)
 
-    def get(self, target: str, headers: dict, keep: bool = False) -> tuple[int, int] | tuple[int, bytes]:
+    def get(self, target: str, headers: dict, keep: bool = False) -> tuple:
         for attempt in (0, 1):
             try:
                 self.conn.request("GET", target, headers=headers)
                 resp = self.conn.getresponse()
                 if keep:
-                    return resp.status, resp.read()
+                    return resp.status, resp.read(), resp.headers
                 size = 0
                 while chunk := resp.read(1 << 16):
                     size += len(chunk)
@@ -219,7 +219,11 @@ def wait_up(url: str, seconds: float) -> None:
 def start_rust_release() -> subprocess.Popen:
     print("Building the Rust app in release mode...", flush=True)
     subprocess.run(["cargo", "build", "--release", "-q"], cwd=REPO / "rust", check=True)
-    env = {**os.environ, "SERVER_HOST": "127.0.0.1", "SERVER_PORT": "8201", "KOEL_LEGACY_URL": "http://127.0.0.1:8100"}
+    # The legacy key, so Rust decrypts the Crypt columns (such as the Subsonic API key) PHP wrote.
+    app_key = next(line.split("=", 1)[1].strip() for line in (LEGACY / ".env").read_text().splitlines()
+                   if line.startswith("APP_KEY="))
+    env = {**os.environ, "SERVER_HOST": "127.0.0.1", "SERVER_PORT": "8201", "KOEL_LEGACY_URL": "http://127.0.0.1:8100",
+           "APP_KEY": app_key}
     log = open(OUT / "rust-release.log", "w")
     proc = subprocess.Popen([str(REPO / "rust/target/release/koel"), "serve"], cwd=REPO / "rust", env=env,
                             stdout=log, stderr=subprocess.STDOUT)
@@ -229,32 +233,48 @@ def start_rust_release() -> subprocess.Popen:
 
 def render(report: dict) -> str:
     names = [t["name"] for t in report["targets"]]
+    base_name, last = names[0], names[-1]
     lib = report["library"]
     lines = [
         f"# koel benchmark, {report['started']}",
         "",
         f"Library: {lib['songs']} songs, {lib['albums']} albums, {lib['artists']} artists. "
-        f"{report['settings']['requests']} sequential requests for latency, then {report['settings']['concurrency']} "
-        f"clients for {report['settings']['duration']} s for throughput. Targets: "
-        + ", ".join(f"{t['name']} ({t['url']})" for t in report["targets"]) + ".",
+        f"{report['settings']['requests']} sequential requests for latency (p50, p95 in ms), then "
+        f"{report['settings']['concurrency']} clients for {report['settings']['duration']} s for throughput "
+        "(requests per second). Targets: " + ", ".join(f"{t['name']} ({t['url']})" for t in report["targets"]) + ". "
+        f"\"Served by\" is who answered on {last}: Rust itself, or PHP behind Rust's proxy. "
+        f"The last column divides {last}'s throughput and median by {base_name}'s (above 1x req/s and below 1x p50 "
+        "is faster).",
         "",
-        "| Case | Target | p50 ms | p95 ms | p99 ms | req/s | MB/s | vs " + names[0] + " |",
-        "| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |",
     ]
-    for row in report["results"]:
-        base = row["targets"].get(names[0], {})
-        for name in names:
-            r = row["targets"].get(name, {})
-            if "p50_ms" not in r:
-                lines.append(f"| {row['case']} | {name} | | | | | | {r.get('error', '')} |")
-                continue
+    header = "| Case | Served by | " + " | ".join(f"{n} p50 | {n} p95 | {n} req/s" for n in names) + \
+        f" | {last} vs {base_name} |"
+    align = "| --- | --- | " + " | ".join("---: | ---: | ---:" for _ in names) + " | --- |"
+
+    def served(row: dict) -> str:
+        return row["targets"].get(last, {}).get("served_by", "not served")
+
+    for title, keep in (("Served by Rust", "rust"), ("Passed through to PHP", "php"), ("Not served", "not served")):
+        rows = [row for row in report["results"] if served(row) == keep]
+        if not rows:
+            continue
+        lines += [f"## {title}", "", header, align]
+        for row in rows:
+            cells = []
+            for name in names:
+                r = row["targets"].get(name, {})
+                if "p50_ms" in r:
+                    errs = f" ({r['errors']} errors)" if r["errors"] else ""
+                    cells.append(f"{r['p50_ms']} | {r['p95_ms']} | {r['rps']}{errs}")
+                else:
+                    cells.append(f" | | {r.get('error', '')}")
+            base, other = row["targets"].get(base_name, {}), row["targets"].get(last, {})
             ratio = ""
-            if name != names[0] and base.get("rps"):
-                ratio = f"{r['rps'] / base['rps']:.2f}x req/s, p50 {r['p50_ms'] / base['p50_ms']:.2f}x"
-            errs = f" ({r['errors']} errors)" if r["errors"] else ""
-            lines.append(f"| {row['case']} | {name} | {r['p50_ms']} | {r['p95_ms']} | {r['p99_ms']} | {r['rps']}{errs} "
-                         f"| {r['mb_per_s']} | {ratio} |")
-    return "\n".join(lines) + "\n"
+            if base.get("rps") and other.get("rps"):
+                ratio = f"{other['rps'] / base['rps']:.2f}x req/s, {other['p50_ms'] / base['p50_ms']:.2f}x p50"
+            lines.append(f"| {row['case']} | {keep} | " + " | ".join(cells) + f" | {ratio} |")
+        lines.append("")
+    return "\n".join(lines)
 
 
 def main() -> None:
@@ -301,7 +321,7 @@ def main() -> None:
             expect = None
             for name, url in targets:
                 try:
-                    status, body = Client(url).get(target, headers, keep=True)
+                    status, body, response_headers = Client(url).get(target, headers, keep=True)
                 except OSError as e:
                     row["targets"][name] = {"error": f"unreachable: {e}"}
                     continue
@@ -318,7 +338,11 @@ def main() -> None:
                     row["targets"][name] = {"status": status, "bytes": len(body),
                                             **measure(url, target, headers, expect, args)}
                 r = row["targets"][name]
+                # php -S stamps every response with X-Powered-By: PHP/..., and Rust's proxy passes PHP's headers
+                # through unchanged, so a Rust target answering with it handed the request to PHP.
+                r["served_by"] = "php" if response_headers.get("X-Powered-By", "").startswith("PHP") else "rust"
                 summary = (f"p50 {r['p50_ms']} ms, {r['rps']} req/s" if "p50_ms" in r else r["error"])
+                summary += f" [served by {r['served_by']}]"
                 print(f"{case.name:32} {name:13} {summary}", flush=True)
             report["results"].append(row)
     finally:
