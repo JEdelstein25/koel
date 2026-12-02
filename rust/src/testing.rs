@@ -47,19 +47,29 @@ pub fn fresh_database(builder: ApplicationBuilder) -> ApplicationBuilder {
 /// with a collaborator, favorites, a podcast and a radio station. `APP_KEY` is the key PHP
 /// encrypted them with.
 pub fn php_final_fixture() -> Application {
-    let env =
-        std::fs::read_to_string(fixture("fixture.env")).expect("tests/fixtures/php-final/fixture.env is readable");
-    let app_key = env
-        .lines()
-        .find_map(|line| line.strip_prefix("APP_KEY="))
-        .expect("fixture.env sets APP_KEY");
-
     base()
-        .with_env("APP_KEY", app_key)
+        .with_env("APP_KEY", php_fixture_app_key())
         .with_schema(dumps(Rows::All))
         .refresh_database()
         .seed_once(php_final)
         .create()
+}
+
+/// An application like [`create`]'s, with an empty database, whose `APP_KEY` is the one the PHP
+/// fixtures were encrypted with, for tests that load rows PHP wrote.
+pub fn fresh_with_php_fixture_key() -> Application {
+    fresh_database(base().with_env("APP_KEY", php_fixture_app_key())).create()
+}
+
+/// The `APP_KEY` in `tests/fixtures/php-final/fixture.env`.
+pub fn php_fixture_app_key() -> String {
+    let env =
+        std::fs::read_to_string(fixture("fixture.env")).expect("tests/fixtures/php-final/fixture.env is readable");
+
+    env.lines()
+        .find_map(|line| line.strip_prefix("APP_KEY="))
+        .expect("fixture.env sets APP_KEY")
+        .to_owned()
 }
 
 /// Seeds nothing: it gives [`php_final_fixture`]'s databases names of their own, such as

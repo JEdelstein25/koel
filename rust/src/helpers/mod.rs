@@ -446,3 +446,47 @@ pub fn find_ffmpeg_path() -> Option<PathBuf> {
                 .is_ok_and(|file| file.is_file() && file.permissions().mode() & 0o111 != 0)
         })
 }
+
+/// PHP's `json_encode($value)` with its default flags, which is how Eloquent's JSON casts write a
+/// column: `/` escaped as `\/`, every non-ASCII character as a `\u` escape, and floats with no
+/// fractional part written as integers (`7.0` is `7`), since `JSON_PRESERVE_ZERO_FRACTION` is off.
+pub fn json_encode(value: &serde_json::Value) -> String {
+    fn whole_floats_as_integers(value: &serde_json::Value) -> serde_json::Value {
+        use serde_json::Value;
+
+        match value {
+            Value::Number(number) if number.is_f64() => match number.as_f64() {
+                #[allow(
+                    clippy::cast_possible_truncation,
+                    reason = "only whole floats PHP prints as integers"
+                )]
+                Some(float) if float.fract() == 0.0 && float.abs() < 1e15 => Value::from(float as i64),
+                _ => value.clone(),
+            },
+            Value::Array(items) => Value::Array(items.iter().map(whole_floats_as_integers).collect()),
+            Value::Object(map) => Value::Object(
+                map.iter()
+                    .map(|(key, value)| (key.clone(), whole_floats_as_integers(value)))
+                    .collect(),
+            ),
+            _ => value.clone(),
+        }
+    }
+
+    let buffer = serde_json::to_vec(&whole_floats_as_integers(value)).expect("a JSON value serializes");
+
+    // Outside strings, JSON is ASCII without `/`, so this only escapes characters inside strings...
+    let mut json = String::with_capacity(buffer.len());
+    for character in String::from_utf8(buffer).expect("serde_json writes UTF-8").chars() {
+        match character {
+            '/' => json.push_str("\\/"),
+            character if character.is_ascii() => json.push(character),
+            character => {
+                for unit in character.encode_utf16(&mut [0; 2]) {
+                    json.push_str(&format!("\\u{unit:04x}"));
+                }
+            }
+        }
+    }
+    json
+}

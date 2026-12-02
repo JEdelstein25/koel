@@ -1,0 +1,778 @@
+{
+    "rows": {
+        "organizations": [
+            {
+                "id": "01m8tmszr2z7m5c9yacnrpt2jc",
+                "name": "Fixture Örg/Ünïcode",
+                "slug": "fixture-org",
+                "created_at": "2026-11-30 12:34:56",
+                "updated_at": "2026-11-30 12:34:56",
+                "owner_id": 1
+            }
+        ],
+        "users": [
+            {
+                "id": 1,
+                "name": "Fixture Admin",
+                "email": "fixture-admin@koel.test",
+                "password": "$2y$10$VOQrQfyt3BOHG4Aga9/2uu0ex22IY.fDxOpKx29zxRlMyYRvzvkKq",
+                "remember_token": null,
+                "created_at": "2026-11-30 12:34:56",
+                "updated_at": "2026-11-30 12:34:56",
+                "preferences": "{\"active_extra_panel_tab\":null,\"albums_favorites_only\":false,\"albums_sort_field\":\"name\",\"albums_sort_order\":\"asc\",\"albums_view_mode\":\"table\",\"artists_favorites_only\":false,\"artists_sort_field\":\"name\",\"artists_sort_order\":\"desc\",\"artists_view_mode\":\"grid\",\"confirm_before_closing\":false,\"continuous_playback\":false,\"crossfade_duration\":5,\"current_equalizer_preset\":{\"id\":\"eq-1\",\"name\":\"Rock\",\"preamp\":-1.5,\"gains\":[1,2,3,4,5,4,3,2,1,0.5]},\"detect_duplicate_uploads\":true,\"equalizer_presets\":[{\"id\":\"eq-1\",\"name\":\"Rock\",\"preamp\":-1.5,\"gains\":[1,2,3,4,5,4,3,2,1,0.5]}],\"genres_sort_field\":\"name\",\"genres_sort_order\":\"asc\",\"home_blocks_order\":[\"recently-played\",\"most-played\"],\"include_public_media\":true,\"lastfm_session_key\":\"eyJpdiI6ImVzcU1SRkc4NU5aWTkzTndXL0s4OXc9PSIsInZhbHVlIjoiZUFrRXEweERudGRZNjBnQTZtMXdDcVd4MENCNW11YmJRdGZVM2JjcFNIcz0iLCJtYWMiOiJhMWY5YTJhYzFlOWY5ZTE0ZjgyMWVhYjM2MGU1ZjQxZGY0YWI0MDk3ZTMyNDAwM2IwMjZiODM5Yjk4ZTMyYTRhIiwidGFnIjoiIn0=\",\"listenbrainz_token\":\"eyJpdiI6IktDYjVzeDFzQjNxSFJiY0pLdDJ3aEE9PSIsInZhbHVlIjoiYkY4N2JETUdZcFhrQnh6SkdZNDZnTGYvbk1uOFpuT2dUT2ZOYzdLNnF1Zz0iLCJtYWMiOiJjMTcxZjQzZGE1MWE5ODVhODg0OTRiYThmZTQwNmZiOTI0Yzc3M2FkNzA0YWRhM2UxMmMxMjhhODc5ZGYzZTgxIiwidGFnIjoiIn0=\",\"lyrics_zoom_level\":1,\"make_uploads_public\":true,\"music_playback_speed\":1.25,\"normalize_volume\":true,\"podcast_playback_speed\":1,\"podcasts_favorites_only\":false,\"podcasts_sort_field\":\"title\",\"podcasts_sort_order\":\"asc\",\"radio_stations_favorites_only\":false,\"radio_stations_sort_field\":\"name\",\"radio_stations_sort_order\":\"asc\",\"radio_stations_view_mode\":\"grid\",\"repeat_mode\":\"REPEAT_ALL\",\"show_album_art_overlay\":true,\"show_now_playing_notification\":true,\"show_waveform\":true,\"stream_lossless_when_supported\":true,\"support_bar_no_bugging\":false,\"theme\":\"violet\",\"transcode_on_mobile\":true,\"transcode_quality\":320,\"visualizer\":\"default\",\"volume\":3.5}",
+                "invitation_token": null,
+                "invited_at": null,
+                "invitation_accepted_at": null,
+                "invited_by_id": null,
+                "avatar": null,
+                "sso_provider": null,
+                "sso_id": null,
+                "public_id": "952483d2-ffcf-4353-a3f6-7ca6d87458b8",
+                "organization_id": "01m8tmszr2z7m5c9yacnrpt2jc",
+                "subsonic_api_key": "eyJpdiI6ImYvUjYvNGxiRldVTU1HYnJaZUUvclE9PSIsInZhbHVlIjoiUVE1Z0kyTGs4L0JlbUgwQ1JWSkFGLzdmL2M1V1RCU01QVy9YUXVJT2JDU0J1V2ZIbGc0NFpVSmFYUVZIa0ZYcCIsIm1hYyI6IjAyMWZkZDEzNWI1MWYxYzE0ZTlmNTg4OWM2N2ZiMDBmZmE3OGE3MzBmODVlMzlkYWE4Y2E5ZjNlNmRjY2Y0MTEiLCJ0YWciOiIifQ==",
+                "subsonic_api_key_hash": "713454acce09b8fb1fd22d3e7c6a5d610af0d932630ce06474f30655a0566f79",
+                "two_factor_secret": null,
+                "two_factor_recovery_codes": null,
+                "two_factor_confirmed_at": null,
+                "deletion_requested_at": null
+            },
+            {
+                "id": 2,
+                "name": "Fixture Mänager",
+                "email": "fixture-manager@koel.test",
+                "password": null,
+                "remember_token": null,
+                "created_at": "2026-11-30 13:00:00",
+                "updated_at": "2026-11-30 13:00:00",
+                "preferences": null,
+                "invitation_token": "7b0c2a3e-0000-4000-8000-000000000001",
+                "invited_at": "2026-11-29 13:00:00",
+                "invitation_accepted_at": null,
+                "invited_by_id": 1,
+                "avatar": "avatar-of-manager.webp",
+                "sso_provider": "Google",
+                "sso_id": "google-123",
+                "public_id": "9565903c-3b59-4c1c-9cdb-d3b14316ec13",
+                "organization_id": "01m8tmszr2z7m5c9yacnrpt2jc",
+                "subsonic_api_key": "eyJpdiI6ImRCMzZxVkhDeHR1NURBS0cyeFAzN1E9PSIsInZhbHVlIjoiU0NUQmttRWI1aXRwUTRrNlliYU82REtRdTFQNWo4Y0k5MllBSWFHV0lTckxEVTNTWWNuQXFZdXVHSS9ZTVhOWiIsIm1hYyI6ImQ4MmZmM2Q1OGYzMjAyMTczMTRkZGM3NzJjODZkYmViZWY1ODc3Mzg1ODI1MTcxOWZhNzAyZWRkMTk2ODM4NzIiLCJ0YWciOiIifQ==",
+                "subsonic_api_key_hash": "680c3f0a0f333dec86c535ae6e549a634d4d7a7d2154266b362261d3487be1ba",
+                "two_factor_secret": null,
+                "two_factor_recovery_codes": null,
+                "two_factor_confirmed_at": "2026-11-30 13:00:00",
+                "deletion_requested_at": "2026-11-30 13:00:00"
+            },
+            {
+                "id": 3,
+                "name": "Fixture Guest",
+                "email": "fixture-guest@koel.test",
+                "password": "$2y$10$X2yEf6k3WEoEPfyDTnxAkuzNg3SjPByCoP3BXjfo9KH9gLo6J64bi",
+                "remember_token": null,
+                "created_at": "2026-11-30 13:00:00",
+                "updated_at": "2026-11-30 13:00:00",
+                "preferences": "{\"equalizer\":{\"id\":null,\"name\":\"Old\",\"preamp\":\"2\",\"gains\":[\"1.5\",\"1.5\",\"1.5\",\"1.5\",\"1.5\",\"1.5\",\"1.5\",\"1.5\",\"1.5\",\"1.5\"]},\"albums_view_mode\":\"thumbnails\",\"radio_stations_view_mode\":\"list\",\"volume\":\"5\",\"show_waveform\":\"no\",\"normalize_volume\":\"yes\",\"lyrics_zoom_level\":2.7,\"removed_preference\":\"ignored\",\"lastfm_session_key\":\"not-a-ciphertext\"}",
+                "invitation_token": null,
+                "invited_at": null,
+                "invitation_accepted_at": null,
+                "invited_by_id": null,
+                "avatar": null,
+                "sso_provider": null,
+                "sso_id": null,
+                "public_id": "88f01b0f-3cfa-42ce-86c0-025a3b676f6c",
+                "organization_id": "01m8tmszr2z7m5c9yacnrpt2jc",
+                "subsonic_api_key": "eyJpdiI6InplMWNFZ1Vvd1BDZmhRSm9zSVRNaGc9PSIsInZhbHVlIjoiVFlOcS9WTHU5cUxNNUpOMnRrT0xjalNoUEV2SFZKOXBQaTBNaUxEa1JYdHFHUkFRKzZtY2phbUZQWHQvUWJzUyIsIm1hYyI6ImUyMTA3M2Q1MWE1ODFkMmZkYzViNTZkOGEwZDBkYzA4ZTg4Nzk3NjFiM2RhN2YyMTk5NzlhNWI0ZTdjOWNiOGQiLCJ0YWciOiIifQ==",
+                "subsonic_api_key_hash": "98738599fbd16ef4a9106a12c1d7548b35892948fe4b0681f2b8317ba7bc9fb6",
+                "two_factor_secret": null,
+                "two_factor_recovery_codes": null,
+                "two_factor_confirmed_at": null,
+                "deletion_requested_at": null
+            },
+            {
+                "id": 4,
+                "name": "Fixture No Role",
+                "email": "fixture-norole@koel.test",
+                "password": "$2y$10$zm2sGQGjrzggNRRdId.xn.M1vQVk.l9Dxi7r7w.NpvhtkknVNPxy.",
+                "remember_token": null,
+                "created_at": "2026-11-30 13:00:00",
+                "updated_at": "2026-11-30 13:00:00",
+                "preferences": "[]",
+                "invitation_token": null,
+                "invited_at": null,
+                "invitation_accepted_at": null,
+                "invited_by_id": null,
+                "avatar": null,
+                "sso_provider": null,
+                "sso_id": null,
+                "public_id": "3a36fff7-586b-4307-9036-9672029917f8",
+                "organization_id": "01m8tmszr2z7m5c9yacnrpt2jc",
+                "subsonic_api_key": "eyJpdiI6IlpBTEw2UUtHUTFuNG9McmpyN0RSTGc9PSIsInZhbHVlIjoiejNERDMrMkEyYjBjWElJaDhpMGVYc0o3R01abEUrdnl0Ym1TUklGY29rL3RqUHkzdW9wTVdUVDBpT2RYQlZ1aCIsIm1hYyI6Ijg0ZDc0OTY3NGNhYTZkOWQyMWRkNTA2OWQ0NWY1NTFlOTMxMjM5NzFhYTI0NmM0Yzk3NTQ1ZGRhNTVmNjI0YzQiLCJ0YWciOiIifQ==",
+                "subsonic_api_key_hash": "c3c04c84eebdd153c3c08ea48a07207fb051c7a40e3b3b098d9d44c10c271f35",
+                "two_factor_secret": null,
+                "two_factor_recovery_codes": null,
+                "two_factor_confirmed_at": null,
+                "deletion_requested_at": null
+            }
+        ],
+        "model_has_roles": [
+            {
+                "role_id": 1,
+                "model_type": "App\\Models\\User",
+                "model_id": 1
+            },
+            {
+                "role_id": 2,
+                "model_type": "App\\Models\\User",
+                "model_id": 2
+            },
+            {
+                "role_id": 4,
+                "model_type": "App\\Models\\User",
+                "model_id": 3
+            }
+        ],
+        "model_has_permissions": [],
+        "settings": [
+            {
+                "id": 2,
+                "organization_id": "01m8tmszr2z7m5c9yacnrpt2jc",
+                "key": "fixture_string",
+                "value": "\"https:\\/\\/example.com\\/\\u00fcn\\u00efcode\""
+            },
+            {
+                "id": 3,
+                "organization_id": null,
+                "key": "fixture_array",
+                "value": "{\"a\":1,\"b\":[true,null,1.5,2]}"
+            },
+            {
+                "id": 4,
+                "organization_id": "01m8tmszr2z7m5c9yacnrpt2jc",
+                "key": "fixture_float",
+                "value": "2"
+            }
+        ],
+        "personal_access_tokens": [
+            {
+                "id": 1,
+                "tokenable_type": "App\\Models\\User",
+                "tokenable_id": 1,
+                "name": "Fixture token",
+                "token": "3446945ec2583fc08bcd221cd1995d83017f3758fbe1fb2933529ca3a0f276d8",
+                "abilities": "[\"read\",\"write\"]",
+                "last_used_at": null,
+                "created_at": "2026-11-30 13:00:00",
+                "updated_at": "2026-11-30 13:00:00",
+                "expires_at": "2026-12-01 13:00:00"
+            },
+            {
+                "id": 2,
+                "tokenable_type": "App\\Models\\User",
+                "tokenable_id": 1,
+                "name": "Fixture wildcard token",
+                "token": "21ec71d24b3bc073542b90851c5d3a5268c6cbf1c35e35f3f45096a94ccda66c",
+                "abilities": "[\"*\"]",
+                "last_used_at": "2026-11-30 13:00:00",
+                "created_at": "2026-11-30 13:00:00",
+                "updated_at": "2026-11-30 13:00:00",
+                "expires_at": null
+            }
+        ],
+        "passkeys": [
+            {
+                "id": 1,
+                "user_id": 1,
+                "name": "Fixture passkey",
+                "credential_id": "credential-1",
+                "credential": "{\"aaguid\":\"00000000-0000-0000-0000-000000000000\",\"publicKey\":\"pk\\/\\u00fc\",\"counter\":3}",
+                "last_used_at": null,
+                "created_at": "2026-11-30 13:00:00",
+                "updated_at": "2026-11-30 13:00:00"
+            }
+        ],
+        "licenses": [
+            {
+                "id": 1,
+                "key": "eyJpdiI6IlA4Vm9aUER0cHA0MDgrWDZaRHhhYUE9PSIsInZhbHVlIjoiVGFHVGowS3ZTbXRqQm4vcjBqV3pCY01DUjNLT015RkN1Zm56UitWZC9ETT0iLCJtYWMiOiJkMmI4MDI5MDUwMjQwZGNjOWI1YjdjODk0MDRkOWY5YzE2YTIxNDY2ZjdmMWI3YjE5Nzg4ZTk3YzcwMmQwYmMzIiwidGFnIjoiIn0=",
+                "hash": "fixture-license-hash",
+                "instance": "{\"id\":\"instance-1\",\"name\":\"Koel Plus\",\"created_at\":\"2024-01-05 10:26:51\"}",
+                "meta": "{\"customer_id\":\"42\",\"customer_name\":\"Fixture C\\u00fcstomer\",\"customer_email\":\"customer@koel.test\"}",
+                "expires_at": "2027-11-30 13:00:00",
+                "created_at": "2026-11-30 13:00:00",
+                "updated_at": "2026-11-30 13:00:00"
+            }
+        ],
+        "themes": [
+            {
+                "id": "01m8tmszzya1ay6jr1kb40tbg7",
+                "user_id": 1,
+                "name": "Fixture Theme",
+                "thumbnail": "thumbnail.webp",
+                "properties": "{\"--color-fg\":\"#ffffff\",\"--color-bg\":\"#000000\",\"--bg-image\":\"background.webp\",\"--color-highlight\":\"#ff0000\",\"--font-family\":\"Inter, sans\",\"--font-size\":14.5}",
+                "created_at": "2026-11-30 13:00:00",
+                "updated_at": "2026-11-30 13:00:00"
+            },
+            {
+                "id": "01m8tmt0007r3368v7v8ga1x4f",
+                "user_id": 1,
+                "name": "Fixture Plain Theme",
+                "thumbnail": null,
+                "properties": "{\"--color-fg\":\"\",\"--color-bg\":\"#123456\",\"--bg-image\":\"\",\"--color-highlight\":\"\",\"--font-family\":\"\",\"--font-size\":13}",
+                "created_at": "2026-11-30 13:00:00",
+                "updated_at": "2026-11-30 13:00:00"
+            }
+        ],
+        "audits": [
+            {
+                "id": 1,
+                "user_type": "App\\Models\\User",
+                "user_id": 1,
+                "event": "updated",
+                "auditable_type": "App\\Models\\User",
+                "auditable_id": "2",
+                "old_values": "{\"name\":\"Old N\\u00e4me\"}",
+                "new_values": "{\"name\":\"Fixture M\\u00e4nager\",\"url\":\"https:\\/\\/example.com\\/a\"}",
+                "url": "https://koel.test/api/users/1",
+                "ip_address": "10.0.0.1",
+                "user_agent": "Mozilla/5.0",
+                "tags": null,
+                "created_at": "2026-11-30 13:00:00",
+                "updated_at": "2026-11-30 13:00:00"
+            }
+        ],
+        "password_resets": [
+            {
+                "email": "fixture-admin@koel.test",
+                "token": "$2y$10$lFOtTTL5PCkDEl4qKPq2F.4YGqE71uWZ87Rn5SpO.AWCmkA.dHD3C",
+                "created_at": "2026-11-30 13:00:00"
+            }
+        ]
+    },
+    "views": {
+        "organizations": [
+            {
+                "id": "01m8tmszr2z7m5c9yacnrpt2jc",
+                "name": "Fixture Örg/Ünïcode",
+                "slug": "fixture-org",
+                "owner_id": 1,
+                "created_at": "2026-11-30 12:34:56",
+                "updated_at": "2026-11-30 12:34:56"
+            }
+        ],
+        "users": [
+            {
+                "id": 1,
+                "organization_id": "01m8tmszr2z7m5c9yacnrpt2jc",
+                "public_id": "952483d2-ffcf-4353-a3f6-7ca6d87458b8",
+                "name": "Fixture Admin",
+                "email": "fixture-admin@koel.test",
+                "password_matches": true,
+                "preferences": {
+                    "active_extra_panel_tab": null,
+                    "albums_favorites_only": false,
+                    "albums_sort_field": "name",
+                    "albums_sort_order": "asc",
+                    "albums_view_mode": "table",
+                    "artists_favorites_only": false,
+                    "artists_sort_field": "name",
+                    "artists_sort_order": "desc",
+                    "artists_view_mode": "grid",
+                    "confirm_before_closing": false,
+                    "continuous_playback": false,
+                    "crossfade_duration": 5,
+                    "current_equalizer_preset": {
+                        "id": "eq-1",
+                        "name": "Rock",
+                        "preamp": -1.5,
+                        "gains": [
+                            1.0,
+                            2.0,
+                            3.0,
+                            4.0,
+                            5.0,
+                            4.0,
+                            3.0,
+                            2.0,
+                            1.0,
+                            0.5
+                        ]
+                    },
+                    "detect_duplicate_uploads": true,
+                    "equalizer_presets": [
+                        {
+                            "id": "eq-1",
+                            "name": "Rock",
+                            "preamp": -1.5,
+                            "gains": [
+                                1.0,
+                                2.0,
+                                3.0,
+                                4.0,
+                                5.0,
+                                4.0,
+                                3.0,
+                                2.0,
+                                1.0,
+                                0.5
+                            ]
+                        }
+                    ],
+                    "genres_sort_field": "name",
+                    "genres_sort_order": "asc",
+                    "home_blocks_order": [
+                        "recently-played",
+                        "most-played"
+                    ],
+                    "include_public_media": true,
+                    "lastfm_session_key": "lastfm-session-key",
+                    "listenbrainz_token": "listenbrainz-token",
+                    "lyrics_zoom_level": 1,
+                    "make_uploads_public": true,
+                    "music_playback_speed": 1.25,
+                    "normalize_volume": true,
+                    "podcast_playback_speed": 1.0,
+                    "podcasts_favorites_only": false,
+                    "podcasts_sort_field": "title",
+                    "podcasts_sort_order": "asc",
+                    "radio_stations_favorites_only": false,
+                    "radio_stations_sort_field": "name",
+                    "radio_stations_sort_order": "asc",
+                    "radio_stations_view_mode": "grid",
+                    "repeat_mode": "REPEAT_ALL",
+                    "show_album_art_overlay": true,
+                    "show_now_playing_notification": true,
+                    "show_waveform": true,
+                    "stream_lossless_when_supported": true,
+                    "support_bar_no_bugging": false,
+                    "theme": "violet",
+                    "transcode_on_mobile": true,
+                    "transcode_quality": 320,
+                    "visualizer": "default",
+                    "volume": 3.5
+                },
+                "role": "admin",
+                "is_admin": true,
+                "can_manage_users": true,
+                "invitation_token": null,
+                "invited_at": null,
+                "invited_by_id": null,
+                "avatar": null,
+                "sso_provider": null,
+                "sso_id": null,
+                "subsonic_api_key": "eyJpdiI6ImYvUjYvNGxiRldVTU1HYnJaZUUvclE9PSIsInZhbHVlIjoiUVE1Z0kyTGs4L0JlbUgwQ1JWSkFGLzdmL2M1V1RCU01QVy9YUXVJT2JDU0J1V2ZIbGc0NFpVSmFYUVZIa0ZYcCIsIm1hYyI6IjAyMWZkZDEzNWI1MWYxYzE0ZTlmNTg4OWM2N2ZiMDBmZmE3OGE3MzBmODVlMzlkYWE4Y2E5ZjNlNmRjY2Y0MTEiLCJ0YWciOiIifQ==",
+                "subsonic_api_key_hash": "713454acce09b8fb1fd22d3e7c6a5d610af0d932630ce06474f30655a0566f79",
+                "two_factor_confirmed_at": null,
+                "deletion_requested_at": null,
+                "created_at": "2026-11-30 12:34:56",
+                "updated_at": "2026-11-30 12:34:56"
+            },
+            {
+                "id": 2,
+                "organization_id": "01m8tmszr2z7m5c9yacnrpt2jc",
+                "public_id": "9565903c-3b59-4c1c-9cdb-d3b14316ec13",
+                "name": "Fixture Mänager",
+                "email": "fixture-manager@koel.test",
+                "password_matches": null,
+                "preferences": {
+                    "active_extra_panel_tab": null,
+                    "albums_favorites_only": false,
+                    "albums_sort_field": "name",
+                    "albums_sort_order": "asc",
+                    "albums_view_mode": "grid",
+                    "artists_favorites_only": false,
+                    "artists_sort_field": "name",
+                    "artists_sort_order": "asc",
+                    "artists_view_mode": "grid",
+                    "confirm_before_closing": false,
+                    "continuous_playback": false,
+                    "crossfade_duration": 0,
+                    "current_equalizer_preset": {
+                        "id": null,
+                        "name": "Default",
+                        "preamp": 0.0,
+                        "gains": [
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0
+                        ]
+                    },
+                    "detect_duplicate_uploads": true,
+                    "equalizer_presets": [],
+                    "genres_sort_field": "name",
+                    "genres_sort_order": "asc",
+                    "home_blocks_order": [],
+                    "include_public_media": true,
+                    "lastfm_session_key": null,
+                    "listenbrainz_token": null,
+                    "lyrics_zoom_level": 1,
+                    "make_uploads_public": false,
+                    "music_playback_speed": 1.0,
+                    "normalize_volume": true,
+                    "podcast_playback_speed": 1.0,
+                    "podcasts_favorites_only": false,
+                    "podcasts_sort_field": "title",
+                    "podcasts_sort_order": "asc",
+                    "radio_stations_favorites_only": false,
+                    "radio_stations_sort_field": "name",
+                    "radio_stations_sort_order": "asc",
+                    "radio_stations_view_mode": "grid",
+                    "repeat_mode": "NO_REPEAT",
+                    "show_album_art_overlay": true,
+                    "show_now_playing_notification": true,
+                    "show_waveform": true,
+                    "stream_lossless_when_supported": true,
+                    "support_bar_no_bugging": false,
+                    "theme": "classic",
+                    "transcode_on_mobile": true,
+                    "transcode_quality": 128,
+                    "visualizer": "default",
+                    "volume": 7.0
+                },
+                "role": "manager",
+                "is_admin": false,
+                "can_manage_users": true,
+                "invitation_token": "7b0c2a3e-0000-4000-8000-000000000001",
+                "invited_at": "2026-11-29 13:00:00",
+                "invited_by_id": 1,
+                "avatar": "avatar-of-manager.webp",
+                "sso_provider": "Google",
+                "sso_id": "google-123",
+                "subsonic_api_key": "eyJpdiI6ImRCMzZxVkhDeHR1NURBS0cyeFAzN1E9PSIsInZhbHVlIjoiU0NUQmttRWI1aXRwUTRrNlliYU82REtRdTFQNWo4Y0k5MllBSWFHV0lTckxEVTNTWWNuQXFZdXVHSS9ZTVhOWiIsIm1hYyI6ImQ4MmZmM2Q1OGYzMjAyMTczMTRkZGM3NzJjODZkYmViZWY1ODc3Mzg1ODI1MTcxOWZhNzAyZWRkMTk2ODM4NzIiLCJ0YWciOiIifQ==",
+                "subsonic_api_key_hash": "680c3f0a0f333dec86c535ae6e549a634d4d7a7d2154266b362261d3487be1ba",
+                "two_factor_confirmed_at": "2026-11-30 13:00:00",
+                "deletion_requested_at": "2026-11-30 13:00:00",
+                "created_at": "2026-11-30 13:00:00",
+                "updated_at": "2026-11-30 13:00:00"
+            },
+            {
+                "id": 3,
+                "organization_id": "01m8tmszr2z7m5c9yacnrpt2jc",
+                "public_id": "88f01b0f-3cfa-42ce-86c0-025a3b676f6c",
+                "name": "Fixture Guest",
+                "email": "fixture-guest@koel.test",
+                "password_matches": true,
+                "preferences": {
+                    "active_extra_panel_tab": null,
+                    "albums_favorites_only": false,
+                    "albums_sort_field": "name",
+                    "albums_sort_order": "asc",
+                    "albums_view_mode": "grid",
+                    "artists_favorites_only": false,
+                    "artists_sort_field": "name",
+                    "artists_sort_order": "asc",
+                    "artists_view_mode": "grid",
+                    "confirm_before_closing": false,
+                    "continuous_playback": false,
+                    "crossfade_duration": 0,
+                    "current_equalizer_preset": {
+                        "id": null,
+                        "name": "Old",
+                        "preamp": 2.0,
+                        "gains": [
+                            1.5,
+                            1.5,
+                            1.5,
+                            1.5,
+                            1.5,
+                            1.5,
+                            1.5,
+                            1.5,
+                            1.5,
+                            1.5
+                        ]
+                    },
+                    "detect_duplicate_uploads": true,
+                    "equalizer_presets": [],
+                    "genres_sort_field": "name",
+                    "genres_sort_order": "asc",
+                    "home_blocks_order": [],
+                    "include_public_media": true,
+                    "lastfm_session_key": null,
+                    "listenbrainz_token": null,
+                    "lyrics_zoom_level": 2,
+                    "make_uploads_public": false,
+                    "music_playback_speed": 1.0,
+                    "normalize_volume": true,
+                    "podcast_playback_speed": 1.0,
+                    "podcasts_favorites_only": false,
+                    "podcasts_sort_field": "title",
+                    "podcasts_sort_order": "asc",
+                    "radio_stations_favorites_only": false,
+                    "radio_stations_sort_field": "name",
+                    "radio_stations_sort_order": "asc",
+                    "radio_stations_view_mode": "table",
+                    "repeat_mode": "NO_REPEAT",
+                    "show_album_art_overlay": true,
+                    "show_now_playing_notification": true,
+                    "show_waveform": false,
+                    "stream_lossless_when_supported": true,
+                    "support_bar_no_bugging": false,
+                    "theme": "classic",
+                    "transcode_on_mobile": true,
+                    "transcode_quality": 128,
+                    "visualizer": "default",
+                    "volume": 5.0
+                },
+                "role": "guest",
+                "is_admin": false,
+                "can_manage_users": false,
+                "invitation_token": null,
+                "invited_at": null,
+                "invited_by_id": null,
+                "avatar": null,
+                "sso_provider": null,
+                "sso_id": null,
+                "subsonic_api_key": "eyJpdiI6InplMWNFZ1Vvd1BDZmhRSm9zSVRNaGc9PSIsInZhbHVlIjoiVFlOcS9WTHU5cUxNNUpOMnRrT0xjalNoUEV2SFZKOXBQaTBNaUxEa1JYdHFHUkFRKzZtY2phbUZQWHQvUWJzUyIsIm1hYyI6ImUyMTA3M2Q1MWE1ODFkMmZkYzViNTZkOGEwZDBkYzA4ZTg4Nzk3NjFiM2RhN2YyMTk5NzlhNWI0ZTdjOWNiOGQiLCJ0YWciOiIifQ==",
+                "subsonic_api_key_hash": "98738599fbd16ef4a9106a12c1d7548b35892948fe4b0681f2b8317ba7bc9fb6",
+                "two_factor_confirmed_at": null,
+                "deletion_requested_at": null,
+                "created_at": "2026-11-30 13:00:00",
+                "updated_at": "2026-11-30 13:00:00"
+            },
+            {
+                "id": 4,
+                "organization_id": "01m8tmszr2z7m5c9yacnrpt2jc",
+                "public_id": "3a36fff7-586b-4307-9036-9672029917f8",
+                "name": "Fixture No Role",
+                "email": "fixture-norole@koel.test",
+                "password_matches": true,
+                "preferences": {
+                    "active_extra_panel_tab": null,
+                    "albums_favorites_only": false,
+                    "albums_sort_field": "name",
+                    "albums_sort_order": "asc",
+                    "albums_view_mode": "grid",
+                    "artists_favorites_only": false,
+                    "artists_sort_field": "name",
+                    "artists_sort_order": "asc",
+                    "artists_view_mode": "grid",
+                    "confirm_before_closing": false,
+                    "continuous_playback": false,
+                    "crossfade_duration": 0,
+                    "current_equalizer_preset": {
+                        "id": null,
+                        "name": "Default",
+                        "preamp": 0.0,
+                        "gains": [
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0
+                        ]
+                    },
+                    "detect_duplicate_uploads": true,
+                    "equalizer_presets": [],
+                    "genres_sort_field": "name",
+                    "genres_sort_order": "asc",
+                    "home_blocks_order": [],
+                    "include_public_media": true,
+                    "lastfm_session_key": null,
+                    "listenbrainz_token": null,
+                    "lyrics_zoom_level": 1,
+                    "make_uploads_public": false,
+                    "music_playback_speed": 1.0,
+                    "normalize_volume": true,
+                    "podcast_playback_speed": 1.0,
+                    "podcasts_favorites_only": false,
+                    "podcasts_sort_field": "title",
+                    "podcasts_sort_order": "asc",
+                    "radio_stations_favorites_only": false,
+                    "radio_stations_sort_field": "name",
+                    "radio_stations_sort_order": "asc",
+                    "radio_stations_view_mode": "grid",
+                    "repeat_mode": "NO_REPEAT",
+                    "show_album_art_overlay": true,
+                    "show_now_playing_notification": true,
+                    "show_waveform": true,
+                    "stream_lossless_when_supported": true,
+                    "support_bar_no_bugging": false,
+                    "theme": "classic",
+                    "transcode_on_mobile": true,
+                    "transcode_quality": 128,
+                    "visualizer": "default",
+                    "volume": 7.0
+                },
+                "role": "user",
+                "is_admin": false,
+                "can_manage_users": false,
+                "invitation_token": null,
+                "invited_at": null,
+                "invited_by_id": null,
+                "avatar": null,
+                "sso_provider": null,
+                "sso_id": null,
+                "subsonic_api_key": "eyJpdiI6IlpBTEw2UUtHUTFuNG9McmpyN0RSTGc9PSIsInZhbHVlIjoiejNERDMrMkEyYjBjWElJaDhpMGVYc0o3R01abEUrdnl0Ym1TUklGY29rL3RqUHkzdW9wTVdUVDBpT2RYQlZ1aCIsIm1hYyI6Ijg0ZDc0OTY3NGNhYTZkOWQyMWRkNTA2OWQ0NWY1NTFlOTMxMjM5NzFhYTI0NmM0Yzk3NTQ1ZGRhNTVmNjI0YzQiLCJ0YWciOiIifQ==",
+                "subsonic_api_key_hash": "c3c04c84eebdd153c3c08ea48a07207fb051c7a40e3b3b098d9d44c10c271f35",
+                "two_factor_confirmed_at": null,
+                "deletion_requested_at": null,
+                "created_at": "2026-11-30 13:00:00",
+                "updated_at": "2026-11-30 13:00:00"
+            }
+        ],
+        "settings": [
+            {
+                "id": 2,
+                "organization_id": "01m8tmszr2z7m5c9yacnrpt2jc",
+                "key": "fixture_string",
+                "value": "https://example.com/ünïcode"
+            },
+            {
+                "id": 3,
+                "organization_id": null,
+                "key": "fixture_array",
+                "value": {
+                    "a": 1,
+                    "b": [
+                        true,
+                        null,
+                        1.5,
+                        2
+                    ]
+                }
+            },
+            {
+                "id": 4,
+                "organization_id": "01m8tmszr2z7m5c9yacnrpt2jc",
+                "key": "fixture_float",
+                "value": 2
+            }
+        ],
+        "personal_access_tokens": [
+            {
+                "id": 1,
+                "tokenable_type": "App\\Models\\User",
+                "tokenable_id": 1,
+                "name": "Fixture token",
+                "token": "3446945ec2583fc08bcd221cd1995d83017f3758fbe1fb2933529ca3a0f276d8",
+                "abilities": [
+                    "read",
+                    "write"
+                ],
+                "can_write": true,
+                "last_used_at": null,
+                "expires_at": "2026-12-01 13:00:00",
+                "created_at": "2026-11-30 13:00:00"
+            },
+            {
+                "id": 2,
+                "tokenable_type": "App\\Models\\User",
+                "tokenable_id": 1,
+                "name": "Fixture wildcard token",
+                "token": "21ec71d24b3bc073542b90851c5d3a5268c6cbf1c35e35f3f45096a94ccda66c",
+                "abilities": [
+                    "*"
+                ],
+                "can_write": true,
+                "last_used_at": "2026-11-30 13:00:00",
+                "expires_at": null,
+                "created_at": "2026-11-30 13:00:00"
+            }
+        ],
+        "passkeys": [
+            {
+                "id": 1,
+                "user_id": 1,
+                "name": "Fixture passkey",
+                "credential_id": "credential-1",
+                "credential": {
+                    "aaguid": "00000000-0000-0000-0000-000000000000",
+                    "publicKey": "pk/ü",
+                    "counter": 3
+                },
+                "last_used_at": null,
+                "created_at": "2026-11-30 13:00:00"
+            }
+        ],
+        "licenses": [
+            {
+                "id": 1,
+                "key": "eyJpdiI6IlA4Vm9aUER0cHA0MDgrWDZaRHhhYUE9PSIsInZhbHVlIjoiVGFHVGowS3ZTbXRqQm4vcjBqV3pCY01DUjNLT015RkN1Zm56UitWZC9ETT0iLCJtYWMiOiJkMmI4MDI5MDUwMjQwZGNjOWI1YjdjODk0MDRkOWY5YzE2YTIxNDY2ZjdmMWI3YjE5Nzg4ZTk3YzcwMmQwYmMzIiwidGFnIjoiIn0=",
+                "hash": "fixture-license-hash",
+                "instance": {
+                    "id": "instance-1",
+                    "name": "Koel Plus",
+                    "created_at": "2024-01-05 10:26:51"
+                },
+                "meta": {
+                    "customer_id": "42",
+                    "customer_name": "Fixture Cüstomer",
+                    "customer_email": "customer@koel.test"
+                },
+                "expires_at": "2027-11-30 13:00:00",
+                "created_at": "2026-11-30 13:00:00"
+            }
+        ],
+        "themes": [
+            {
+                "id": "01m8tmszzya1ay6jr1kb40tbg7",
+                "user_id": 1,
+                "name": "Fixture Theme",
+                "thumbnail": "thumbnail.webp",
+                "properties": {
+                    "fg_color": "#ffffff",
+                    "bg_color": "#000000",
+                    "bg_image": "background.webp",
+                    "highlight_color": "#ff0000",
+                    "font_family": "Inter, sans",
+                    "font_size": 14.5
+                },
+                "created_at": "2026-11-30 13:00:00"
+            },
+            {
+                "id": "01m8tmt0007r3368v7v8ga1x4f",
+                "user_id": 1,
+                "name": "Fixture Plain Theme",
+                "thumbnail": null,
+                "properties": {
+                    "fg_color": "",
+                    "bg_color": "#123456",
+                    "bg_image": "",
+                    "highlight_color": "",
+                    "font_family": "",
+                    "font_size": 13.0
+                },
+                "created_at": "2026-11-30 13:00:00"
+            }
+        ],
+        "audits": [
+            {
+                "id": 1,
+                "user_type": "App\\Models\\User",
+                "user_id": 1,
+                "event": "updated",
+                "auditable_type": "App\\Models\\User",
+                "auditable_id": "2",
+                "old_values": {
+                    "name": "Old Näme"
+                },
+                "new_values": {
+                    "name": "Fixture Mänager",
+                    "url": "https://example.com/a"
+                },
+                "url": "https://koel.test/api/users/1",
+                "ip_address": "10.0.0.1",
+                "user_agent": "Mozilla/5.0",
+                "tags": null,
+                "created_at": "2026-11-30 13:00:00"
+            }
+        ],
+        "password_resets": [
+            {
+                "email": "fixture-admin@koel.test",
+                "token_matches": true,
+                "created_at": "2026-11-30 13:00:00"
+            }
+        ]
+    }
+}
