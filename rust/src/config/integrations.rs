@@ -48,6 +48,10 @@ pub struct ITunes {
     /// Fixed in PHP; no env var sets it.
     #[env(with = itunes_affiliate_id)]
     pub affiliate_id: String,
+    /// Fixed in PHP. `ITUNES_ENDPOINT` replaces it only so the parity check's fixture server can answer the
+    /// Apple Podcasts lookup; `verify/php-router.php` gives PHP the same variable there.
+    #[env("ITUNES_ENDPOINT", default = "https://itunes.apple.com")]
+    pub endpoint: String,
 }
 
 #[derive(Clone, Debug, Section)]

@@ -425,8 +425,10 @@ class Environment:
         return ports
 
     def _start_php(self, label: str, port: int) -> None:
-        # variables_order=EGPCS fills $_ENV, where Laravel looks for LARAVEL_STORAGE_PATH.
-        cmd = ["php", "-d", "variables_order=EGPCS", "-S", f"127.0.0.1:{port}", "-t", "public", "server.php"]
+        # variables_order=EGPCS fills $_ENV, where Laravel looks for LARAVEL_STORAGE_PATH. verify/php-router.php sets
+        # the configuration the podcast cases need that koel's .env cannot (ITUNES_ENDPOINT).
+        router = str(ROOT / "php-router.php") if "ITUNES_ENDPOINT" in self.extra_env else "server.php"
+        cmd = ["php", "-d", "variables_order=EGPCS", "-S", f"127.0.0.1:{port}", "-t", "public", router]
         self._spawn(label, cmd, LEGACY, self.php_env())
 
     def _start_rust(self, label: str, port: int, upstream: int) -> None:
@@ -1211,6 +1213,15 @@ def main() -> int:
     if any((c.env or {}).get("LISTENBRAINZ_API_ENDPOINT") == LISTENBRAINZ_ENV["LISTENBRAINZ_API_ENDPOINT"]
            for c in cases):
         fake_listenbrainz()
+    # The podcast feed, iTunes and radio servers (#98). The seeded podcasts and stations point at them, so every
+    # run starts them: a foundation case that streams a station then gets the same audio on both sides.
+    import fixture_servers
+    try:
+        fixture_servers.start()
+    except (RuntimeError, OSError) as e:
+        if any(c.name.startswith("podcasts/") for c in cases):
+            raise
+        log(f"warning: no podcast and radio fixture servers: {e}")
     try:
         ports = env.start()
         if args.serve:

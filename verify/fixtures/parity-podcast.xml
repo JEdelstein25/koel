@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The seeded subscribed podcast's feed (verify/fixture_servers.py serves it with {{base}} filled in). The channel
+     has no pubDate or lastBuildDate, so a refresh always syncs: episode 1 is seeded already, 3 and 5 are new, and 4's
+     enclosure is a private address that both backends skip. -->
+<rss version="2.0"
+     xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"
+     xmlns:podcast="https://podcastindex.org/namespace/1.0">
+    <channel>
+        <title>Parity Podcast Feed</title>
+        <link>{{base}}/</link>
+        <description><![CDATA[A feed for the <b>parity</b> check — with non-ASCII ünïcödé]]></description>
+        <language>en-GB</language>
+        <itunes:author>Parity Author</itunes:author>
+        <itunes:image href="{{base}}/cover.png"/>
+        <itunes:explicit>yes</itunes:explicit>
+        <itunes:category text="Music">
+            <itunes:category text="Music Commentary"/>
+        </itunes:category>
+        <copyright>Parity © 2026</copyright>
+
+        <item>
+            <title>Parity Episode 1</title>
+            <guid isPermaLink="false">parity-episode-1</guid>
+            <enclosure url="{{base}}/cors/episode-1.mp3" length="8572" type="audio/mpeg"/>
+            <pubDate>Mon, 30 Nov 2026 08:00:00 +0000</pubDate>
+        </item>
+        <item>
+            <title>Parity Episode 3</title>
+            <description>The third episode</description>
+            <guid isPermaLink="false">parity-episode-3</guid>
+            <enclosure url="{{base}}/cors/redirect/episode-3.mp3" length="8572" type="audio/mpeg"/>
+            <pubDate>Tue, 01 Dec 2026 08:30:00 -0500</pubDate>
+            <itunes:duration>00:01:05</itunes:duration>
+            <itunes:episode>3</itunes:episode>
+            <itunes:episodeType>full</itunes:episodeType>
+            <itunes:image href="{{base}}/episode-3.png"/>
+            <link>{{base}}/episodes/3</link>
+        </item>
+        <item>
+            <title>Parity Episode 4</title>
+            <guid isPermaLink="false">parity-episode-4</guid>
+            <enclosure url="http://10.0.0.1/episode-4.mp3" length="1" type="audio/mpeg"/>
+            <pubDate>Tue, 01 Dec 2026 09:00:00 +0000</pubDate>
+        </item>
+        <item>
+            <title>Épisode cinq &amp; „quotes“</title>
+            <description><![CDATA[<p>HTML <em>description</em></p>]]></description>
+            <guid>{{base}}/episodes/5</guid>
+            <enclosure url="{{base}}/episode-5.mp3" length="8572" type="audio/mpeg"/>
+            <pubDate>Wed, 02 Dec 2026 00:00:00 GMT</pubDate>
+            <itunes:duration>125</itunes:duration>
+            <itunes:explicit>true</itunes:explicit>
+        </item>
+    </channel>
+</rss>

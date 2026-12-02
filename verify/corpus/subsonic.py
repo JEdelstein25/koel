@@ -312,7 +312,8 @@ CASES = [
     subsonic("getPodcasts", user="alice", name="getPodcasts/as alice"),
     *formats("getNewestPodcasts", {"count": 1}),
     subsonic("getNewestPodcasts", {"count": 0}, name="getNewestPodcasts/count zero"),
-    write("refreshPodcasts", {}, {"podcasts": [], "songs": ["id"]}, "unreachable feeds"),
+    # The seeded feeds are on #98's fixture servers, so a refresh syncs new episodes (generated IDs, sync times).
+    write("refreshPodcasts", {}, {"podcasts": ["last_synced_at"], "songs": ["id", "mtime"]}, "syncs feeds"),
     write("createPodcastChannel", {"url": "http://127.0.0.1:8401/new.xml"}, {"podcasts": ["id"]}, "private address"),
     write("createPodcastChannel", {"url": "not a url"}, {"podcasts": ["id"]}, "invalid url"),
     write("createPodcastChannel", {}, {"podcasts": ["id"]}, "missing url"),

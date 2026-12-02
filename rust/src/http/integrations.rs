@@ -18,7 +18,7 @@ pub mod musicbrainz;
 use laravel::http::Method;
 use laravel::http::client::{self, Error, PendingRequest, Response};
 
-use crate::config::integrations::{IPinfo, ListenBrainz, MusicBrainz, Ticketmaster};
+use crate::config::integrations::{IPinfo, ITunes, ListenBrainz, MusicBrainz, Ticketmaster};
 use crate::helpers::koel_user_agent;
 
 /// Which responses [`Connector::send`] turns into [`Error::Status`].
@@ -133,7 +133,7 @@ impl Connector {
     }
 
     pub fn itunes() -> Self {
-        Self::new("https://itunes.apple.com", Throws::OnErrors)
+        Self::new(&laravel::config().section::<ITunes>().endpoint, Throws::OnErrors)
     }
 
     pub fn ticketmaster() -> Self {

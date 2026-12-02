@@ -152,8 +152,10 @@ CASES = [
     Case(PLAY, query={"t": "1|wrong"}, auth=None, env=NO_DEBUG, expect=401, name="stream with a wrong token"),
     Case(PLAY, query={"t": "{{token.admin}}"}, compare="status", name="stream with an api token"),
     Case("/play/01a2366f-0000-7000-8000-000000000000", query=AUDIO, env=NO_DEBUG, name="stream an unknown song"),
-    # Episode URLs point at loopback, which koel refuses to fetch or redirect to: PHP answers 500.
-    Case("/play/{{episode.1}}", query=AUDIO, compare="status", name="stream an episode on an unsafe host"),
+    # An episode URL on loopback, which koel refuses to fetch or redirect to: PHP answers 500. Episodes on the
+    # podcasts corpus's fixture host (#98) redirect or stream; see podcasts/play/*.
+    Case("/play/{{episode.1}}", query=AUDIO, compare="status", name="stream an episode on an unsafe host",
+         sql=["UPDATE songs SET path = 'http://127.0.0.1:8401/episode-1.mp3' WHERE id = '{{episode.1}}'"]),
 
     # ---------------------------------------------------------------- downloads
     Case("/download/songs", query={"songs[]": "{{song.file.full}}", **AUDIO}, compare="bytes",

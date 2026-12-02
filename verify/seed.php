@@ -500,11 +500,15 @@ app(UserService::class)->updatePreferences($admin, static fn (UserPreferences $p
 ]]));
 $m['equalizer_preset.admin'] = 'parity-equalizer-preset';
 
-// Podcasts and radio. Feed URLs point at a fixture host nothing serves yet (see AGENTS.md).
+// Podcasts and radio. Feeds, episodes and streams live on verify/fixture_servers.py's public fixture address (#98).
+// Both podcasts were last synced two days ago, so subscribing to the unsubscribed one checks its Last-Modified.
+$feeds = 'http://11.0.0.1:8401';
+$radio = 'http://11.0.0.1:8402';
 $podcast = Podcast::factory()->create([
     'title' => 'Parity Podcast',
-    'url' => 'http://127.0.0.1:8401/podcast.xml',
+    'url' => "$feeds/parity.xml",
     'added_by' => $admin->id,
+    'last_synced_at' => now()->subDays(2),
 ]);
 $admin->podcasts()->attach($podcast);
 foreach ([1, 2] as $n) {
@@ -514,7 +518,8 @@ foreach ([1, 2] as $n) {
             'podcast_id' => $podcast->id,
             'title' => "Parity Episode $n",
             'episode_guid' => "parity-episode-$n",
-            'path' => "http://127.0.0.1:8401/episode-$n.mp3",
+            // Episode 1's host allows CORS, so koel sends players there; episode 2's doesn't, so koel streams it.
+            'path' => $n === 1 ? "$feeds/cors/episode-1.mp3" : "$feeds/episode-2.mp3",
             'created_at' => now()->subDays(3 - $n),
         ]);
     $m["episode.$n"] = $episode->id;
@@ -522,20 +527,21 @@ foreach ([1, 2] as $n) {
 $m['podcast.subscribed'] = $podcast->id;
 $m['podcast.unsubscribed'] = Podcast::factory()->create([
     'title' => 'Unsubscribed Podcast',
-    'url' => 'http://127.0.0.1:8401/other.xml',
+    'url' => "$feeds/other.xml",
     'added_by' => $admin->id,
+    'last_synced_at' => now()->subDays(2),
 ])->id;
 
 $m['radio.admin_public'] = RadioStation::factory()->create([
     'user_id' => $admin->id,
     'name' => 'Parity FM',
-    'url' => 'http://127.0.0.1:8402/stream',
+    'url' => "$radio/stream",
     'is_public' => true,
 ])->id;
 $m['radio.alice_private'] = RadioStation::factory()->create([
     'user_id' => $users['alice']->id,
     'name' => 'Alice Radio',
-    'url' => 'http://127.0.0.1:8402/alice',
+    'url' => "$radio/alice",
     'is_public' => false,
 ])->id;
 
