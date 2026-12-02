@@ -1,5 +1,5 @@
-//! The song list, lookup and editing routes: `SongController` (index, show, update),
-//! `FetchSongsByIdsController`, `FetchSongsForQueueController`, `AlbumSongController`,
+//! The song list, lookup, editing and deletion routes: `SongController` (index, show, update,
+//! destroy), `FetchSongsByIdsController`, `FetchSongsForQueueController`, `AlbumSongController`,
 //! `ArtistSongController`, `PublicizeSongsController` and `PrivatizeSongsController`.
 //!
 //! Every query gets the user and the edition explicitly, through a [`Viewer`].
@@ -368,6 +368,32 @@ fn php_int(value: &Value) -> i64 {
         Value::String(text) => php::intval(text),
         value => php::int(value),
     }
+}
+
+/// `DeleteSongsRequest`, whose rules [`destroy`] checks the way PHP does.
+#[laravel::input]
+#[validate(authenticated)]
+pub struct DeleteSongs {
+    songs: Option<Value>,
+}
+
+/// `DELETE api/songs {songs}`: deletes the songs (`songs: [required, array, exists:songs,id where
+/// podcast_id is null]`) after authorizing `delete` on each regardless of access, and answers 204.
+pub async fn destroy(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<Response> {
+    let input: DeleteSongs = request.validate().await?;
+    let mut errors = InvalidInput::new();
+    let episodes_excluded = db::table("songs").filter(col("podcast_id").is_null());
+    let Some(ids) = validate_song_ids(input.songs, episodes_excluded, &mut errors).await? else {
+        return Err(errors.into());
+    };
+
+    for song in songs::get_many_regardless_of_access(ids.clone()).await? {
+        user.authorize(SongPolicy::delete, &song).await?;
+    }
+
+    song_service::delete_songs(&ids).await?;
+
+    Ok(NoContent.into_response())
 }
 
 /// `PUT api/songs/publicize {songs}` (Plus): makes the user's songs public; 403 when one isn't

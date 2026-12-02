@@ -100,6 +100,7 @@ pub fn routes(route: &mut Router, config: &Config) {
         route.get("/genres/{genre}/songs/queue", genres::queue);
         route.get("/songs", songs::index);
         route.put("/songs", songs::update);
+        route.delete("/songs", songs::destroy);
         route.post("/songs/by-ids", songs::by_ids);
         route.get("/queue/fetch", songs::queue);
         route.get("/albums/{album}/songs", songs::album);

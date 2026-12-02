@@ -332,6 +332,59 @@ VISIBILITY = [
 ]
 
 
+# ------------------------------------------------------------------------------------------------ song deletion (#219)
+
+# What a deletion changes: the songs and what cascades from them, the albums, artists and genres it prunes, and the
+# rows that point at songs without a foreign key (favorites and ratings stay, as in PHP).
+DELETE_ROWS = {"songs": [], "albums": [], "artists": [], "genres": [], "genre_song": [], "transcodes": [],
+               "interactions": [], "plays": [], "playlist_song": [], "hidden_songs": [], "favorites": [],
+               "ratings": [], "folders": []}
+
+
+def song_delete(name: str, songs: Any, auth: str | None = "admin", **kw: Any) -> Case:
+    kw.setdefault("rows", DELETE_ROWS)
+    # 403s and 500s carry PHP's trace in debug mode.
+    kw.setdefault("env", NO_DEBUG)
+    body = {} if songs is MISSING else {"songs": songs}
+    return Case("/api/songs", method="DELETE", auth=auth, json=body, name=f"delete/{name}", **kw)
+
+
+DELETES = [
+    song_delete("songs", ids("motor", "noyear")),
+    song_delete("a song in a playlist, with plays, favorites and a rating", ids("sigur")),
+    song_delete("the last song of an album whose artist has another", ids("motor")),
+    song_delete("both songs of an artist's albums", ids("motor", "motor_remorse")),
+    song_delete("a compilation song", ids("various_sigur")),
+    song_delete("every compilation song, removing Various Artists", ids("various_sigur", "various_motor")),
+    song_delete("the last song of a genre", ids("sakamoto"), sql=[JAZZ_ONLY_ON_SAKAMOTO]),
+    song_delete("a scanned song with a transcode", ["{{song.file.full}}"]),
+    song_delete("the same song twice", ids("motor", "motor")),
+    song_delete("own private song", ids("alice_private"), auth="alice"),
+    song_delete("own songs as a manager", ids("bob_public", "bob_private"), auth="bob"),
+    song_delete("song of another user", ids("bob_public"), auth="alice"),
+    song_delete("private song of another user as admin", ids("alice_private")),
+    song_delete("own and another user's songs", ids("alice_private", "bob_private"), auth="alice"),
+    song_delete("song of another organization", ids("carol")),
+    song_delete("as another organization's admin", ids("motor"), auth="carol"),
+    song_delete("as a guest user", ids("motor"), auth="gina"),
+    song_delete("unauthenticated 401", ids("motor"), auth=None),
+    song_delete("an episode 422", ["{{episode.1}}"]),
+    song_delete("an unknown song 422", [UNKNOWN]),
+    song_delete("a known and an unknown song 422", [*ids("motor"), UNKNOWN]),
+    song_delete("without songs 422", MISSING),
+    song_delete("with an empty list 422", []),
+    song_delete("with null 422", None),
+    song_delete("with songs as text 422", "{{song.motor}}"),
+    song_delete("with songs as an object", {"x": "{{song.motor}}", "y": "{{song.noyear}}"}),
+    song_delete("with a list of one list", [ids("motor")]),
+    song_delete("with two lists 500", [ids("motor"), ids("noyear")]),
+    song_delete("with a number", [1]),
+    song_delete("with true", [True]),
+    Case("/api/songs", method="DELETE", form={"songs[]": "{{song.motor}}"}, env=NO_DEBUG, rows=DELETE_ROWS,
+         name="delete/a form body"),
+]
+
+
 # ------------------------------------------------------------------------------------------------ album and artist edits
 
 # A 2×2 PNG, as the edit forms send a cover or an image.
@@ -745,14 +798,11 @@ CASES = [
     *ALBUM_EDITS,
     *ARTIST_EDITS,
     *VISIBILITY,
-    Case("/api/songs", method="DELETE", json={"songs": ["{{song.motor}}", "{{song.noyear}}"]},
-         name="delete/songs", rows={"songs": [], "albums": [], "artists": [], "interactions": []}),
-    Case("/api/songs", method="DELETE", auth="alice", json={"songs": ["{{song.bob_public}}"]},
-         name="delete/song of another user 403", rows={"songs": []}),
+    *DELETES,
 ]
 
 # Routes Rust serves aren't passed through, so --strict leaves out the headers only the frameworks differ in.
-RUST_SERVED = ("browse folders/", "browse songs/", "songs in folder/", "songs by folders/")
+RUST_SERVED = ("browse folders/", "browse songs/", "songs in folder/", "songs by folders/", "delete/")
 for _case in CASES:
     if (_case.name or "").startswith(RUST_SERVED):
         _case.ignore_headers = RUST_FRAMEWORK_HEADERS

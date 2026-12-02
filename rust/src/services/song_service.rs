@@ -1,7 +1,7 @@
 //! `App\Services\SongService` and `App\Services\Concerns\ScansAndStoresSong`: turning a scanned
 //! file into library rows (`createOrUpdateSongFromScan` and its helpers), editing songs
-//! (`updateSongs`), changing their visibility (`markSongsAsPublic`, `markSongsAsPrivate`), and
-//! `fillMissingFileSize`.
+//! (`updateSongs`), changing their visibility (`markSongsAsPublic`, `markSongsAsPrivate`),
+//! deleting songs (`deleteSongs`, `deleteSongsByUser`), and `fillMissingFileSize`.
 
 use std::path::Path;
 
@@ -9,15 +9,19 @@ use laravel::db::{self, col};
 use laravel::model::update;
 
 use crate::enums::SongStorageType;
+use crate::events::LibraryChanged;
 use crate::helpers::{html_entity_decode, php, sort_title};
+use crate::jobs::{self, DeleteSongFiles, DeleteTranscodeFiles};
 use crate::media::image::ImageStorage;
 use crate::media::scanning::cache::ScannerCache;
 use crate::media::scanning::configuration::ScanConfiguration;
 use crate::media::scanning::tags::{FileScanner, ScanInformation};
-use crate::models::{Album, Artist, Song, User};
+use crate::media::storage::SongFileInfo;
+use crate::models::{Album, Artist, Song, Transcode, User};
 use crate::queries::Viewer;
 use crate::repositories::songs::{self, SongRow};
 use crate::services::media_browser::MediaBrowser;
+use crate::services::transcoding::TranscodeFileInfo;
 use crate::services::{album_service, library_manager, library_summary_service, license};
 
 /// The keys that go with an ignored tag on a rescan: ignoring `artist` keeps the artist's
@@ -692,6 +696,96 @@ fn genre_equals(current: &str, genres: &str) -> bool {
     let names = names.join(", ");
 
     (current.is_empty() && names.is_empty()) || current == names
+}
+
+const DELETION_BATCH_SIZE: usize = 500;
+
+/// `deleteSongsByUser`: deletes every song the user owns, as [`delete_songs`] does. User deletion
+/// calls it (after [`library_manager::hand_over_scanned_library_of_user`] in Plus).
+///
+/// # Errors
+///
+/// Fails when the database fails or a file deletion job can't be queued.
+pub async fn delete_songs_by_user(user: &User) -> laravel::Result<()> {
+    let ids: Vec<String> = db::table("songs")
+        .filter(col("owner_id").eq(user.id))
+        .order_by("id")
+        .pluck("id")
+        .await?;
+
+    delete_songs_in_batches(ids.into_iter().map(|id| db::Value::Text(Some(id.into()))).collect()).await
+}
+
+/// `deleteSongs`: deletes the songs with these ids (bound as given, as PHP's `whereKey` binds
+/// them) in batches of 500. For each batch it deletes the rows (the database cascades to their
+/// transcodes, genres, playlist entries and plays), prunes the albums and artists the songs left
+/// empty and every empty genre, then queues [`DeleteSongFiles`] for the files and
+/// [`DeleteTranscodeFiles`] for any transcodes. When it deleted anything, it fires
+/// [`LibraryChanged`] once, which prunes the library and invalidates its summaries.
+///
+/// Both jobs go to Rust's own queue, so a PHP worker never deletes the same files.
+///
+/// # Errors
+///
+/// Fails when the database fails or a job can't be queued (or, run inline, fails).
+pub async fn delete_songs(ids: &[db::Value<'static>]) -> laravel::Result<()> {
+    delete_songs_in_batches(ids.to_vec()).await
+}
+
+async fn delete_songs_in_batches(ids: Vec<db::Value<'static>>) -> laravel::Result<()> {
+    let mut deleted = 0;
+    for batch in ids.chunks(DELETION_BATCH_SIZE) {
+        deleted += delete_songs_and_queue_file_removal(batch).await?;
+    }
+
+    if deleted > 0 {
+        LibraryChanged.dispatch().await?;
+    }
+
+    Ok(())
+}
+
+async fn delete_songs_and_queue_file_removal(ids: &[db::Value<'static>]) -> laravel::Result<u64> {
+    // The rows (and, by cascade, their transcodes) go away, so read what the files' removal needs
+    // first.
+    let songs = Song::query().filter(col("songs.id").is_in(ids.to_vec())).get().await?;
+    let transcode_files: Vec<TranscodeFileInfo> = Transcode::query()
+        .filter(col("song_id").is_in(ids.to_vec()))
+        .get()
+        .await?
+        .into_iter()
+        .filter_map(|transcode| {
+            let song = songs.iter().find(|song| song.id == transcode.song_id)?;
+            Some(TranscodeFileInfo {
+                location: transcode.location,
+                storage: song.storage,
+            })
+        })
+        .collect();
+
+    if songs.is_empty() {
+        return Ok(0);
+    }
+
+    let song_ids: Vec<String> = songs.iter().map(|song| song.id.to_string()).collect();
+    let deleted = db::table("songs").filter(col("id").is_in(song_ids)).delete().await?;
+    if deleted == 0 {
+        return Ok(0);
+    }
+
+    library_manager::prune_albums_and_artists_of_songs(&songs).await?;
+    library_manager::prune_empty_genres().await?;
+
+    jobs::dispatch(DeleteSongFiles {
+        files: songs.iter().map(SongFileInfo::from_song).collect(),
+    })
+    .await?;
+
+    if !transcode_files.is_empty() {
+        jobs::dispatch(DeleteTranscodeFiles { files: transcode_files }).await?;
+    }
+
+    Ok(deleted)
 }
 
 /// `markSongsAsPublic`.

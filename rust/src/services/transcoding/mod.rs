@@ -47,6 +47,13 @@ impl PreviewSection {
     }
 }
 
+/// `App\Values\Transcoding\TranscodeFileInfo`: a transcode's location and its song's storage.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TranscodeFileInfo {
+    pub location: String,
+    pub storage: SongStorageType,
+}
+
 /// The strategy `TranscodeStrategyFactory::make` picks for a storage type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TranscodingStrategy {

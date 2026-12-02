@@ -154,7 +154,7 @@ const SERVED_BY_RUST: &[(&str, &[Method])] = &[
     ("/api/broadcasting/auth", &[Method::POST]),
     ("/api/songs/{song}/waveform", &[Method::GET]),
     ("/api/embed-options", &[Method::POST]),
-    ("/api/songs", &[Method::GET, Method::PUT]),
+    ("/api/songs", &[Method::GET, Method::PUT, Method::DELETE]),
     ("/api/songs/publicize", &[Method::PUT]),
     ("/api/songs/privatize", &[Method::PUT]),
     // `songs/{song}` also matches PHP's other `songs/*` paths, such as `POST songs/hide`.

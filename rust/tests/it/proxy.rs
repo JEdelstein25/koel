@@ -115,7 +115,7 @@ async fn php_keeps_its_paths_and_methods_beside_the_song_routes() {
         ("POST", "/api/songs/publicize"),
         ("GET", "/api/songs/privatize"),
         ("POST", "/api/songs"),
-        ("DELETE", "/api/songs"),
+        ("PATCH", "/api/songs"),
         ("GET", "/api/songs/by-ids"),
         ("POST", "/api/queue/fetch"),
         ("POST", "/api/albums/some-album/songs"),
