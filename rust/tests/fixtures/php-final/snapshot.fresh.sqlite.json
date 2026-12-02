@@ -1,0 +1,4838 @@
+{
+  "engine": "sqlite",
+  "seed_rows": {
+    "migrations": [
+      {
+        "batch": 1,
+        "id": 1,
+        "migration": "2014_10_12_000000_create_users_table"
+      },
+      {
+        "batch": 1,
+        "id": 10,
+        "migration": "2015_12_18_072523_add_preferences_to_users_table"
+      },
+      {
+        "batch": 1,
+        "id": 100,
+        "migration": "2026_07_11_114156_add_parent_id_to_playlist_folders_table"
+      },
+      {
+        "batch": 1,
+        "id": 101,
+        "migration": "2026_09_11_170000_add_mbid_to_songs_albums_and_artists_tables"
+      },
+      {
+        "batch": 1,
+        "id": 102,
+        "migration": "2026_09_15_090000_encrypt_integration_tokens_in_user_preferences"
+      },
+      {
+        "batch": 1,
+        "id": 103,
+        "migration": "2026_09_19_120000_give_organizations_an_owner"
+      },
+      {
+        "batch": 1,
+        "id": 104,
+        "migration": "2026_09_24_171015_make_organization_slug_optional"
+      },
+      {
+        "batch": 1,
+        "id": 105,
+        "migration": "2026_09_27_100000_scope_settings_to_organizations"
+      },
+      {
+        "batch": 1,
+        "id": 106,
+        "migration": "2026_09_27_100100_move_ai_settings_into_the_default_organization"
+      },
+      {
+        "batch": 1,
+        "id": 107,
+        "migration": "2026_09_27_120000_move_branding_into_the_default_organization"
+      },
+      {
+        "batch": 1,
+        "id": 108,
+        "migration": "2026_09_30_100000_create_encyclopedia_cache_table"
+      },
+      {
+        "batch": 1,
+        "id": 109,
+        "migration": "2026_10_02_065658_create_song_analyses_table"
+      },
+      {
+        "batch": 1,
+        "id": 11,
+        "migration": "2015_12_22_092542_add_image_to_artists_table"
+      },
+      {
+        "batch": 1,
+        "id": 110,
+        "migration": "2026_10_08_203918_create_passkeys_table"
+      },
+      {
+        "batch": 1,
+        "id": 111,
+        "migration": "2026_10_09_152143_create_plays_table"
+      },
+      {
+        "batch": 1,
+        "id": 112,
+        "migration": "2026_10_10_093327_add_album_and_artist_indexes_to_postgresql"
+      },
+      {
+        "batch": 1,
+        "id": 113,
+        "migration": "2026_10_10_142907_add_description_to_artists_and_albums"
+      },
+      {
+        "batch": 1,
+        "id": 114,
+        "migration": "2026_10_11_141829_index_foreign_keys_on_postgresql"
+      },
+      {
+        "batch": 1,
+        "id": 115,
+        "migration": "2026_10_12_174025_add_created_at_index_to_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 116,
+        "migration": "2026_10_12_174834_index_foreign_keys_missing_an_index"
+      },
+      {
+        "batch": 1,
+        "id": 117,
+        "migration": "2026_10_13_000000_add_path_hash_to_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 118,
+        "migration": "2026_10_14_185744_add_sort_and_duplicate_check_indexes"
+      },
+      {
+        "batch": 1,
+        "id": 119,
+        "migration": "2026_10_14_193128_add_public_owner_index_to_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 12,
+        "migration": "2016_03_20_134512_add_track_into_songs"
+      },
+      {
+        "batch": 1,
+        "id": 120,
+        "migration": "2026_10_14_214416_add_artist_album_index_to_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 121,
+        "migration": "2026_10_14_220907_add_small_cover_to_albums_table"
+      },
+      {
+        "batch": 1,
+        "id": 122,
+        "migration": "2026_10_14_221210_add_case_insensitive_text_indexes_to_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 123,
+        "migration": "2026_10_14_223913_add_playlist_position_index_to_playlist_song_table"
+      },
+      {
+        "batch": 1,
+        "id": 124,
+        "migration": "2026_10_14_225323_add_sort_and_id_indexes_to_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 125,
+        "migration": "2026_10_14_225757_add_deletion_requested_at_to_users_table"
+      },
+      {
+        "batch": 1,
+        "id": 126,
+        "migration": "2026_10_14_231331_create_scanned_files_table"
+      },
+      {
+        "batch": 1,
+        "id": 127,
+        "migration": "2026_10_19_184949_scope_episode_guids_to_their_podcast"
+      },
+      {
+        "batch": 1,
+        "id": 128,
+        "migration": "2026_10_20_162958_add_file_name_to_duplicate_uploads_table"
+      },
+      {
+        "batch": 1,
+        "id": 129,
+        "migration": "2026_10_25_120000_align_scanned_files_path_hash_charset_with_songs"
+      },
+      {
+        "batch": 1,
+        "id": 13,
+        "migration": "2016_04_15_121215_add_is_complilation_into_albums"
+      },
+      {
+        "batch": 1,
+        "id": 130,
+        "migration": "2026_10_27_131333_add_is_preview_to_transcodes_table"
+      },
+      {
+        "batch": 1,
+        "id": 131,
+        "migration": "2026_10_29_232429_make_embeddable_id_nullable_on_embeds_table"
+      },
+      {
+        "batch": 1,
+        "id": 132,
+        "migration": "2026_11_01_134750_add_track_label_to_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 133,
+        "migration": "2026_11_22_170000_create_hidden_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 134,
+        "migration": "2026_11_26_200441_add_title_sort_to_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 14,
+        "migration": "2016_04_15_125237_add_contributing_artist_id_into_songs"
+      },
+      {
+        "batch": 1,
+        "id": 15,
+        "migration": "2016_04_16_082627_create_various_artists"
+      },
+      {
+        "batch": 1,
+        "id": 16,
+        "migration": "2016_06_16_134516_cascade_delete_user"
+      },
+      {
+        "batch": 1,
+        "id": 17,
+        "migration": "2016_07_09_054503_fix_artist_autoindex_value"
+      },
+      {
+        "batch": 1,
+        "id": 18,
+        "migration": "2017_04_21_092159_copy_artist_to_contributing_artist"
+      },
+      {
+        "batch": 1,
+        "id": 19,
+        "migration": "2017_04_22_161504_drop_is_complication_from_albums"
+      },
+      {
+        "batch": 1,
+        "id": 2,
+        "migration": "2014_10_12_100000_create_password_resets_table"
+      },
+      {
+        "batch": 1,
+        "id": 20,
+        "migration": "2017_04_29_025836_rename_contributing_artist_id"
+      },
+      {
+        "batch": 1,
+        "id": 21,
+        "migration": "2017_11_27_184010_add_disc_into_songs"
+      },
+      {
+        "batch": 1,
+        "id": 22,
+        "migration": "2018_11_03_182520_add_rules_into_playlists"
+      },
+      {
+        "batch": 1,
+        "id": 23,
+        "migration": "2019_12_14_000001_create_personal_access_tokens_table"
+      },
+      {
+        "batch": 1,
+        "id": 24,
+        "migration": "2021_06_04_153259_convert_user_preferences_from_array_to_json"
+      },
+      {
+        "batch": 1,
+        "id": 25,
+        "migration": "2021_12_06_164648_increase_string_columns_length"
+      },
+      {
+        "batch": 1,
+        "id": 26,
+        "migration": "2022_06_11_091750_add_indexes"
+      },
+      {
+        "batch": 1,
+        "id": 27,
+        "migration": "2022_07_05_085742_remove_default_album_covers"
+      },
+      {
+        "batch": 1,
+        "id": 28,
+        "migration": "2022_07_07_203511_convert_settings_to_json"
+      },
+      {
+        "batch": 1,
+        "id": 29,
+        "migration": "2022_08_01_093952_use_uuids_for_song_ids"
+      },
+      {
+        "batch": 1,
+        "id": 3,
+        "migration": "2015_11_23_074600_create_artists_table"
+      },
+      {
+        "batch": 1,
+        "id": 30,
+        "migration": "2022_08_04_092531_drop_contributing_artist_id"
+      },
+      {
+        "batch": 1,
+        "id": 31,
+        "migration": "2022_08_10_075423_support_playlist_folders"
+      },
+      {
+        "batch": 1,
+        "id": 32,
+        "migration": "2022_09_21_084050_more_tags"
+      },
+      {
+        "batch": 1,
+        "id": 33,
+        "migration": "2022_10_18_064917_add_index_to_postgresql"
+      },
+      {
+        "batch": 1,
+        "id": 34,
+        "migration": "2022_11_08_144634_add_last_played_at_into_interactions_table"
+      },
+      {
+        "batch": 1,
+        "id": 35,
+        "migration": "2023_04_17_114909_convert_playlist_rule_ids_to_uuid"
+      },
+      {
+        "batch": 1,
+        "id": 36,
+        "migration": "2023_08_20_122210_support_user_invitation"
+      },
+      {
+        "batch": 1,
+        "id": 37,
+        "migration": "2023_12_28_223335_create_queue_states_table"
+      },
+      {
+        "batch": 1,
+        "id": 38,
+        "migration": "2024_01_03_104241_support_multi_tenant"
+      },
+      {
+        "batch": 1,
+        "id": 39,
+        "migration": "2024_01_05_102651_add_license_support"
+      },
+      {
+        "batch": 1,
+        "id": 4,
+        "migration": "2015_11_23_074709_create_albums_table"
+      },
+      {
+        "batch": 1,
+        "id": 40,
+        "migration": "2024_01_12_101606_add_own_songs_only_into_playlists_table"
+      },
+      {
+        "batch": 1,
+        "id": 41,
+        "migration": "2024_01_16_215642_use_uuids_for_playlists"
+      },
+      {
+        "batch": 1,
+        "id": 42,
+        "migration": "2024_01_16_223123_add_playlist_collaborations_table"
+      },
+      {
+        "batch": 1,
+        "id": 43,
+        "migration": "2024_01_16_223632_add_timestamps_and_user_id_into_playlist_song_table"
+      },
+      {
+        "batch": 1,
+        "id": 44,
+        "migration": "2024_01_17_104332_create_playlist_collaboration_tokens_table"
+      },
+      {
+        "batch": 1,
+        "id": 45,
+        "migration": "2024_01_27_171649_add_position_into_playlists_table"
+      },
+      {
+        "batch": 1,
+        "id": 46,
+        "migration": "2024_02_05_171703_add_storage_into_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 47,
+        "migration": "2024_02_24_085736_add_playlist_cover"
+      },
+      {
+        "batch": 1,
+        "id": 48,
+        "migration": "2024_03_19_204549_add_user_avatar"
+      },
+      {
+        "batch": 1,
+        "id": 49,
+        "migration": "2024_03_26_094029_add_playlist_folder_playlist_table"
+      },
+      {
+        "batch": 1,
+        "id": 5,
+        "migration": "2015_11_23_074713_create_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 50,
+        "migration": "2024_03_28_132619_add_user_sso_provider"
+      },
+      {
+        "batch": 1,
+        "id": 51,
+        "migration": "2024_03_31_094353_add_sso_id_into_users_table"
+      },
+      {
+        "batch": 1,
+        "id": 52,
+        "migration": "2024_04_18_093120_upgrade_sanctum_from2_to3"
+      },
+      {
+        "batch": 1,
+        "id": 53,
+        "migration": "2024_05_08_094243_create_podcast_related_tables"
+      },
+      {
+        "batch": 1,
+        "id": 54,
+        "migration": "2024_07_14_180751_convert_json_columns_to_text"
+      },
+      {
+        "batch": 1,
+        "id": 55,
+        "migration": "2025_05_13_114436_add_release_year_to_albums"
+      },
+      {
+        "batch": 1,
+        "id": 56,
+        "migration": "2025_05_15_172148_create_audits_table"
+      },
+      {
+        "batch": 1,
+        "id": 57,
+        "migration": "2025_05_17_131024_add_folders_table"
+      },
+      {
+        "batch": 1,
+        "id": 58,
+        "migration": "2025_05_18_181238_change_auditable_id_type"
+      },
+      {
+        "batch": 1,
+        "id": 59,
+        "migration": "2025_05_28_125915_add_hash_to_folders_table"
+      },
+      {
+        "batch": 1,
+        "id": 6,
+        "migration": "2015_11_23_074723_create_playlists_table"
+      },
+      {
+        "batch": 1,
+        "id": 60,
+        "migration": "2025_06_03_121538_modify_playlist-user_relationship"
+      },
+      {
+        "batch": 1,
+        "id": 61,
+        "migration": "2025_06_04_180008_add_public_id_column_into_users_table"
+      },
+      {
+        "batch": 1,
+        "id": 62,
+        "migration": "2025_06_07_160704_add_transcodes_table"
+      },
+      {
+        "batch": 1,
+        "id": 63,
+        "migration": "2025_06_12_150202_user-scope_artists_and_albums"
+      },
+      {
+        "batch": 1,
+        "id": 64,
+        "migration": "2025_06_16_141017_create_organizations_table"
+      },
+      {
+        "batch": 1,
+        "id": 65,
+        "migration": "2025_06_17_125054_add_mime_type_to_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 66,
+        "migration": "2025_06_25_103531_add_genres_table"
+      },
+      {
+        "batch": 1,
+        "id": 67,
+        "migration": "2025_07_02_085134_create_jobs_table"
+      },
+      {
+        "batch": 1,
+        "id": 68,
+        "migration": "2025_07_02_092423_create_failed_jobs_table"
+      },
+      {
+        "batch": 1,
+        "id": 69,
+        "migration": "2025_07_04_090408_denormalize_artist_albums"
+      },
+      {
+        "batch": 1,
+        "id": 7,
+        "migration": "2015_11_23_074733_create_interactions_table"
+      },
+      {
+        "batch": 1,
+        "id": 70,
+        "migration": "2025_07_11_100738_remove_own_songs_only_setting"
+      },
+      {
+        "batch": 1,
+        "id": 71,
+        "migration": "2025_07_18_105237_favorites"
+      },
+      {
+        "batch": 1,
+        "id": 72,
+        "migration": "2025_07_20_165224_migrate_foreign_keys_to_ulid"
+      },
+      {
+        "batch": 1,
+        "id": 73,
+        "migration": "2025_07_20_165324_backfill_ulid_foreign_keys"
+      },
+      {
+        "batch": 1,
+        "id": 74,
+        "migration": "2025_07_20_165510_promote_public_ids"
+      },
+      {
+        "batch": 1,
+        "id": 75,
+        "migration": "2025_08_08_085019_support_radio_stations"
+      },
+      {
+        "batch": 1,
+        "id": 76,
+        "migration": "2025_08_27_144419_add_hash_to_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 77,
+        "migration": "2025_09_04_055648_add_description_to_playlists_table"
+      },
+      {
+        "batch": 1,
+        "id": 78,
+        "migration": "2025_09_12_133454_add_embeds_table"
+      },
+      {
+        "batch": 1,
+        "id": 79,
+        "migration": "2025_09_21_062502_create_permission_tables"
+      },
+      {
+        "batch": 1,
+        "id": 8,
+        "migration": "2015_11_23_082854_create_playlist_song_table"
+      },
+      {
+        "batch": 1,
+        "id": 80,
+        "migration": "2025_09_21_063859_create_default_roles_and_permissions"
+      },
+      {
+        "batch": 1,
+        "id": 81,
+        "migration": "2025_09_23_025435_migrate_admins"
+      },
+      {
+        "batch": 1,
+        "id": 82,
+        "migration": "2025_10_06_195925_add_file_size_to_songs_and_transcodes"
+      },
+      {
+        "batch": 1,
+        "id": 83,
+        "migration": "2025_10_17_125814_add_themes_table"
+      },
+      {
+        "batch": 1,
+        "id": 84,
+        "migration": "2026_01_11_000001_create_agent_conversations_table"
+      },
+      {
+        "batch": 1,
+        "id": 85,
+        "migration": "2026_03_09_061438_add_fulltext_index_to_songs_lyrics"
+      },
+      {
+        "batch": 1,
+        "id": 86,
+        "migration": "2026_03_18_171005_create_duplicate_uploads_table"
+      },
+      {
+        "batch": 1,
+        "id": 87,
+        "migration": "2026_03_18_213444_add_position_to_favorites_table"
+      },
+      {
+        "batch": 1,
+        "id": 88,
+        "migration": "2026_04_02_132251_add_missing_indexes_for_query_performance"
+      },
+      {
+        "batch": 1,
+        "id": 89,
+        "migration": "2026_05_08_212314_add_guest_role"
+      },
+      {
+        "batch": 1,
+        "id": 9,
+        "migration": "2015_11_25_033351_create_settings_table"
+      },
+      {
+        "batch": 1,
+        "id": 90,
+        "migration": "2026_05_26_213550_tune_fulltext_search_indexes"
+      },
+      {
+        "batch": 1,
+        "id": 91,
+        "migration": "2026_05_27_200733_revert_fulltext_search_indexes"
+      },
+      {
+        "batch": 1,
+        "id": 92,
+        "migration": "2026_05_27_202352_add_subsonic_api_key_to_users"
+      },
+      {
+        "batch": 1,
+        "id": 93,
+        "migration": "2026_05_28_164312_create_ratings_table"
+      },
+      {
+        "batch": 1,
+        "id": 94,
+        "migration": "2026_05_29_165950_add_homepage_url_to_radio_stations"
+      },
+      {
+        "batch": 1,
+        "id": 95,
+        "migration": "2026_05_30_173004_encrypt_subsonic_api_key"
+      },
+      {
+        "batch": 1,
+        "id": 96,
+        "migration": "2026_05_31_152658_add_changed_by_to_queue_states"
+      },
+      {
+        "batch": 1,
+        "id": 97,
+        "migration": "2026_06_07_184743_add_two_factor_columns_to_users_table"
+      },
+      {
+        "batch": 1,
+        "id": 98,
+        "migration": "2026_06_11_171617_make_users_password_nullable"
+      },
+      {
+        "batch": 1,
+        "id": 99,
+        "migration": "2026_07_01_192707_add_composite_index_to_interactions_table"
+      }
+    ],
+    "organizations": [
+      {
+        "id": "<ulid-1>",
+        "name": "Koel",
+        "owner_id": null,
+        "slug": "koel"
+      }
+    ],
+    "permissions": [
+      {
+        "guard_name": "api",
+        "id": 1,
+        "name": "manage settings"
+      },
+      {
+        "guard_name": "api",
+        "id": 2,
+        "name": "manage users"
+      },
+      {
+        "guard_name": "api",
+        "id": 3,
+        "name": "manage songs"
+      },
+      {
+        "guard_name": "api",
+        "id": 4,
+        "name": "manage radio stations"
+      },
+      {
+        "guard_name": "api",
+        "id": 5,
+        "name": "manage podcasts"
+      }
+    ],
+    "role_has_permissions": [
+      {
+        "permission_id": 1,
+        "role_id": 1
+      },
+      {
+        "permission_id": 2,
+        "role_id": 1
+      },
+      {
+        "permission_id": 2,
+        "role_id": 2
+      },
+      {
+        "permission_id": 3,
+        "role_id": 1
+      },
+      {
+        "permission_id": 3,
+        "role_id": 2
+      },
+      {
+        "permission_id": 4,
+        "role_id": 1
+      },
+      {
+        "permission_id": 4,
+        "role_id": 2
+      },
+      {
+        "permission_id": 5,
+        "role_id": 1
+      },
+      {
+        "permission_id": 5,
+        "role_id": 2
+      }
+    ],
+    "roles": [
+      {
+        "guard_name": "api",
+        "id": 1,
+        "name": "admin"
+      },
+      {
+        "guard_name": "api",
+        "id": 2,
+        "name": "manager"
+      },
+      {
+        "guard_name": "api",
+        "id": 3,
+        "name": "user"
+      },
+      {
+        "guard_name": "api",
+        "id": 4,
+        "name": "guest"
+      }
+    ],
+    "settings": [
+      {
+        "id": 1,
+        "key": "media_path",
+        "organization_id": null,
+        "value": "\"\""
+      }
+    ]
+  },
+  "tables": {
+    "agent_conversation_messages": {
+      "autoincrement": false,
+      "columns": {
+        "agent": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "attachments": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "content": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "conversation_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "varchar"
+        },
+        "meta": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "role": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "tool_calls": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "tool_results": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "usage": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "user_id": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "integer"
+        }
+      },
+      "foreign_keys": [],
+      "indexes": {
+        "agent_conversation_messages_conversation_id_index": {
+          "columns": [
+            "conversation_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "agent_conversation_messages_user_id_index": {
+          "columns": [
+            "user_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "conversation_index": {
+          "columns": [
+            "conversation_id",
+            "user_id",
+            "updated_at"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "sqlite_autoindex_agent_conversation_messages_1": {
+          "columns": [
+            "id"
+          ],
+          "origin": "pk",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "agent_conversations": {
+      "autoincrement": false,
+      "columns": {
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "varchar"
+        },
+        "title": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "user_id": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "integer"
+        }
+      },
+      "foreign_keys": [],
+      "indexes": {
+        "agent_conversations_user_id_updated_at_index": {
+          "columns": [
+            "user_id",
+            "updated_at"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "sqlite_autoindex_agent_conversations_1": {
+          "columns": [
+            "id"
+          ],
+          "origin": "pk",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "albums": {
+      "autoincrement": false,
+      "columns": {
+        "artist_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "artist_name": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "cover": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "description": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "varchar"
+        },
+        "mbid": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "name": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "small_cover": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "user_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "year": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "integer"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "artist_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "artists"
+        },
+        {
+          "columns": [
+            "user_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "users"
+        }
+      ],
+      "indexes": {
+        "albums_artist_id_index": {
+          "columns": [
+            "artist_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "albums_mbid_index": {
+          "columns": [
+            "mbid"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "albums_user_id_index": {
+          "columns": [
+            "user_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "sqlite_autoindex_albums_1": {
+          "columns": [
+            "id"
+          ],
+          "origin": "pk",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "artists": {
+      "autoincrement": false,
+      "columns": {
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "description": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "varchar"
+        },
+        "image": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "mbid": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "name": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "user_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "user_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "users"
+        }
+      ],
+      "indexes": {
+        "artists_mbid_index": {
+          "columns": [
+            "mbid"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "artists_user_id_index": {
+          "columns": [
+            "user_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "sqlite_autoindex_artists_1": {
+          "columns": [
+            "id"
+          ],
+          "origin": "pk",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "audits": {
+      "autoincrement": true,
+      "columns": {
+        "auditable_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "auditable_type": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "event": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "ip_address": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "new_values": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "old_values": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "tags": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "url": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "user_agent": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "user_id": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "user_type": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        }
+      },
+      "foreign_keys": [],
+      "indexes": {
+        "audits_auditable_type_auditable_id_index": {
+          "columns": [
+            "auditable_type",
+            "auditable_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "audits_user_id_user_type_index": {
+          "columns": [
+            "user_id",
+            "user_type"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        }
+      }
+    },
+    "duplicate_uploads": {
+      "autoincrement": false,
+      "columns": {
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "existing_song_id": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "file_name": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "varchar"
+        },
+        "location": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "storage": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "user_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "existing_song_id"
+          ],
+          "on_delete": "SET NULL",
+          "on_update": "NO ACTION",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "songs"
+        },
+        {
+          "columns": [
+            "user_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "NO ACTION",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "users"
+        }
+      ],
+      "indexes": {
+        "duplicate_uploads_existing_song_id_index": {
+          "columns": [
+            "existing_song_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "duplicate_uploads_user_id_index": {
+          "columns": [
+            "user_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "sqlite_autoindex_duplicate_uploads_1": {
+          "columns": [
+            "id"
+          ],
+          "origin": "pk",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "embeds": {
+      "autoincrement": false,
+      "columns": {
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "embeddable_id": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "embeddable_type": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "varchar"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "user_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "user_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "users"
+        }
+      ],
+      "indexes": {
+        "embeds_embeddable_id_index": {
+          "columns": [
+            "embeddable_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "embeds_user_id_index": {
+          "columns": [
+            "user_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "sqlite_autoindex_embeds_1": {
+          "columns": [
+            "id"
+          ],
+          "origin": "pk",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "encyclopedia_cache": {
+      "autoincrement": false,
+      "columns": {
+        "expiration": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "key": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "varchar"
+        },
+        "value": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        }
+      },
+      "foreign_keys": [],
+      "indexes": {
+        "encyclopedia_cache_expiration_index": {
+          "columns": [
+            "expiration"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "sqlite_autoindex_encyclopedia_cache_1": {
+          "columns": [
+            "key"
+          ],
+          "origin": "pk",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "failed_jobs": {
+      "autoincrement": true,
+      "columns": {
+        "connection": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "exception": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "failed_at": {
+          "default": "CURRENT_TIMESTAMP",
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "payload": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "queue": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "uuid": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        }
+      },
+      "foreign_keys": [],
+      "indexes": {
+        "failed_jobs_uuid_unique": {
+          "columns": [
+            "uuid"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "favorites": {
+      "autoincrement": true,
+      "columns": {
+        "created_at": {
+          "default": "CURRENT_TIMESTAMP",
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "favoriteable_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "favoriteable_type": {
+          "default": "'playable'",
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "position": {
+          "default": "'0'",
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "user_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "user_id"
+          ],
+          "on_delete": "NO ACTION",
+          "on_update": "NO ACTION",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "users"
+        }
+      ],
+      "indexes": {
+        "favorites_position_index": {
+          "columns": [
+            "position"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "favorites_user_id_favoriteable_id_favoriteable_type_unique": {
+          "columns": [
+            "user_id",
+            "favoriteable_id",
+            "favoriteable_type"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": true
+        },
+        "favorites_user_id_favoriteable_type_index": {
+          "columns": [
+            "user_id",
+            "favoriteable_type"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        }
+      }
+    },
+    "folders": {
+      "autoincrement": false,
+      "columns": {
+        "hash": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "varchar"
+        },
+        "parent_id": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "path": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "parent_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "NO ACTION",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "folders"
+        }
+      ],
+      "indexes": {
+        "folders_hash_unique": {
+          "columns": [
+            "hash"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": true
+        },
+        "folders_parent_id_index": {
+          "columns": [
+            "parent_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "sqlite_autoindex_folders_1": {
+          "columns": [
+            "id"
+          ],
+          "origin": "pk",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "genre_song": {
+      "autoincrement": true,
+      "columns": {
+        "genre_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "song_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "genre_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "genres"
+        },
+        {
+          "columns": [
+            "song_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "songs"
+        }
+      ],
+      "indexes": {
+        "genre_song_genre_id_index": {
+          "columns": [
+            "genre_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "genre_song_song_id_index": {
+          "columns": [
+            "song_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        }
+      }
+    },
+    "genres": {
+      "autoincrement": true,
+      "columns": {
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "name": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "public_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        }
+      },
+      "foreign_keys": [],
+      "indexes": {
+        "genres_public_id_unique": {
+          "columns": [
+            "public_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "hidden_songs": {
+      "autoincrement": true,
+      "columns": {
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "song_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "user_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "song_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "songs"
+        },
+        {
+          "columns": [
+            "user_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "users"
+        }
+      ],
+      "indexes": {
+        "hidden_songs_user_id_song_id_unique": {
+          "columns": [
+            "user_id",
+            "song_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "interactions": {
+      "autoincrement": true,
+      "columns": {
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "last_played_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "play_count": {
+          "default": "'0'",
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "song_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "user_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "song_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "songs"
+        },
+        {
+          "columns": [
+            "song_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "NO ACTION",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "songs"
+        },
+        {
+          "columns": [
+            "user_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "NO ACTION",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "users"
+        }
+      ],
+      "indexes": {
+        "interactions_song_id_user_id_last_played_at_index": {
+          "columns": [
+            "song_id",
+            "user_id",
+            "last_played_at"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "interactions_user_id_song_id_index": {
+          "columns": [
+            "user_id",
+            "song_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        }
+      }
+    },
+    "jobs": {
+      "autoincrement": true,
+      "columns": {
+        "attempts": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "available_at": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "created_at": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "payload": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "queue": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "reserved_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "integer"
+        }
+      },
+      "foreign_keys": [],
+      "indexes": {
+        "jobs_queue_index": {
+          "columns": [
+            "queue"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        }
+      }
+    },
+    "licenses": {
+      "autoincrement": true,
+      "columns": {
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "expires_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "hash": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "instance": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "key": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "meta": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        }
+      },
+      "foreign_keys": [],
+      "indexes": {
+        "licenses_hash_unique": {
+          "columns": [
+            "hash"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "migrations": {
+      "autoincrement": true,
+      "columns": {
+        "batch": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "migration": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        }
+      },
+      "foreign_keys": [],
+      "indexes": {}
+    },
+    "model_has_permissions": {
+      "autoincrement": false,
+      "columns": {
+        "model_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 2,
+          "type": "integer"
+        },
+        "model_type": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 3,
+          "type": "varchar"
+        },
+        "permission_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "permission_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "NO ACTION",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "permissions"
+        }
+      ],
+      "indexes": {
+        "model_has_permissions_model_id_model_type_index": {
+          "columns": [
+            "model_id",
+            "model_type"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "sqlite_autoindex_model_has_permissions_1": {
+          "columns": [
+            "permission_id",
+            "model_id",
+            "model_type"
+          ],
+          "origin": "pk",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "model_has_roles": {
+      "autoincrement": false,
+      "columns": {
+        "model_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 2,
+          "type": "integer"
+        },
+        "model_type": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 3,
+          "type": "varchar"
+        },
+        "role_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "role_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "NO ACTION",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "roles"
+        }
+      ],
+      "indexes": {
+        "model_has_roles_model_id_model_type_index": {
+          "columns": [
+            "model_id",
+            "model_type"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "sqlite_autoindex_model_has_roles_1": {
+          "columns": [
+            "role_id",
+            "model_id",
+            "model_type"
+          ],
+          "origin": "pk",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "organizations": {
+      "autoincrement": false,
+      "columns": {
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "varchar"
+        },
+        "name": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "owner_id": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "slug": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "owner_id"
+          ],
+          "on_delete": "SET NULL",
+          "on_update": "NO ACTION",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "users"
+        }
+      ],
+      "indexes": {
+        "organizations_owner_id_index": {
+          "columns": [
+            "owner_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "organizations_slug_unique": {
+          "columns": [
+            "slug"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": true
+        },
+        "sqlite_autoindex_organizations_1": {
+          "columns": [
+            "id"
+          ],
+          "origin": "pk",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "passkeys": {
+      "autoincrement": true,
+      "columns": {
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "credential": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "credential_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "last_used_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "name": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "user_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "user_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "users"
+        }
+      ],
+      "indexes": {
+        "passkeys_credential_id_unique": {
+          "columns": [
+            "credential_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": true
+        },
+        "passkeys_user_id_index": {
+          "columns": [
+            "user_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        }
+      }
+    },
+    "password_resets": {
+      "autoincrement": false,
+      "columns": {
+        "created_at": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "email": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "token": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        }
+      },
+      "foreign_keys": [],
+      "indexes": {
+        "password_resets_email_index": {
+          "columns": [
+            "email"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "password_resets_token_index": {
+          "columns": [
+            "token"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        }
+      }
+    },
+    "permissions": {
+      "autoincrement": true,
+      "columns": {
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "guard_name": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "name": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        }
+      },
+      "foreign_keys": [],
+      "indexes": {
+        "permissions_name_guard_name_unique": {
+          "columns": [
+            "name",
+            "guard_name"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "personal_access_tokens": {
+      "autoincrement": true,
+      "columns": {
+        "abilities": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "expires_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "last_used_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "name": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "token": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "tokenable_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "tokenable_type": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        }
+      },
+      "foreign_keys": [],
+      "indexes": {
+        "personal_access_tokens_token_unique": {
+          "columns": [
+            "token"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": true
+        },
+        "personal_access_tokens_tokenable_type_tokenable_id_index": {
+          "columns": [
+            "tokenable_type",
+            "tokenable_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        }
+      }
+    },
+    "playlist_collaboration_tokens": {
+      "autoincrement": true,
+      "columns": {
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "playlist_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "token": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "playlist_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "playlists"
+        }
+      ],
+      "indexes": {
+        "playlist_collaboration_tokens_playlist_id_index": {
+          "columns": [
+            "playlist_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "playlist_collaboration_tokens_token_unique": {
+          "columns": [
+            "token"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "playlist_folders": {
+      "autoincrement": false,
+      "columns": {
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "varchar"
+        },
+        "name": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "parent_id": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "user_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "parent_id"
+          ],
+          "on_delete": "SET NULL",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "playlist_folders"
+        },
+        {
+          "columns": [
+            "user_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "users"
+        }
+      ],
+      "indexes": {
+        "playlist_folders_parent_id_index": {
+          "columns": [
+            "parent_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "playlist_folders_user_id_index": {
+          "columns": [
+            "user_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "sqlite_autoindex_playlist_folders_1": {
+          "columns": [
+            "id"
+          ],
+          "origin": "pk",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "playlist_playlist_folder": {
+      "autoincrement": false,
+      "columns": {
+        "folder_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "playlist_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "folder_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "playlist_folders"
+        },
+        {
+          "columns": [
+            "playlist_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "playlists"
+        }
+      ],
+      "indexes": {
+        "playlist_playlist_folder_folder_id_playlist_id_unique": {
+          "columns": [
+            "folder_id",
+            "playlist_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": true
+        },
+        "playlist_playlist_folder_playlist_id_index": {
+          "columns": [
+            "playlist_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        }
+      }
+    },
+    "playlist_song": {
+      "autoincrement": true,
+      "columns": {
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "playlist_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "position": {
+          "default": "'0'",
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "song_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "user_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "playlist_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "playlists"
+        },
+        {
+          "columns": [
+            "playlist_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "NO ACTION",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "playlists"
+        },
+        {
+          "columns": [
+            "song_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "songs"
+        },
+        {
+          "columns": [
+            "song_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "NO ACTION",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "songs"
+        },
+        {
+          "columns": [
+            "user_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "users"
+        }
+      ],
+      "indexes": {
+        "playlist_song_playlist_id_position_index": {
+          "columns": [
+            "playlist_id",
+            "position"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "playlist_song_playlist_id_song_id_index": {
+          "columns": [
+            "playlist_id",
+            "song_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "playlist_song_position_index": {
+          "columns": [
+            "position"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "playlist_song_song_id_index": {
+          "columns": [
+            "song_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "playlist_song_user_id_index": {
+          "columns": [
+            "user_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        }
+      }
+    },
+    "playlist_user": {
+      "autoincrement": true,
+      "columns": {
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "playlist_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "position": {
+          "default": "'0'",
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "role": {
+          "default": "'collaborator'",
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "user_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "playlist_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "playlists"
+        },
+        {
+          "columns": [
+            "user_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "users"
+        }
+      ],
+      "indexes": {
+        "playlist_user_playlist_id_index": {
+          "columns": [
+            "playlist_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "playlist_user_user_id_index": {
+          "columns": [
+            "user_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        }
+      }
+    },
+    "playlists": {
+      "autoincrement": false,
+      "columns": {
+        "cover": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "description": {
+          "default": "''",
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "varchar"
+        },
+        "name": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "rules": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        }
+      },
+      "foreign_keys": [],
+      "indexes": {
+        "sqlite_autoindex_playlists_1": {
+          "columns": [
+            "id"
+          ],
+          "origin": "pk",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "plays": {
+      "autoincrement": true,
+      "columns": {
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "played_at": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "song_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "user_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "song_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "songs"
+        },
+        {
+          "columns": [
+            "user_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "users"
+        }
+      ],
+      "indexes": {
+        "plays_song_id_index": {
+          "columns": [
+            "song_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "plays_user_id_played_at_index": {
+          "columns": [
+            "user_id",
+            "played_at"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        }
+      }
+    },
+    "podcast_user": {
+      "autoincrement": true,
+      "columns": {
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "podcast_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "state": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "user_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "podcast_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "NO ACTION",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "podcasts"
+        },
+        {
+          "columns": [
+            "user_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "NO ACTION",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "users"
+        }
+      ],
+      "indexes": {
+        "podcast_user_podcast_id_index": {
+          "columns": [
+            "podcast_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "podcast_user_user_id_podcast_id_index": {
+          "columns": [
+            "user_id",
+            "podcast_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        }
+      }
+    },
+    "podcasts": {
+      "autoincrement": false,
+      "columns": {
+        "added_by": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "author": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "categories": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "description": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "explicit": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "tinyint(1)"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "varchar"
+        },
+        "image": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "language": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "last_synced_at": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "link": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "metadata": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "title": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "url": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "added_by"
+          ],
+          "on_delete": "SET NULL",
+          "on_update": "NO ACTION",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "users"
+        }
+      ],
+      "indexes": {
+        "podcasts_added_by_index": {
+          "columns": [
+            "added_by"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "podcasts_url_unique": {
+          "columns": [
+            "url"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": true
+        },
+        "sqlite_autoindex_podcasts_1": {
+          "columns": [
+            "id"
+          ],
+          "origin": "pk",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "queue_states": {
+      "autoincrement": true,
+      "columns": {
+        "changed_by": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "current_song_id": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "playback_position": {
+          "default": "'0'",
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "song_ids": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "user_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "current_song_id"
+          ],
+          "on_delete": "SET NULL",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "songs"
+        },
+        {
+          "columns": [
+            "user_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "users"
+        }
+      ],
+      "indexes": {
+        "queue_states_current_song_id_index": {
+          "columns": [
+            "current_song_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "queue_states_user_id_index": {
+          "columns": [
+            "user_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        }
+      }
+    },
+    "radio_stations": {
+      "autoincrement": false,
+      "columns": {
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "description": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "homepage_url": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "varchar"
+        },
+        "is_public": {
+          "default": "'0'",
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "tinyint(1)"
+        },
+        "logo": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "name": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "url": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "user_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "user_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "users"
+        }
+      ],
+      "indexes": {
+        "radio_stations_user_id_index": {
+          "columns": [
+            "user_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "sqlite_autoindex_radio_stations_1": {
+          "columns": [
+            "id"
+          ],
+          "origin": "pk",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "ratings": {
+      "autoincrement": true,
+      "columns": {
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "rateable_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "rateable_type": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "rating": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "user_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "user_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "NO ACTION",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "users"
+        }
+      ],
+      "indexes": {
+        "ratings_user_id_rateable_id_rateable_type_unique": {
+          "columns": [
+            "user_id",
+            "rateable_id",
+            "rateable_type"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": true
+        },
+        "ratings_user_id_rateable_type_index": {
+          "columns": [
+            "user_id",
+            "rateable_type"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        }
+      }
+    },
+    "role_has_permissions": {
+      "autoincrement": false,
+      "columns": {
+        "permission_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "role_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 2,
+          "type": "integer"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "permission_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "NO ACTION",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "permissions"
+        },
+        {
+          "columns": [
+            "role_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "NO ACTION",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "roles"
+        }
+      ],
+      "indexes": {
+        "role_has_permissions_role_id_index": {
+          "columns": [
+            "role_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "sqlite_autoindex_role_has_permissions_1": {
+          "columns": [
+            "permission_id",
+            "role_id"
+          ],
+          "origin": "pk",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "roles": {
+      "autoincrement": true,
+      "columns": {
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "guard_name": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "name": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        }
+      },
+      "foreign_keys": [],
+      "indexes": {
+        "roles_name_guard_name_unique": {
+          "columns": [
+            "name",
+            "guard_name"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "scanned_files": {
+      "autoincrement": true,
+      "columns": {
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "error": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "path": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "path_hash": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "scan_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "type": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        }
+      },
+      "foreign_keys": [],
+      "indexes": {
+        "scanned_files_scan_id_path_hash_index": {
+          "columns": [
+            "scan_id",
+            "path_hash"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        }
+      }
+    },
+    "settings": {
+      "autoincrement": true,
+      "columns": {
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "key": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "organization_id": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "value": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "organization_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "NO ACTION",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "organizations"
+        }
+      ],
+      "indexes": {
+        "settings_organization_id_key_unique": {
+          "columns": [
+            "organization_id",
+            "key"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "song_analyses": {
+      "autoincrement": false,
+      "columns": {
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "loudness": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "float"
+        },
+        "song_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "varchar"
+        },
+        "true_peak": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "float"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "waveform": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "song_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "songs"
+        }
+      ],
+      "indexes": {
+        "sqlite_autoindex_song_analyses_1": {
+          "columns": [
+            "song_id"
+          ],
+          "origin": "pk",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "songs": {
+      "autoincrement": false,
+      "columns": {
+        "album_id": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "album_name": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "artist_id": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "artist_name": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "disc": {
+          "default": "'1'",
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "episode_guid": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "episode_metadata": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "file_size": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "folder_id": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "hash": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "varchar"
+        },
+        "is_public": {
+          "default": "'0'",
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "tinyint(1)"
+        },
+        "length": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "float"
+        },
+        "lyrics": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "mbid": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "mime_type": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "mtime": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "owner_id": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "path": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "path_hash": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "podcast_id": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "storage": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "title": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "title_sort": {
+          "default": "''",
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "track": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "track_label": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "year": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "integer"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "album_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "albums"
+        },
+        {
+          "columns": [
+            "album_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "albums"
+        },
+        {
+          "columns": [
+            "artist_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "artists"
+        },
+        {
+          "columns": [
+            "artist_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "artists"
+        },
+        {
+          "columns": [
+            "folder_id"
+          ],
+          "on_delete": "SET NULL",
+          "on_update": "NO ACTION",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "folders"
+        },
+        {
+          "columns": [
+            "owner_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "users"
+        },
+        {
+          "columns": [
+            "podcast_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "NO ACTION",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "podcasts"
+        }
+      ],
+      "indexes": {
+        "songs_album_id_index": {
+          "columns": [
+            "album_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "songs_album_id_is_public_owner_id_index": {
+          "columns": [
+            "album_id",
+            "is_public",
+            "owner_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "songs_album_name_index": {
+          "columns": [
+            "album_name"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "songs_album_name_nocase_index": {
+          "columns": [
+            "album_name"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "songs_artist_id_album_id_index": {
+          "columns": [
+            "artist_id",
+            "album_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "songs_artist_id_index": {
+          "columns": [
+            "artist_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "songs_artist_name_index": {
+          "columns": [
+            "artist_name"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "songs_artist_name_nocase_index": {
+          "columns": [
+            "artist_name"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "songs_created_at_id_index": {
+          "columns": [
+            "created_at",
+            "id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "songs_folder_id_index": {
+          "columns": [
+            "folder_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "songs_is_public_index": {
+          "columns": [
+            "is_public"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "songs_length_id_index": {
+          "columns": [
+            "length",
+            "id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "songs_mbid_index": {
+          "columns": [
+            "mbid"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "songs_owner_id_hash_index": {
+          "columns": [
+            "owner_id",
+            "hash"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "songs_owner_id_index": {
+          "columns": [
+            "owner_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "songs_path_hash_index": {
+          "columns": [
+            "path_hash"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "songs_podcast_id_episode_guid_unique": {
+          "columns": [
+            "podcast_id",
+            "episode_guid"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": true
+        },
+        "songs_podcast_id_index": {
+          "columns": [
+            "podcast_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "songs_storage_index": {
+          "columns": [
+            "storage"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "songs_title_id_index": {
+          "columns": [
+            "title",
+            "id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "songs_title_nocase_index": {
+          "columns": [
+            "title"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "songs_title_sort_index": {
+          "columns": [
+            "title_sort"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "songs_track_disc_index": {
+          "columns": [
+            "track",
+            "disc"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "songs_year_id_index": {
+          "columns": [
+            "year",
+            "id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "sqlite_autoindex_songs_1": {
+          "columns": [
+            "id"
+          ],
+          "origin": "pk",
+          "partial": false,
+          "unique": true
+        }
+      }
+    },
+    "themes": {
+      "autoincrement": false,
+      "columns": {
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "varchar"
+        },
+        "name": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "properties": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "thumbnail": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "user_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "user_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "users"
+        }
+      ],
+      "indexes": {
+        "sqlite_autoindex_themes_1": {
+          "columns": [
+            "id"
+          ],
+          "origin": "pk",
+          "partial": false,
+          "unique": true
+        },
+        "themes_user_id_index": {
+          "columns": [
+            "user_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        }
+      }
+    },
+    "transcodes": {
+      "autoincrement": false,
+      "columns": {
+        "bit_rate": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "file_size": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "hash": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "varchar"
+        },
+        "is_preview": {
+          "default": "'0'",
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "tinyint(1)"
+        },
+        "location": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "song_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "song_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "songs"
+        }
+      ],
+      "indexes": {
+        "sqlite_autoindex_transcodes_1": {
+          "columns": [
+            "id"
+          ],
+          "origin": "pk",
+          "partial": false,
+          "unique": true
+        },
+        "transcodes_song_id_bit_rate_is_preview_unique": {
+          "columns": [
+            "song_id",
+            "bit_rate",
+            "is_preview"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": true
+        },
+        "transcodes_song_id_index": {
+          "columns": [
+            "song_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        }
+      }
+    },
+    "users": {
+      "autoincrement": true,
+      "columns": {
+        "avatar": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "created_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "deletion_requested_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "email": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": 1,
+          "type": "integer"
+        },
+        "invitation_accepted_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "invitation_token": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "invited_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "invited_by_id": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "integer"
+        },
+        "name": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "organization_id": {
+          "default": null,
+          "nullable": false,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "password": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "preferences": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "public_id": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "remember_token": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "sso_id": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "sso_provider": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "subsonic_api_key": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "subsonic_api_key_hash": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "varchar"
+        },
+        "two_factor_confirmed_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        },
+        "two_factor_recovery_codes": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "two_factor_secret": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "text"
+        },
+        "updated_at": {
+          "default": null,
+          "nullable": true,
+          "primary_key_position": null,
+          "type": "datetime"
+        }
+      },
+      "foreign_keys": [
+        {
+          "columns": [
+            "invited_by_id"
+          ],
+          "on_delete": "SET NULL",
+          "on_update": "NO ACTION",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "users"
+        },
+        {
+          "columns": [
+            "organization_id"
+          ],
+          "on_delete": "CASCADE",
+          "on_update": "CASCADE",
+          "references_columns": [
+            "id"
+          ],
+          "references_table": "organizations"
+        }
+      ],
+      "indexes": {
+        "users_email_unique": {
+          "columns": [
+            "email"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": true
+        },
+        "users_invitation_token_index": {
+          "columns": [
+            "invitation_token"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "users_invited_by_id_index": {
+          "columns": [
+            "invited_by_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "users_organization_id_index": {
+          "columns": [
+            "organization_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "users_public_id_unique": {
+          "columns": [
+            "public_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": true
+        },
+        "users_sso_id_index": {
+          "columns": [
+            "sso_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": false
+        },
+        "users_sso_provider_sso_id_unique": {
+          "columns": [
+            "sso_provider",
+            "sso_id"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": true
+        },
+        "users_subsonic_api_key_hash_unique": {
+          "columns": [
+            "subsonic_api_key_hash"
+          ],
+          "origin": "c",
+          "partial": false,
+          "unique": true
+        }
+      }
+    }
+  }
+}

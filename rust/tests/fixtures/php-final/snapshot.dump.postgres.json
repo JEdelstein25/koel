@@ -1,0 +1,4123 @@
+{
+  "engine": "postgres",
+  "seed_rows": {
+    "migrations": [
+      {
+        "batch": 1,
+        "id": 1,
+        "migration": "2014_10_12_000000_create_users_table"
+      },
+      {
+        "batch": 1,
+        "id": 10,
+        "migration": "2015_12_18_072523_add_preferences_to_users_table"
+      },
+      {
+        "batch": 1,
+        "id": 100,
+        "migration": "2026_07_11_114156_add_parent_id_to_playlist_folders_table"
+      },
+      {
+        "batch": 1,
+        "id": 101,
+        "migration": "2026_09_11_170000_add_mbid_to_songs_albums_and_artists_tables"
+      },
+      {
+        "batch": 1,
+        "id": 102,
+        "migration": "2026_09_15_090000_encrypt_integration_tokens_in_user_preferences"
+      },
+      {
+        "batch": 1,
+        "id": 103,
+        "migration": "2026_09_19_120000_give_organizations_an_owner"
+      },
+      {
+        "batch": 1,
+        "id": 104,
+        "migration": "2026_09_24_171015_make_organization_slug_optional"
+      },
+      {
+        "batch": 1,
+        "id": 105,
+        "migration": "2026_09_27_100000_scope_settings_to_organizations"
+      },
+      {
+        "batch": 1,
+        "id": 106,
+        "migration": "2026_09_27_100100_move_ai_settings_into_the_default_organization"
+      },
+      {
+        "batch": 1,
+        "id": 107,
+        "migration": "2026_09_27_120000_move_branding_into_the_default_organization"
+      },
+      {
+        "batch": 1,
+        "id": 108,
+        "migration": "2026_09_30_100000_create_encyclopedia_cache_table"
+      },
+      {
+        "batch": 1,
+        "id": 109,
+        "migration": "2026_10_02_065658_create_song_analyses_table"
+      },
+      {
+        "batch": 1,
+        "id": 11,
+        "migration": "2015_12_22_092542_add_image_to_artists_table"
+      },
+      {
+        "batch": 1,
+        "id": 110,
+        "migration": "2026_10_08_203918_create_passkeys_table"
+      },
+      {
+        "batch": 1,
+        "id": 111,
+        "migration": "2026_10_09_152143_create_plays_table"
+      },
+      {
+        "batch": 1,
+        "id": 112,
+        "migration": "2026_10_10_093327_add_album_and_artist_indexes_to_postgresql"
+      },
+      {
+        "batch": 1,
+        "id": 113,
+        "migration": "2026_10_10_142907_add_description_to_artists_and_albums"
+      },
+      {
+        "batch": 1,
+        "id": 114,
+        "migration": "2026_10_11_141829_index_foreign_keys_on_postgresql"
+      },
+      {
+        "batch": 1,
+        "id": 115,
+        "migration": "2026_10_12_174025_add_created_at_index_to_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 116,
+        "migration": "2026_10_12_174834_index_foreign_keys_missing_an_index"
+      },
+      {
+        "batch": 1,
+        "id": 117,
+        "migration": "2026_10_13_000000_add_path_hash_to_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 118,
+        "migration": "2026_10_14_185744_add_sort_and_duplicate_check_indexes"
+      },
+      {
+        "batch": 1,
+        "id": 119,
+        "migration": "2026_10_14_193128_add_public_owner_index_to_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 12,
+        "migration": "2016_03_20_134512_add_track_into_songs"
+      },
+      {
+        "batch": 1,
+        "id": 120,
+        "migration": "2026_10_14_214416_add_artist_album_index_to_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 121,
+        "migration": "2026_10_14_220907_add_small_cover_to_albums_table"
+      },
+      {
+        "batch": 1,
+        "id": 122,
+        "migration": "2026_10_14_221210_add_case_insensitive_text_indexes_to_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 123,
+        "migration": "2026_10_14_223913_add_playlist_position_index_to_playlist_song_table"
+      },
+      {
+        "batch": 1,
+        "id": 124,
+        "migration": "2026_10_14_225323_add_sort_and_id_indexes_to_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 125,
+        "migration": "2026_10_14_225757_add_deletion_requested_at_to_users_table"
+      },
+      {
+        "batch": 1,
+        "id": 126,
+        "migration": "2026_10_14_231331_create_scanned_files_table"
+      },
+      {
+        "batch": 1,
+        "id": 127,
+        "migration": "2026_10_19_184949_scope_episode_guids_to_their_podcast"
+      },
+      {
+        "batch": 1,
+        "id": 128,
+        "migration": "2026_10_20_162958_add_file_name_to_duplicate_uploads_table"
+      },
+      {
+        "batch": 1,
+        "id": 129,
+        "migration": "2026_10_25_120000_align_scanned_files_path_hash_charset_with_songs"
+      },
+      {
+        "batch": 1,
+        "id": 13,
+        "migration": "2016_04_15_121215_add_is_complilation_into_albums"
+      },
+      {
+        "batch": 1,
+        "id": 130,
+        "migration": "2026_10_27_131333_add_is_preview_to_transcodes_table"
+      },
+      {
+        "batch": 1,
+        "id": 131,
+        "migration": "2026_10_29_232429_make_embeddable_id_nullable_on_embeds_table"
+      },
+      {
+        "batch": 1,
+        "id": 132,
+        "migration": "2026_11_01_134750_add_track_label_to_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 133,
+        "migration": "2026_11_22_170000_create_hidden_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 134,
+        "migration": "2026_11_26_200441_add_title_sort_to_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 14,
+        "migration": "2016_04_15_125237_add_contributing_artist_id_into_songs"
+      },
+      {
+        "batch": 1,
+        "id": 15,
+        "migration": "2016_04_16_082627_create_various_artists"
+      },
+      {
+        "batch": 1,
+        "id": 16,
+        "migration": "2016_06_16_134516_cascade_delete_user"
+      },
+      {
+        "batch": 1,
+        "id": 17,
+        "migration": "2016_07_09_054503_fix_artist_autoindex_value"
+      },
+      {
+        "batch": 1,
+        "id": 18,
+        "migration": "2017_04_21_092159_copy_artist_to_contributing_artist"
+      },
+      {
+        "batch": 1,
+        "id": 19,
+        "migration": "2017_04_22_161504_drop_is_complication_from_albums"
+      },
+      {
+        "batch": 1,
+        "id": 2,
+        "migration": "2014_10_12_100000_create_password_resets_table"
+      },
+      {
+        "batch": 1,
+        "id": 20,
+        "migration": "2017_04_29_025836_rename_contributing_artist_id"
+      },
+      {
+        "batch": 1,
+        "id": 21,
+        "migration": "2017_11_27_184010_add_disc_into_songs"
+      },
+      {
+        "batch": 1,
+        "id": 22,
+        "migration": "2018_11_03_182520_add_rules_into_playlists"
+      },
+      {
+        "batch": 1,
+        "id": 23,
+        "migration": "2019_12_14_000001_create_personal_access_tokens_table"
+      },
+      {
+        "batch": 1,
+        "id": 24,
+        "migration": "2021_06_04_153259_convert_user_preferences_from_array_to_json"
+      },
+      {
+        "batch": 1,
+        "id": 25,
+        "migration": "2021_12_06_164648_increase_string_columns_length"
+      },
+      {
+        "batch": 1,
+        "id": 26,
+        "migration": "2022_06_11_091750_add_indexes"
+      },
+      {
+        "batch": 1,
+        "id": 27,
+        "migration": "2022_07_05_085742_remove_default_album_covers"
+      },
+      {
+        "batch": 1,
+        "id": 28,
+        "migration": "2022_07_07_203511_convert_settings_to_json"
+      },
+      {
+        "batch": 1,
+        "id": 29,
+        "migration": "2022_08_01_093952_use_uuids_for_song_ids"
+      },
+      {
+        "batch": 1,
+        "id": 3,
+        "migration": "2015_11_23_074600_create_artists_table"
+      },
+      {
+        "batch": 1,
+        "id": 30,
+        "migration": "2022_08_04_092531_drop_contributing_artist_id"
+      },
+      {
+        "batch": 1,
+        "id": 31,
+        "migration": "2022_08_10_075423_support_playlist_folders"
+      },
+      {
+        "batch": 1,
+        "id": 32,
+        "migration": "2022_09_21_084050_more_tags"
+      },
+      {
+        "batch": 1,
+        "id": 33,
+        "migration": "2022_10_18_064917_add_index_to_postgresql"
+      },
+      {
+        "batch": 1,
+        "id": 34,
+        "migration": "2022_11_08_144634_add_last_played_at_into_interactions_table"
+      },
+      {
+        "batch": 1,
+        "id": 35,
+        "migration": "2023_04_17_114909_convert_playlist_rule_ids_to_uuid"
+      },
+      {
+        "batch": 1,
+        "id": 36,
+        "migration": "2023_08_20_122210_support_user_invitation"
+      },
+      {
+        "batch": 1,
+        "id": 37,
+        "migration": "2023_12_28_223335_create_queue_states_table"
+      },
+      {
+        "batch": 1,
+        "id": 38,
+        "migration": "2024_01_03_104241_support_multi_tenant"
+      },
+      {
+        "batch": 1,
+        "id": 39,
+        "migration": "2024_01_05_102651_add_license_support"
+      },
+      {
+        "batch": 1,
+        "id": 4,
+        "migration": "2015_11_23_074709_create_albums_table"
+      },
+      {
+        "batch": 1,
+        "id": 40,
+        "migration": "2024_01_12_101606_add_own_songs_only_into_playlists_table"
+      },
+      {
+        "batch": 1,
+        "id": 41,
+        "migration": "2024_01_16_215642_use_uuids_for_playlists"
+      },
+      {
+        "batch": 1,
+        "id": 42,
+        "migration": "2024_01_16_223123_add_playlist_collaborations_table"
+      },
+      {
+        "batch": 1,
+        "id": 43,
+        "migration": "2024_01_16_223632_add_timestamps_and_user_id_into_playlist_song_table"
+      },
+      {
+        "batch": 1,
+        "id": 44,
+        "migration": "2024_01_17_104332_create_playlist_collaboration_tokens_table"
+      },
+      {
+        "batch": 1,
+        "id": 45,
+        "migration": "2024_01_27_171649_add_position_into_playlists_table"
+      },
+      {
+        "batch": 1,
+        "id": 46,
+        "migration": "2024_02_05_171703_add_storage_into_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 47,
+        "migration": "2024_02_24_085736_add_playlist_cover"
+      },
+      {
+        "batch": 1,
+        "id": 48,
+        "migration": "2024_03_19_204549_add_user_avatar"
+      },
+      {
+        "batch": 1,
+        "id": 49,
+        "migration": "2024_03_26_094029_add_playlist_folder_playlist_table"
+      },
+      {
+        "batch": 1,
+        "id": 5,
+        "migration": "2015_11_23_074713_create_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 50,
+        "migration": "2024_03_28_132619_add_user_sso_provider"
+      },
+      {
+        "batch": 1,
+        "id": 51,
+        "migration": "2024_03_31_094353_add_sso_id_into_users_table"
+      },
+      {
+        "batch": 1,
+        "id": 52,
+        "migration": "2024_04_18_093120_upgrade_sanctum_from2_to3"
+      },
+      {
+        "batch": 1,
+        "id": 53,
+        "migration": "2024_05_08_094243_create_podcast_related_tables"
+      },
+      {
+        "batch": 1,
+        "id": 54,
+        "migration": "2024_07_14_180751_convert_json_columns_to_text"
+      },
+      {
+        "batch": 1,
+        "id": 55,
+        "migration": "2025_05_13_114436_add_release_year_to_albums"
+      },
+      {
+        "batch": 1,
+        "id": 56,
+        "migration": "2025_05_15_172148_create_audits_table"
+      },
+      {
+        "batch": 1,
+        "id": 57,
+        "migration": "2025_05_17_131024_add_folders_table"
+      },
+      {
+        "batch": 1,
+        "id": 58,
+        "migration": "2025_05_18_181238_change_auditable_id_type"
+      },
+      {
+        "batch": 1,
+        "id": 59,
+        "migration": "2025_05_28_125915_add_hash_to_folders_table"
+      },
+      {
+        "batch": 1,
+        "id": 6,
+        "migration": "2015_11_23_074723_create_playlists_table"
+      },
+      {
+        "batch": 1,
+        "id": 60,
+        "migration": "2025_06_03_121538_modify_playlist-user_relationship"
+      },
+      {
+        "batch": 1,
+        "id": 61,
+        "migration": "2025_06_04_180008_add_public_id_column_into_users_table"
+      },
+      {
+        "batch": 1,
+        "id": 62,
+        "migration": "2025_06_07_160704_add_transcodes_table"
+      },
+      {
+        "batch": 1,
+        "id": 63,
+        "migration": "2025_06_12_150202_user-scope_artists_and_albums"
+      },
+      {
+        "batch": 1,
+        "id": 64,
+        "migration": "2025_06_16_141017_create_organizations_table"
+      },
+      {
+        "batch": 1,
+        "id": 65,
+        "migration": "2025_06_17_125054_add_mime_type_to_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 66,
+        "migration": "2025_06_25_103531_add_genres_table"
+      },
+      {
+        "batch": 1,
+        "id": 67,
+        "migration": "2025_07_02_085134_create_jobs_table"
+      },
+      {
+        "batch": 1,
+        "id": 68,
+        "migration": "2025_07_02_092423_create_failed_jobs_table"
+      },
+      {
+        "batch": 1,
+        "id": 69,
+        "migration": "2025_07_04_090408_denormalize_artist_albums"
+      },
+      {
+        "batch": 1,
+        "id": 7,
+        "migration": "2015_11_23_074733_create_interactions_table"
+      },
+      {
+        "batch": 1,
+        "id": 70,
+        "migration": "2025_07_11_100738_remove_own_songs_only_setting"
+      },
+      {
+        "batch": 1,
+        "id": 71,
+        "migration": "2025_07_18_105237_favorites"
+      },
+      {
+        "batch": 1,
+        "id": 72,
+        "migration": "2025_07_20_165224_migrate_foreign_keys_to_ulid"
+      },
+      {
+        "batch": 1,
+        "id": 73,
+        "migration": "2025_07_20_165324_backfill_ulid_foreign_keys"
+      },
+      {
+        "batch": 1,
+        "id": 74,
+        "migration": "2025_07_20_165510_promote_public_ids"
+      },
+      {
+        "batch": 1,
+        "id": 75,
+        "migration": "2025_08_08_085019_support_radio_stations"
+      },
+      {
+        "batch": 1,
+        "id": 76,
+        "migration": "2025_08_27_144419_add_hash_to_songs_table"
+      },
+      {
+        "batch": 1,
+        "id": 77,
+        "migration": "2025_09_04_055648_add_description_to_playlists_table"
+      },
+      {
+        "batch": 1,
+        "id": 78,
+        "migration": "2025_09_12_133454_add_embeds_table"
+      },
+      {
+        "batch": 1,
+        "id": 79,
+        "migration": "2025_09_21_062502_create_permission_tables"
+      },
+      {
+        "batch": 1,
+        "id": 8,
+        "migration": "2015_11_23_082854_create_playlist_song_table"
+      },
+      {
+        "batch": 1,
+        "id": 80,
+        "migration": "2025_09_21_063859_create_default_roles_and_permissions"
+      },
+      {
+        "batch": 1,
+        "id": 81,
+        "migration": "2025_09_23_025435_migrate_admins"
+      },
+      {
+        "batch": 1,
+        "id": 82,
+        "migration": "2025_10_06_195925_add_file_size_to_songs_and_transcodes"
+      },
+      {
+        "batch": 1,
+        "id": 83,
+        "migration": "2025_10_17_125814_add_themes_table"
+      },
+      {
+        "batch": 1,
+        "id": 84,
+        "migration": "2026_01_11_000001_create_agent_conversations_table"
+      },
+      {
+        "batch": 1,
+        "id": 85,
+        "migration": "2026_03_09_061438_add_fulltext_index_to_songs_lyrics"
+      },
+      {
+        "batch": 1,
+        "id": 86,
+        "migration": "2026_03_18_171005_create_duplicate_uploads_table"
+      },
+      {
+        "batch": 1,
+        "id": 87,
+        "migration": "2026_03_18_213444_add_position_to_favorites_table"
+      },
+      {
+        "batch": 1,
+        "id": 88,
+        "migration": "2026_04_02_132251_add_missing_indexes_for_query_performance"
+      },
+      {
+        "batch": 1,
+        "id": 89,
+        "migration": "2026_05_08_212314_add_guest_role"
+      },
+      {
+        "batch": 1,
+        "id": 9,
+        "migration": "2015_11_25_033351_create_settings_table"
+      },
+      {
+        "batch": 1,
+        "id": 90,
+        "migration": "2026_05_26_213550_tune_fulltext_search_indexes"
+      },
+      {
+        "batch": 1,
+        "id": 91,
+        "migration": "2026_05_27_200733_revert_fulltext_search_indexes"
+      },
+      {
+        "batch": 1,
+        "id": 92,
+        "migration": "2026_05_27_202352_add_subsonic_api_key_to_users"
+      },
+      {
+        "batch": 1,
+        "id": 93,
+        "migration": "2026_05_28_164312_create_ratings_table"
+      },
+      {
+        "batch": 1,
+        "id": 94,
+        "migration": "2026_05_29_165950_add_homepage_url_to_radio_stations"
+      },
+      {
+        "batch": 1,
+        "id": 95,
+        "migration": "2026_05_30_173004_encrypt_subsonic_api_key"
+      },
+      {
+        "batch": 1,
+        "id": 96,
+        "migration": "2026_05_31_152658_add_changed_by_to_queue_states"
+      },
+      {
+        "batch": 1,
+        "id": 97,
+        "migration": "2026_06_07_184743_add_two_factor_columns_to_users_table"
+      },
+      {
+        "batch": 1,
+        "id": 98,
+        "migration": "2026_06_11_171617_make_users_password_nullable"
+      },
+      {
+        "batch": 1,
+        "id": 99,
+        "migration": "2026_07_01_192707_add_composite_index_to_interactions_table"
+      }
+    ],
+    "organizations": [
+      {
+        "id": "<ulid-1>",
+        "name": "Koel",
+        "owner_id": 1,
+        "slug": "koel"
+      }
+    ],
+    "permissions": [
+      {
+        "guard_name": "api",
+        "id": 1,
+        "name": "manage settings"
+      },
+      {
+        "guard_name": "api",
+        "id": 2,
+        "name": "manage users"
+      },
+      {
+        "guard_name": "api",
+        "id": 3,
+        "name": "manage songs"
+      },
+      {
+        "guard_name": "api",
+        "id": 4,
+        "name": "manage radio stations"
+      },
+      {
+        "guard_name": "api",
+        "id": 5,
+        "name": "manage podcasts"
+      }
+    ],
+    "role_has_permissions": [
+      {
+        "permission_id": 1,
+        "role_id": 1
+      },
+      {
+        "permission_id": 2,
+        "role_id": 1
+      },
+      {
+        "permission_id": 2,
+        "role_id": 2
+      },
+      {
+        "permission_id": 3,
+        "role_id": 1
+      },
+      {
+        "permission_id": 3,
+        "role_id": 2
+      },
+      {
+        "permission_id": 4,
+        "role_id": 1
+      },
+      {
+        "permission_id": 4,
+        "role_id": 2
+      },
+      {
+        "permission_id": 5,
+        "role_id": 1
+      },
+      {
+        "permission_id": 5,
+        "role_id": 2
+      }
+    ],
+    "roles": [
+      {
+        "guard_name": "api",
+        "id": 1,
+        "name": "admin"
+      },
+      {
+        "guard_name": "api",
+        "id": 2,
+        "name": "manager"
+      },
+      {
+        "guard_name": "api",
+        "id": 3,
+        "name": "user"
+      },
+      {
+        "guard_name": "api",
+        "id": 4,
+        "name": "guest"
+      }
+    ],
+    "settings": [
+      {
+        "id": 1,
+        "key": "media_path",
+        "organization_id": null,
+        "value": "\"\\/home\\/user\\/workspace\\/koel-legacy\\/tests\\/songs\""
+      }
+    ]
+  },
+  "tables": {
+    "agent_conversation_messages": {
+      "columns": {
+        "agent": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "attachments": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        },
+        "content": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        },
+        "conversation_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(36)"
+        },
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(36)"
+        },
+        "meta": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        },
+        "role": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(25)"
+        },
+        "tool_calls": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        },
+        "tool_results": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "usage": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        },
+        "user_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "bigint"
+        }
+      },
+      "constraints": {
+        "agent_conversation_messages_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        }
+      },
+      "indexes": {
+        "agent_conversation_messages_conversation_id_index": "CREATE INDEX agent_conversation_messages_conversation_id_index ON agent_conversation_messages USING btree (conversation_id)",
+        "agent_conversation_messages_pkey": "CREATE UNIQUE INDEX agent_conversation_messages_pkey ON agent_conversation_messages USING btree (id)",
+        "agent_conversation_messages_user_id_index": "CREATE INDEX agent_conversation_messages_user_id_index ON agent_conversation_messages USING btree (user_id)",
+        "conversation_index": "CREATE INDEX conversation_index ON agent_conversation_messages USING btree (conversation_id, user_id, updated_at)"
+      }
+    },
+    "agent_conversations": {
+      "columns": {
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(36)"
+        },
+        "title": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "user_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "bigint"
+        }
+      },
+      "constraints": {
+        "agent_conversations_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        }
+      },
+      "indexes": {
+        "agent_conversations_pkey": "CREATE UNIQUE INDEX agent_conversations_pkey ON agent_conversations USING btree (id)",
+        "agent_conversations_user_id_updated_at_index": "CREATE INDEX agent_conversations_user_id_updated_at_index ON agent_conversations USING btree (user_id, updated_at)"
+      }
+    },
+    "albums": {
+      "columns": {
+        "artist_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(26)"
+        },
+        "artist_name": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(191)"
+        },
+        "cover": {
+          "default": "''::character varying",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "description": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "text"
+        },
+        "id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(26)"
+        },
+        "mbid": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(36)"
+        },
+        "name": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(4064)"
+        },
+        "small_cover": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(191)"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "user_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "integer"
+        },
+        "year": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "smallint"
+        }
+      },
+      "constraints": {
+        "albums_artist_id_foreign": {
+          "definition": "FOREIGN KEY (artist_id) REFERENCES artists(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        },
+        "albums_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "albums_public_id_unique": {
+          "definition": "UNIQUE (id)",
+          "type": "u"
+        },
+        "albums_user_id_foreign": {
+          "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        }
+      },
+      "indexes": {
+        "albums_artist_id_index": "CREATE INDEX albums_artist_id_index ON albums USING btree (artist_id)",
+        "albums_artist_name_index": "CREATE INDEX albums_artist_name_index ON albums USING btree (artist_name)",
+        "albums_mbid_index": "CREATE INDEX albums_mbid_index ON albums USING btree (mbid)",
+        "albums_name_fulltext": "CREATE INDEX albums_name_fulltext ON albums USING gin (to_tsvector('english'::regconfig, (name)::text))",
+        "albums_pkey": "CREATE UNIQUE INDEX albums_pkey ON albums USING btree (id)",
+        "albums_public_id_unique": "CREATE UNIQUE INDEX albums_public_id_unique ON albums USING btree (id)",
+        "albums_user_id_index": "CREATE INDEX albums_user_id_index ON albums USING btree (user_id)"
+      }
+    },
+    "artists": {
+      "columns": {
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "description": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "text"
+        },
+        "id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(26)"
+        },
+        "image": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(191)"
+        },
+        "mbid": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(36)"
+        },
+        "name": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(4064)"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "user_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "integer"
+        }
+      },
+      "constraints": {
+        "artists_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "artists_public_id_unique": {
+          "definition": "UNIQUE (id)",
+          "type": "u"
+        },
+        "artists_user_id_foreign": {
+          "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        }
+      },
+      "indexes": {
+        "artists_mbid_index": "CREATE INDEX artists_mbid_index ON artists USING btree (mbid)",
+        "artists_pkey": "CREATE UNIQUE INDEX artists_pkey ON artists USING btree (id)",
+        "artists_public_id_unique": "CREATE UNIQUE INDEX artists_public_id_unique ON artists USING btree (id)",
+        "artists_user_id_index": "CREATE INDEX artists_user_id_index ON artists USING btree (user_id)"
+      }
+    },
+    "audits": {
+      "columns": {
+        "auditable_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "auditable_type": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "event": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "id": {
+          "default": "nextval('audits_id_seq'::regclass)",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        },
+        "ip_address": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "inet"
+        },
+        "new_values": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "text"
+        },
+        "old_values": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "text"
+        },
+        "tags": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(191)"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "url": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "text"
+        },
+        "user_agent": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(1023)"
+        },
+        "user_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "bigint"
+        },
+        "user_type": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(191)"
+        }
+      },
+      "constraints": {
+        "audits_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        }
+      },
+      "indexes": {
+        "audits_auditable_type_auditable_id_index": "CREATE INDEX audits_auditable_type_auditable_id_index ON audits USING btree (auditable_type, auditable_id)",
+        "audits_pkey": "CREATE UNIQUE INDEX audits_pkey ON audits USING btree (id)",
+        "audits_user_id_user_type_index": "CREATE INDEX audits_user_id_user_type_index ON audits USING btree (user_id, user_type)"
+      }
+    },
+    "duplicate_uploads": {
+      "columns": {
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "existing_song_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(191)"
+        },
+        "file_name": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(191)"
+        },
+        "id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "uuid"
+        },
+        "location": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "storage": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "user_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        }
+      },
+      "constraints": {
+        "duplicate_uploads_existing_song_id_foreign": {
+          "definition": "FOREIGN KEY (existing_song_id) REFERENCES songs(id) ON DELETE SET NULL",
+          "type": "f"
+        },
+        "duplicate_uploads_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "duplicate_uploads_user_id_foreign": {
+          "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
+          "type": "f"
+        }
+      },
+      "indexes": {
+        "duplicate_uploads_existing_song_id_index": "CREATE INDEX duplicate_uploads_existing_song_id_index ON duplicate_uploads USING btree (existing_song_id)",
+        "duplicate_uploads_pkey": "CREATE UNIQUE INDEX duplicate_uploads_pkey ON duplicate_uploads USING btree (id)",
+        "duplicate_uploads_user_id_index": "CREATE INDEX duplicate_uploads_user_id_index ON duplicate_uploads USING btree (user_id)"
+      }
+    },
+    "embeds": {
+      "columns": {
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "embeddable_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(36)"
+        },
+        "embeddable_type": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(26)"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "user_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        }
+      },
+      "constraints": {
+        "embeds_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "embeds_user_id_foreign": {
+          "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        }
+      },
+      "indexes": {
+        "embeds_embeddable_id_index": "CREATE INDEX embeds_embeddable_id_index ON embeds USING btree (embeddable_id)",
+        "embeds_pkey": "CREATE UNIQUE INDEX embeds_pkey ON embeds USING btree (id)",
+        "embeds_user_id_index": "CREATE INDEX embeds_user_id_index ON embeds USING btree (user_id)"
+      }
+    },
+    "encyclopedia_cache": {
+      "columns": {
+        "expiration": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        },
+        "key": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "value": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        }
+      },
+      "constraints": {
+        "encyclopedia_cache_pkey": {
+          "definition": "PRIMARY KEY (key)",
+          "type": "p"
+        }
+      },
+      "indexes": {
+        "encyclopedia_cache_expiration_index": "CREATE INDEX encyclopedia_cache_expiration_index ON encyclopedia_cache USING btree (expiration)",
+        "encyclopedia_cache_pkey": "CREATE UNIQUE INDEX encyclopedia_cache_pkey ON encyclopedia_cache USING btree (key)"
+      }
+    },
+    "failed_jobs": {
+      "columns": {
+        "connection": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        },
+        "exception": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        },
+        "failed_at": {
+          "default": "CURRENT_TIMESTAMP",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "timestamp(0) without time zone"
+        },
+        "id": {
+          "default": "nextval('failed_jobs_id_seq'::regclass)",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        },
+        "payload": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        },
+        "queue": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        },
+        "uuid": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        }
+      },
+      "constraints": {
+        "failed_jobs_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "failed_jobs_uuid_unique": {
+          "definition": "UNIQUE (uuid)",
+          "type": "u"
+        }
+      },
+      "indexes": {
+        "failed_jobs_pkey": "CREATE UNIQUE INDEX failed_jobs_pkey ON failed_jobs USING btree (id)",
+        "failed_jobs_uuid_unique": "CREATE UNIQUE INDEX failed_jobs_uuid_unique ON failed_jobs USING btree (uuid)"
+      }
+    },
+    "favorites": {
+      "columns": {
+        "created_at": {
+          "default": "CURRENT_TIMESTAMP",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "timestamp(0) without time zone"
+        },
+        "favoriteable_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(36)"
+        },
+        "favoriteable_type": {
+          "default": "'playable'::character varying",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "id": {
+          "default": "nextval('favorites_id_seq'::regclass)",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        },
+        "position": {
+          "default": "0",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        },
+        "user_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        }
+      },
+      "constraints": {
+        "favorites_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "favorites_user_id_favoriteable_id_favoriteable_type_unique": {
+          "definition": "UNIQUE (user_id, favoriteable_id, favoriteable_type)",
+          "type": "u"
+        },
+        "favorites_user_id_foreign": {
+          "definition": "FOREIGN KEY (user_id) REFERENCES users(id)",
+          "type": "f"
+        }
+      },
+      "indexes": {
+        "favorites_pkey": "CREATE UNIQUE INDEX favorites_pkey ON favorites USING btree (id)",
+        "favorites_position_index": "CREATE INDEX favorites_position_index ON favorites USING btree (\"position\")",
+        "favorites_user_id_favoriteable_id_favoriteable_type_unique": "CREATE UNIQUE INDEX favorites_user_id_favoriteable_id_favoriteable_type_unique ON favorites USING btree (user_id, favoriteable_id, favoriteable_type)",
+        "favorites_user_id_favoriteable_type_index": "CREATE INDEX favorites_user_id_favoriteable_type_index ON favorites USING btree (user_id, favoriteable_type)"
+      }
+    },
+    "folders": {
+      "columns": {
+        "hash": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(32)"
+        },
+        "id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(36)"
+        },
+        "parent_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(36)"
+        },
+        "path": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        }
+      },
+      "constraints": {
+        "folders_hash_unique": {
+          "definition": "UNIQUE (hash)",
+          "type": "u"
+        },
+        "folders_parent_id_foreign": {
+          "definition": "FOREIGN KEY (parent_id) REFERENCES folders(id) ON DELETE CASCADE",
+          "type": "f"
+        },
+        "folders_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        }
+      },
+      "indexes": {
+        "folders_hash_unique": "CREATE UNIQUE INDEX folders_hash_unique ON folders USING btree (hash)",
+        "folders_parent_id_index": "CREATE INDEX folders_parent_id_index ON folders USING btree (parent_id)",
+        "folders_pkey": "CREATE UNIQUE INDEX folders_pkey ON folders USING btree (id)"
+      }
+    },
+    "genre_song": {
+      "columns": {
+        "genre_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        },
+        "id": {
+          "default": "nextval('genre_song_id_seq'::regclass)",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        },
+        "song_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(36)"
+        }
+      },
+      "constraints": {
+        "genre_song_genre_id_foreign": {
+          "definition": "FOREIGN KEY (genre_id) REFERENCES genres(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        },
+        "genre_song_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "genre_song_song_id_foreign": {
+          "definition": "FOREIGN KEY (song_id) REFERENCES songs(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        }
+      },
+      "indexes": {
+        "genre_song_genre_id_index": "CREATE INDEX genre_song_genre_id_index ON genre_song USING btree (genre_id)",
+        "genre_song_pkey": "CREATE UNIQUE INDEX genre_song_pkey ON genre_song USING btree (id)",
+        "genre_song_song_id_index": "CREATE INDEX genre_song_song_id_index ON genre_song USING btree (song_id)"
+      }
+    },
+    "genres": {
+      "columns": {
+        "id": {
+          "default": "nextval('genres_id_seq'::regclass)",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        },
+        "name": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "public_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(26)"
+        }
+      },
+      "constraints": {
+        "genres_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "genres_public_id_unique": {
+          "definition": "UNIQUE (public_id)",
+          "type": "u"
+        }
+      },
+      "indexes": {
+        "genres_pkey": "CREATE UNIQUE INDEX genres_pkey ON genres USING btree (id)",
+        "genres_public_id_unique": "CREATE UNIQUE INDEX genres_public_id_unique ON genres USING btree (public_id)"
+      }
+    },
+    "hidden_songs": {
+      "columns": {
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "id": {
+          "default": "nextval('hidden_songs_id_seq'::regclass)",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        },
+        "song_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(36)"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "user_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        }
+      },
+      "constraints": {
+        "hidden_songs_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "hidden_songs_song_id_foreign": {
+          "definition": "FOREIGN KEY (song_id) REFERENCES songs(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        },
+        "hidden_songs_user_id_foreign": {
+          "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        },
+        "hidden_songs_user_id_song_id_unique": {
+          "definition": "UNIQUE (user_id, song_id)",
+          "type": "u"
+        }
+      },
+      "indexes": {
+        "hidden_songs_pkey": "CREATE UNIQUE INDEX hidden_songs_pkey ON hidden_songs USING btree (id)",
+        "hidden_songs_user_id_song_id_unique": "CREATE UNIQUE INDEX hidden_songs_user_id_song_id_unique ON hidden_songs USING btree (user_id, song_id)"
+      }
+    },
+    "interactions": {
+      "columns": {
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "id": {
+          "default": "nextval('interactions_id_seq'::regclass)",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        },
+        "last_played_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "play_count": {
+          "default": "0",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        },
+        "song_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(36)"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "user_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        }
+      },
+      "constraints": {
+        "interactions_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "interactions_song_id_foreign": {
+          "definition": "FOREIGN KEY (song_id) REFERENCES songs(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        },
+        "interactions_user_id_foreign": {
+          "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
+          "type": "f"
+        }
+      },
+      "indexes": {
+        "interactions_pkey": "CREATE UNIQUE INDEX interactions_pkey ON interactions USING btree (id)",
+        "interactions_song_id_user_id_last_played_at_index": "CREATE INDEX interactions_song_id_user_id_last_played_at_index ON interactions USING btree (song_id, user_id, last_played_at)",
+        "interactions_user_id_song_id_index": "CREATE INDEX interactions_user_id_song_id_index ON interactions USING btree (user_id, song_id)"
+      }
+    },
+    "jobs": {
+      "columns": {
+        "attempts": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "smallint"
+        },
+        "available_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        },
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        },
+        "id": {
+          "default": "nextval('jobs_id_seq'::regclass)",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        },
+        "payload": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        },
+        "queue": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "reserved_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "integer"
+        }
+      },
+      "constraints": {
+        "jobs_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        }
+      },
+      "indexes": {
+        "jobs_pkey": "CREATE UNIQUE INDEX jobs_pkey ON jobs USING btree (id)",
+        "jobs_queue_index": "CREATE INDEX jobs_queue_index ON jobs USING btree (queue)"
+      }
+    },
+    "licenses": {
+      "columns": {
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "expires_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "hash": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(191)"
+        },
+        "id": {
+          "default": "nextval('licenses_id_seq'::regclass)",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        },
+        "instance": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "text"
+        },
+        "key": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        },
+        "meta": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "text"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        }
+      },
+      "constraints": {
+        "licenses_hash_unique": {
+          "definition": "UNIQUE (hash)",
+          "type": "u"
+        },
+        "licenses_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        }
+      },
+      "indexes": {
+        "licenses_hash_unique": "CREATE UNIQUE INDEX licenses_hash_unique ON licenses USING btree (hash)",
+        "licenses_pkey": "CREATE UNIQUE INDEX licenses_pkey ON licenses USING btree (id)"
+      }
+    },
+    "migrations": {
+      "columns": {
+        "batch": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        },
+        "id": {
+          "default": "nextval('migrations_id_seq'::regclass)",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        },
+        "migration": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        }
+      },
+      "constraints": {
+        "migrations_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        }
+      },
+      "indexes": {
+        "migrations_pkey": "CREATE UNIQUE INDEX migrations_pkey ON migrations USING btree (id)"
+      }
+    },
+    "model_has_permissions": {
+      "columns": {
+        "model_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        },
+        "model_type": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "permission_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        }
+      },
+      "constraints": {
+        "model_has_permissions_permission_id_foreign": {
+          "definition": "FOREIGN KEY (permission_id) REFERENCES permissions(id) ON DELETE CASCADE",
+          "type": "f"
+        },
+        "model_has_permissions_pkey": {
+          "definition": "PRIMARY KEY (permission_id, model_id, model_type)",
+          "type": "p"
+        }
+      },
+      "indexes": {
+        "model_has_permissions_model_id_model_type_index": "CREATE INDEX model_has_permissions_model_id_model_type_index ON model_has_permissions USING btree (model_id, model_type)",
+        "model_has_permissions_pkey": "CREATE UNIQUE INDEX model_has_permissions_pkey ON model_has_permissions USING btree (permission_id, model_id, model_type)"
+      }
+    },
+    "model_has_roles": {
+      "columns": {
+        "model_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        },
+        "model_type": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "role_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        }
+      },
+      "constraints": {
+        "model_has_roles_pkey": {
+          "definition": "PRIMARY KEY (role_id, model_id, model_type)",
+          "type": "p"
+        },
+        "model_has_roles_role_id_foreign": {
+          "definition": "FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE",
+          "type": "f"
+        }
+      },
+      "indexes": {
+        "model_has_roles_model_id_model_type_index": "CREATE INDEX model_has_roles_model_id_model_type_index ON model_has_roles USING btree (model_id, model_type)",
+        "model_has_roles_pkey": "CREATE UNIQUE INDEX model_has_roles_pkey ON model_has_roles USING btree (role_id, model_id, model_type)"
+      }
+    },
+    "organizations": {
+      "columns": {
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(26)"
+        },
+        "name": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "owner_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "integer"
+        },
+        "slug": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(191)"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        }
+      },
+      "constraints": {
+        "organizations_owner_id_foreign": {
+          "definition": "FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE SET NULL",
+          "type": "f"
+        },
+        "organizations_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "organizations_slug_unique": {
+          "definition": "UNIQUE (slug)",
+          "type": "u"
+        }
+      },
+      "indexes": {
+        "organizations_owner_id_index": "CREATE INDEX organizations_owner_id_index ON organizations USING btree (owner_id)",
+        "organizations_pkey": "CREATE UNIQUE INDEX organizations_pkey ON organizations USING btree (id)",
+        "organizations_slug_unique": "CREATE UNIQUE INDEX organizations_slug_unique ON organizations USING btree (slug)"
+      }
+    },
+    "passkeys": {
+      "columns": {
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "credential": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "json"
+        },
+        "credential_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "id": {
+          "default": "nextval('passkeys_id_seq'::regclass)",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        },
+        "last_used_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "name": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "user_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        }
+      },
+      "constraints": {
+        "passkeys_credential_id_unique": {
+          "definition": "UNIQUE (credential_id)",
+          "type": "u"
+        },
+        "passkeys_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "passkeys_user_id_foreign": {
+          "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        }
+      },
+      "indexes": {
+        "passkeys_credential_id_unique": "CREATE UNIQUE INDEX passkeys_credential_id_unique ON passkeys USING btree (credential_id)",
+        "passkeys_pkey": "CREATE UNIQUE INDEX passkeys_pkey ON passkeys USING btree (id)",
+        "passkeys_user_id_index": "CREATE INDEX passkeys_user_id_index ON passkeys USING btree (user_id)"
+      }
+    },
+    "password_resets": {
+      "columns": {
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "timestamp(0) without time zone"
+        },
+        "email": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "token": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        }
+      },
+      "constraints": {},
+      "indexes": {
+        "password_resets_email_index": "CREATE INDEX password_resets_email_index ON password_resets USING btree (email)",
+        "password_resets_token_index": "CREATE INDEX password_resets_token_index ON password_resets USING btree (token)"
+      }
+    },
+    "permissions": {
+      "columns": {
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "guard_name": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "id": {
+          "default": "nextval('permissions_id_seq'::regclass)",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        },
+        "name": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        }
+      },
+      "constraints": {
+        "permissions_name_guard_name_unique": {
+          "definition": "UNIQUE (name, guard_name)",
+          "type": "u"
+        },
+        "permissions_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        }
+      },
+      "indexes": {
+        "permissions_name_guard_name_unique": "CREATE UNIQUE INDEX permissions_name_guard_name_unique ON permissions USING btree (name, guard_name)",
+        "permissions_pkey": "CREATE UNIQUE INDEX permissions_pkey ON permissions USING btree (id)"
+      }
+    },
+    "personal_access_tokens": {
+      "columns": {
+        "abilities": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "text"
+        },
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "expires_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "id": {
+          "default": "nextval('personal_access_tokens_id_seq'::regclass)",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        },
+        "last_used_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "name": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "token": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(64)"
+        },
+        "tokenable_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        },
+        "tokenable_type": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        }
+      },
+      "constraints": {
+        "personal_access_tokens_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "personal_access_tokens_token_unique": {
+          "definition": "UNIQUE (token)",
+          "type": "u"
+        }
+      },
+      "indexes": {
+        "personal_access_tokens_pkey": "CREATE UNIQUE INDEX personal_access_tokens_pkey ON personal_access_tokens USING btree (id)",
+        "personal_access_tokens_token_unique": "CREATE UNIQUE INDEX personal_access_tokens_token_unique ON personal_access_tokens USING btree (token)",
+        "personal_access_tokens_tokenable_type_tokenable_id_index": "CREATE INDEX personal_access_tokens_tokenable_type_tokenable_id_index ON personal_access_tokens USING btree (tokenable_type, tokenable_id)"
+      }
+    },
+    "playlist_collaboration_tokens": {
+      "columns": {
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "id": {
+          "default": "nextval('playlist_collaboration_tokens_id_seq'::regclass)",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        },
+        "playlist_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(36)"
+        },
+        "token": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(36)"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        }
+      },
+      "constraints": {
+        "playlist_collaboration_tokens_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "playlist_collaboration_tokens_playlist_id_foreign": {
+          "definition": "FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        },
+        "playlist_collaboration_tokens_token_unique": {
+          "definition": "UNIQUE (token)",
+          "type": "u"
+        }
+      },
+      "indexes": {
+        "playlist_collaboration_tokens_pkey": "CREATE UNIQUE INDEX playlist_collaboration_tokens_pkey ON playlist_collaboration_tokens USING btree (id)",
+        "playlist_collaboration_tokens_playlist_id_index": "CREATE INDEX playlist_collaboration_tokens_playlist_id_index ON playlist_collaboration_tokens USING btree (playlist_id)",
+        "playlist_collaboration_tokens_token_unique": "CREATE UNIQUE INDEX playlist_collaboration_tokens_token_unique ON playlist_collaboration_tokens USING btree (token)"
+      }
+    },
+    "playlist_folders": {
+      "columns": {
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(36)"
+        },
+        "name": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "parent_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(36)"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "user_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        }
+      },
+      "constraints": {
+        "playlist_folders_parent_id_foreign": {
+          "definition": "FOREIGN KEY (parent_id) REFERENCES playlist_folders(id) ON UPDATE CASCADE ON DELETE SET NULL",
+          "type": "f"
+        },
+        "playlist_folders_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "playlist_folders_user_id_foreign": {
+          "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        }
+      },
+      "indexes": {
+        "playlist_folders_parent_id_index": "CREATE INDEX playlist_folders_parent_id_index ON playlist_folders USING btree (parent_id)",
+        "playlist_folders_pkey": "CREATE UNIQUE INDEX playlist_folders_pkey ON playlist_folders USING btree (id)",
+        "playlist_folders_user_id_index": "CREATE INDEX playlist_folders_user_id_index ON playlist_folders USING btree (user_id)"
+      }
+    },
+    "playlist_playlist_folder": {
+      "columns": {
+        "folder_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(36)"
+        },
+        "playlist_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(36)"
+        }
+      },
+      "constraints": {
+        "playlist_playlist_folder_folder_id_foreign": {
+          "definition": "FOREIGN KEY (folder_id) REFERENCES playlist_folders(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        },
+        "playlist_playlist_folder_folder_id_playlist_id_unique": {
+          "definition": "UNIQUE (folder_id, playlist_id)",
+          "type": "u"
+        },
+        "playlist_playlist_folder_playlist_id_foreign": {
+          "definition": "FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        }
+      },
+      "indexes": {
+        "playlist_playlist_folder_folder_id_playlist_id_unique": "CREATE UNIQUE INDEX playlist_playlist_folder_folder_id_playlist_id_unique ON playlist_playlist_folder USING btree (folder_id, playlist_id)",
+        "playlist_playlist_folder_playlist_id_index": "CREATE INDEX playlist_playlist_folder_playlist_id_index ON playlist_playlist_folder USING btree (playlist_id)"
+      }
+    },
+    "playlist_song": {
+      "columns": {
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "id": {
+          "default": "nextval('playlist_song_id_seq'::regclass)",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        },
+        "playlist_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(36)"
+        },
+        "position": {
+          "default": "0",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        },
+        "song_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(36)"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "user_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        }
+      },
+      "constraints": {
+        "playlist_song_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "playlist_song_playlist_id_foreign": {
+          "definition": "FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        },
+        "playlist_song_song_id_foreign": {
+          "definition": "FOREIGN KEY (song_id) REFERENCES songs(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        },
+        "playlist_song_user_id_foreign": {
+          "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        }
+      },
+      "indexes": {
+        "playlist_song_pkey": "CREATE UNIQUE INDEX playlist_song_pkey ON playlist_song USING btree (id)",
+        "playlist_song_playlist_id_position_index": "CREATE INDEX playlist_song_playlist_id_position_index ON playlist_song USING btree (playlist_id, \"position\")",
+        "playlist_song_playlist_id_song_id_index": "CREATE INDEX playlist_song_playlist_id_song_id_index ON playlist_song USING btree (playlist_id, song_id)",
+        "playlist_song_position_index": "CREATE INDEX playlist_song_position_index ON playlist_song USING btree (\"position\")",
+        "playlist_song_song_id_index": "CREATE INDEX playlist_song_song_id_index ON playlist_song USING btree (song_id)",
+        "playlist_song_user_id_index": "CREATE INDEX playlist_song_user_id_index ON playlist_song USING btree (user_id)"
+      }
+    },
+    "playlist_user": {
+      "columns": {
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "id": {
+          "default": "nextval('playlist_collaborators_id_seq'::regclass)",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        },
+        "playlist_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(36)"
+        },
+        "position": {
+          "default": "0",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        },
+        "role": {
+          "default": "'collaborator'::character varying",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "user_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        }
+      },
+      "constraints": {
+        "playlist_collaborators_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "playlist_collaborators_playlist_id_foreign": {
+          "definition": "FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        },
+        "playlist_collaborators_user_id_foreign": {
+          "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        }
+      },
+      "indexes": {
+        "playlist_collaborators_pkey": "CREATE UNIQUE INDEX playlist_collaborators_pkey ON playlist_user USING btree (id)",
+        "playlist_user_playlist_id_index": "CREATE INDEX playlist_user_playlist_id_index ON playlist_user USING btree (playlist_id)",
+        "playlist_user_user_id_index": "CREATE INDEX playlist_user_user_id_index ON playlist_user USING btree (user_id)"
+      }
+    },
+    "playlists": {
+      "columns": {
+        "cover": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(191)"
+        },
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "description": {
+          "default": "''::text",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        },
+        "id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(36)"
+        },
+        "name": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(4064)"
+        },
+        "rules": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "text"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        }
+      },
+      "constraints": {
+        "playlists_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        }
+      },
+      "indexes": {
+        "playlists_pkey": "CREATE UNIQUE INDEX playlists_pkey ON playlists USING btree (id)"
+      }
+    },
+    "plays": {
+      "columns": {
+        "id": {
+          "default": "nextval('plays_id_seq'::regclass)",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        },
+        "played_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "timestamp(0) without time zone"
+        },
+        "song_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(36)"
+        },
+        "user_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        }
+      },
+      "constraints": {
+        "plays_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "plays_song_id_foreign": {
+          "definition": "FOREIGN KEY (song_id) REFERENCES songs(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        },
+        "plays_user_id_foreign": {
+          "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        }
+      },
+      "indexes": {
+        "plays_pkey": "CREATE UNIQUE INDEX plays_pkey ON plays USING btree (id)",
+        "plays_song_id_index": "CREATE INDEX plays_song_id_index ON plays USING btree (song_id)",
+        "plays_user_id_played_at_index": "CREATE INDEX plays_user_id_played_at_index ON plays USING btree (user_id, played_at)"
+      }
+    },
+    "podcast_user": {
+      "columns": {
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "id": {
+          "default": "nextval('podcast_user_id_seq'::regclass)",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        },
+        "podcast_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(36)"
+        },
+        "state": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "text"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "user_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        }
+      },
+      "constraints": {
+        "podcast_user_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "podcast_user_podcast_id_foreign": {
+          "definition": "FOREIGN KEY (podcast_id) REFERENCES podcasts(id) ON DELETE CASCADE",
+          "type": "f"
+        },
+        "podcast_user_user_id_foreign": {
+          "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
+          "type": "f"
+        }
+      },
+      "indexes": {
+        "podcast_user_pkey": "CREATE UNIQUE INDEX podcast_user_pkey ON podcast_user USING btree (id)",
+        "podcast_user_podcast_id_index": "CREATE INDEX podcast_user_podcast_id_index ON podcast_user USING btree (podcast_id)",
+        "podcast_user_user_id_podcast_id_index": "CREATE INDEX podcast_user_user_id_podcast_id_index ON podcast_user USING btree (user_id, podcast_id)"
+      }
+    },
+    "podcasts": {
+      "columns": {
+        "added_by": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "integer"
+        },
+        "author": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(191)"
+        },
+        "categories": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        },
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "description": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        },
+        "explicit": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "boolean"
+        },
+        "id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(36)"
+        },
+        "image": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        },
+        "language": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "last_synced_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "timestamp(0) without time zone"
+        },
+        "link": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "metadata": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        },
+        "title": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "url": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        }
+      },
+      "constraints": {
+        "podcasts_added_by_foreign": {
+          "definition": "FOREIGN KEY (added_by) REFERENCES users(id) ON DELETE SET NULL",
+          "type": "f"
+        },
+        "podcasts_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "podcasts_url_unique": {
+          "definition": "UNIQUE (url)",
+          "type": "u"
+        }
+      },
+      "indexes": {
+        "podcasts_added_by_index": "CREATE INDEX podcasts_added_by_index ON podcasts USING btree (added_by)",
+        "podcasts_pkey": "CREATE UNIQUE INDEX podcasts_pkey ON podcasts USING btree (id)",
+        "podcasts_url_unique": "CREATE UNIQUE INDEX podcasts_url_unique ON podcasts USING btree (url)"
+      }
+    },
+    "queue_states": {
+      "columns": {
+        "changed_by": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(191)"
+        },
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "current_song_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(36)"
+        },
+        "id": {
+          "default": "nextval('queue_states_id_seq'::regclass)",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        },
+        "playback_position": {
+          "default": "0",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        },
+        "song_ids": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "user_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        }
+      },
+      "constraints": {
+        "queue_states_current_song_id_foreign": {
+          "definition": "FOREIGN KEY (current_song_id) REFERENCES songs(id) ON UPDATE CASCADE ON DELETE SET NULL",
+          "type": "f"
+        },
+        "queue_states_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "queue_states_user_id_foreign": {
+          "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        }
+      },
+      "indexes": {
+        "queue_states_current_song_id_index": "CREATE INDEX queue_states_current_song_id_index ON queue_states USING btree (current_song_id)",
+        "queue_states_pkey": "CREATE UNIQUE INDEX queue_states_pkey ON queue_states USING btree (id)",
+        "queue_states_user_id_index": "CREATE INDEX queue_states_user_id_index ON queue_states USING btree (user_id)"
+      }
+    },
+    "radio_stations": {
+      "columns": {
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "description": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "text"
+        },
+        "homepage_url": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(191)"
+        },
+        "id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(26)"
+        },
+        "is_public": {
+          "default": "false",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "boolean"
+        },
+        "logo": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(191)"
+        },
+        "name": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "url": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "user_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        }
+      },
+      "constraints": {
+        "radio_stations_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "radio_stations_user_id_foreign": {
+          "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        }
+      },
+      "indexes": {
+        "radio_stations_pkey": "CREATE UNIQUE INDEX radio_stations_pkey ON radio_stations USING btree (id)",
+        "radio_stations_user_id_index": "CREATE INDEX radio_stations_user_id_index ON radio_stations USING btree (user_id)"
+      }
+    },
+    "ratings": {
+      "columns": {
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "id": {
+          "default": "nextval('ratings_id_seq'::regclass)",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        },
+        "rateable_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(36)"
+        },
+        "rateable_type": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "rating": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "smallint"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "user_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        }
+      },
+      "constraints": {
+        "ratings_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "ratings_user_id_foreign": {
+          "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
+          "type": "f"
+        },
+        "ratings_user_id_rateable_id_rateable_type_unique": {
+          "definition": "UNIQUE (user_id, rateable_id, rateable_type)",
+          "type": "u"
+        }
+      },
+      "indexes": {
+        "ratings_pkey": "CREATE UNIQUE INDEX ratings_pkey ON ratings USING btree (id)",
+        "ratings_user_id_rateable_id_rateable_type_unique": "CREATE UNIQUE INDEX ratings_user_id_rateable_id_rateable_type_unique ON ratings USING btree (user_id, rateable_id, rateable_type)",
+        "ratings_user_id_rateable_type_index": "CREATE INDEX ratings_user_id_rateable_type_index ON ratings USING btree (user_id, rateable_type)"
+      }
+    },
+    "role_has_permissions": {
+      "columns": {
+        "permission_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        },
+        "role_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        }
+      },
+      "constraints": {
+        "role_has_permissions_permission_id_foreign": {
+          "definition": "FOREIGN KEY (permission_id) REFERENCES permissions(id) ON DELETE CASCADE",
+          "type": "f"
+        },
+        "role_has_permissions_pkey": {
+          "definition": "PRIMARY KEY (permission_id, role_id)",
+          "type": "p"
+        },
+        "role_has_permissions_role_id_foreign": {
+          "definition": "FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE",
+          "type": "f"
+        }
+      },
+      "indexes": {
+        "role_has_permissions_pkey": "CREATE UNIQUE INDEX role_has_permissions_pkey ON role_has_permissions USING btree (permission_id, role_id)",
+        "role_has_permissions_role_id_index": "CREATE INDEX role_has_permissions_role_id_index ON role_has_permissions USING btree (role_id)"
+      }
+    },
+    "roles": {
+      "columns": {
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "guard_name": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "id": {
+          "default": "nextval('roles_id_seq'::regclass)",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        },
+        "name": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        }
+      },
+      "constraints": {
+        "roles_name_guard_name_unique": {
+          "definition": "UNIQUE (name, guard_name)",
+          "type": "u"
+        },
+        "roles_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        }
+      },
+      "indexes": {
+        "roles_name_guard_name_unique": "CREATE UNIQUE INDEX roles_name_guard_name_unique ON roles USING btree (name, guard_name)",
+        "roles_pkey": "CREATE UNIQUE INDEX roles_pkey ON roles USING btree (id)"
+      }
+    },
+    "scanned_files": {
+      "columns": {
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "error": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "text"
+        },
+        "id": {
+          "default": "nextval('scanned_files_id_seq'::regclass)",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        },
+        "path": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        },
+        "path_hash": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(32)"
+        },
+        "scan_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(36)"
+        },
+        "type": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(16)"
+        }
+      },
+      "constraints": {
+        "scanned_files_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        }
+      },
+      "indexes": {
+        "scanned_files_pkey": "CREATE UNIQUE INDEX scanned_files_pkey ON scanned_files USING btree (id)",
+        "scanned_files_scan_id_path_hash_index": "CREATE INDEX scanned_files_scan_id_path_hash_index ON scanned_files USING btree (scan_id, path_hash)"
+      }
+    },
+    "settings": {
+      "columns": {
+        "id": {
+          "default": "nextval('organization_scoped_settings_id_seq'::regclass)",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "bigint"
+        },
+        "key": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "organization_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(26)"
+        },
+        "value": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        }
+      },
+      "constraints": {
+        "organization_scoped_settings_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "settings_organization_id_foreign": {
+          "definition": "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE",
+          "type": "f"
+        },
+        "settings_organization_id_key_unique": {
+          "definition": "UNIQUE (organization_id, key)",
+          "type": "u"
+        }
+      },
+      "indexes": {
+        "organization_scoped_settings_pkey": "CREATE UNIQUE INDEX organization_scoped_settings_pkey ON settings USING btree (id)",
+        "settings_organization_id_key_unique": "CREATE UNIQUE INDEX settings_organization_id_key_unique ON settings USING btree (organization_id, key)"
+      }
+    },
+    "song_analyses": {
+      "columns": {
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "loudness": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "double precision"
+        },
+        "song_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "true_peak": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "double precision"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "waveform": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "json"
+        }
+      },
+      "constraints": {
+        "song_analyses_pkey": {
+          "definition": "PRIMARY KEY (song_id)",
+          "type": "p"
+        },
+        "song_analyses_song_id_foreign": {
+          "definition": "FOREIGN KEY (song_id) REFERENCES songs(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        }
+      },
+      "indexes": {
+        "song_analyses_pkey": "CREATE UNIQUE INDEX song_analyses_pkey ON song_analyses USING btree (song_id)"
+      }
+    },
+    "songs": {
+      "columns": {
+        "album_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(26)"
+        },
+        "album_name": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(191)"
+        },
+        "artist_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(26)"
+        },
+        "artist_name": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(191)"
+        },
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "disc": {
+          "default": "1",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        },
+        "episode_guid": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(191)"
+        },
+        "episode_metadata": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "text"
+        },
+        "file_size": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "bigint"
+        },
+        "folder_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(36)"
+        },
+        "hash": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(191)"
+        },
+        "id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(36)"
+        },
+        "is_public": {
+          "default": "false",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "boolean"
+        },
+        "length": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "double precision"
+        },
+        "lyrics": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        },
+        "mbid": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(36)"
+        },
+        "mime_type": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(191)"
+        },
+        "mtime": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        },
+        "owner_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "integer"
+        },
+        "path": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        },
+        "path_hash": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(32)"
+        },
+        "podcast_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(36)"
+        },
+        "storage": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(191)"
+        },
+        "title": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(4064)"
+        },
+        "title_sort": {
+          "default": "''::character varying",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "track": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "integer"
+        },
+        "track_label": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(8)"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "year": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "integer"
+        }
+      },
+      "constraints": {
+        "songs_album_id_foreign": {
+          "definition": "FOREIGN KEY (album_id) REFERENCES albums(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        },
+        "songs_artist_id_foreign": {
+          "definition": "FOREIGN KEY (artist_id) REFERENCES artists(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        },
+        "songs_folder_id_foreign": {
+          "definition": "FOREIGN KEY (folder_id) REFERENCES folders(id) ON DELETE SET NULL",
+          "type": "f"
+        },
+        "songs_owner_id_foreign": {
+          "definition": "FOREIGN KEY (owner_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        },
+        "songs_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "songs_podcast_id_episode_guid_unique": {
+          "definition": "UNIQUE (podcast_id, episode_guid)",
+          "type": "u"
+        },
+        "songs_podcast_id_foreign": {
+          "definition": "FOREIGN KEY (podcast_id) REFERENCES podcasts(id) ON DELETE CASCADE",
+          "type": "f"
+        }
+      },
+      "indexes": {
+        "songs_album_id_index": "CREATE INDEX songs_album_id_index ON songs USING btree (album_id)",
+        "songs_album_id_is_public_owner_id_index": "CREATE INDEX songs_album_id_is_public_owner_id_index ON songs USING btree (album_id, is_public, owner_id)",
+        "songs_album_name_index": "CREATE INDEX songs_album_name_index ON songs USING btree (album_name)",
+        "songs_artist_id_album_id_index": "CREATE INDEX songs_artist_id_album_id_index ON songs USING btree (artist_id, album_id)",
+        "songs_artist_id_index": "CREATE INDEX songs_artist_id_index ON songs USING btree (artist_id)",
+        "songs_artist_name_index": "CREATE INDEX songs_artist_name_index ON songs USING btree (artist_name)",
+        "songs_created_at_id_index": "CREATE INDEX songs_created_at_id_index ON songs USING btree (created_at, id)",
+        "songs_folder_id_index": "CREATE INDEX songs_folder_id_index ON songs USING btree (folder_id)",
+        "songs_is_public_index": "CREATE INDEX songs_is_public_index ON songs USING btree (is_public)",
+        "songs_length_id_index": "CREATE INDEX songs_length_id_index ON songs USING btree (length, id)",
+        "songs_lyrics_fulltext": "CREATE INDEX songs_lyrics_fulltext ON songs USING gin (to_tsvector('english'::regconfig, lyrics))",
+        "songs_mbid_index": "CREATE INDEX songs_mbid_index ON songs USING btree (mbid)",
+        "songs_owner_id_hash_index": "CREATE INDEX songs_owner_id_hash_index ON songs USING btree (owner_id, hash)",
+        "songs_owner_id_index": "CREATE INDEX songs_owner_id_index ON songs USING btree (owner_id)",
+        "songs_path_hash_index": "CREATE INDEX songs_path_hash_index ON songs USING btree (path_hash)",
+        "songs_pkey": "CREATE UNIQUE INDEX songs_pkey ON songs USING btree (id)",
+        "songs_podcast_id_episode_guid_unique": "CREATE UNIQUE INDEX songs_podcast_id_episode_guid_unique ON songs USING btree (podcast_id, episode_guid)",
+        "songs_podcast_id_index": "CREATE INDEX songs_podcast_id_index ON songs USING btree (podcast_id)",
+        "songs_storage_index": "CREATE INDEX songs_storage_index ON songs USING btree (storage)",
+        "songs_title_fulltext": "CREATE INDEX songs_title_fulltext ON songs USING gin (to_tsvector('english'::regconfig, (title)::text))",
+        "songs_title_sort_index": "CREATE INDEX songs_title_sort_index ON songs USING btree (title_sort)",
+        "songs_track_disc_index": "CREATE INDEX songs_track_disc_index ON songs USING btree (track, disc)",
+        "songs_year_id_index": "CREATE INDEX songs_year_id_index ON songs USING btree (year, id)"
+      }
+    },
+    "themes": {
+      "columns": {
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(26)"
+        },
+        "name": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "properties": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        },
+        "thumbnail": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(191)"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "user_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        }
+      },
+      "constraints": {
+        "themes_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "themes_user_id_foreign": {
+          "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        }
+      },
+      "indexes": {
+        "themes_pkey": "CREATE UNIQUE INDEX themes_pkey ON themes USING btree (id)",
+        "themes_user_id_index": "CREATE INDEX themes_user_id_index ON themes USING btree (user_id)"
+      }
+    },
+    "transcodes": {
+      "columns": {
+        "bit_rate": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        },
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "file_size": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "bigint"
+        },
+        "hash": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(32)"
+        },
+        "id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(36)"
+        },
+        "is_preview": {
+          "default": "false",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "boolean"
+        },
+        "location": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "text"
+        },
+        "song_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        }
+      },
+      "constraints": {
+        "transcodes_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "transcodes_song_id_bit_rate_is_preview_unique": {
+          "definition": "UNIQUE (song_id, bit_rate, is_preview)",
+          "type": "u"
+        },
+        "transcodes_song_id_foreign": {
+          "definition": "FOREIGN KEY (song_id) REFERENCES songs(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        }
+      },
+      "indexes": {
+        "transcodes_pkey": "CREATE UNIQUE INDEX transcodes_pkey ON transcodes USING btree (id)",
+        "transcodes_song_id_bit_rate_is_preview_unique": "CREATE UNIQUE INDEX transcodes_song_id_bit_rate_is_preview_unique ON transcodes USING btree (song_id, bit_rate, is_preview)",
+        "transcodes_song_id_index": "CREATE INDEX transcodes_song_id_index ON transcodes USING btree (song_id)"
+      }
+    },
+    "users": {
+      "columns": {
+        "avatar": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(191)"
+        },
+        "created_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "deletion_requested_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "email": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "id": {
+          "default": "nextval('users_id_seq'::regclass)",
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "integer"
+        },
+        "invitation_accepted_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "invitation_token": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(36)"
+        },
+        "invited_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "invited_by_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "integer"
+        },
+        "name": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(191)"
+        },
+        "organization_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": false,
+          "type": "character varying(26)"
+        },
+        "password": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(60)"
+        },
+        "preferences": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "text"
+        },
+        "public_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(36)"
+        },
+        "remember_token": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(100)"
+        },
+        "sso_id": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(191)"
+        },
+        "sso_provider": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(191)"
+        },
+        "subsonic_api_key": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "text"
+        },
+        "subsonic_api_key_hash": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "character varying(64)"
+        },
+        "two_factor_confirmed_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        },
+        "two_factor_recovery_codes": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "text"
+        },
+        "two_factor_secret": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "text"
+        },
+        "updated_at": {
+          "default": null,
+          "generated": null,
+          "identity": null,
+          "nullable": true,
+          "type": "timestamp(0) without time zone"
+        }
+      },
+      "constraints": {
+        "users_email_unique": {
+          "definition": "UNIQUE (email)",
+          "type": "u"
+        },
+        "users_invited_by_id_foreign": {
+          "definition": "FOREIGN KEY (invited_by_id) REFERENCES users(id) ON DELETE SET NULL",
+          "type": "f"
+        },
+        "users_organization_id_foreign": {
+          "definition": "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON UPDATE CASCADE ON DELETE CASCADE",
+          "type": "f"
+        },
+        "users_pkey": {
+          "definition": "PRIMARY KEY (id)",
+          "type": "p"
+        },
+        "users_public_id_unique": {
+          "definition": "UNIQUE (public_id)",
+          "type": "u"
+        },
+        "users_sso_provider_sso_id_unique": {
+          "definition": "UNIQUE (sso_provider, sso_id)",
+          "type": "u"
+        },
+        "users_subsonic_api_key_hash_unique": {
+          "definition": "UNIQUE (subsonic_api_key_hash)",
+          "type": "u"
+        }
+      },
+      "indexes": {
+        "users_email_unique": "CREATE UNIQUE INDEX users_email_unique ON users USING btree (email)",
+        "users_invitation_token_index": "CREATE INDEX users_invitation_token_index ON users USING btree (invitation_token)",
+        "users_invited_by_id_index": "CREATE INDEX users_invited_by_id_index ON users USING btree (invited_by_id)",
+        "users_organization_id_index": "CREATE INDEX users_organization_id_index ON users USING btree (organization_id)",
+        "users_pkey": "CREATE UNIQUE INDEX users_pkey ON users USING btree (id)",
+        "users_public_id_unique": "CREATE UNIQUE INDEX users_public_id_unique ON users USING btree (public_id)",
+        "users_sso_id_index": "CREATE INDEX users_sso_id_index ON users USING btree (sso_id)",
+        "users_sso_provider_sso_id_unique": "CREATE UNIQUE INDEX users_sso_provider_sso_id_unique ON users USING btree (sso_provider, sso_id)",
+        "users_subsonic_api_key_hash_unique": "CREATE UNIQUE INDEX users_subsonic_api_key_hash_unique ON users USING btree (subsonic_api_key_hash)"
+      }
+    }
+  }
+}
