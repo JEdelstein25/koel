@@ -3,5 +3,6 @@
 pub mod broadcasting;
 pub mod itunes;
 pub mod lastfm;
+pub mod library_statistics;
 pub mod profile;
 pub mod youtube;

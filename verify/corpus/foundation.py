@@ -81,7 +81,8 @@ OVERRIDES: dict[str, dict] = {
 # Routes Rust serves aren't passed through, so --strict leaves out the headers only the frameworks differ in.
 for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key", "DELETE api/lastfm/disconnect",
               "GET lastfm/callback", "GET itunes/song/{album}", "POST api/broadcasting/auth",
-              "PUT api/settings/youtube", "GET api/youtube/search/song/{song}", "GET api/me"]:
+              "PUT api/settings/youtube", "GET api/youtube/search/song/{song}", "GET api/me",
+              "GET api/me/library-statistics"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 

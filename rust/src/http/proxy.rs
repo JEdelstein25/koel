@@ -50,8 +50,9 @@ struct ClientMethod(Method);
 
 /// Paths whose `GET` Rust serves while PHP still serves their other methods, such as `api/me`
 /// (`POST` signs in, `PUT` updates the profile, `DELETE` signs out). The router answers a method a
-/// path has no route for with 405 instead of falling back, so those methods are sent to PHP here.
-const GET_SERVED_BY_RUST: [&str; 1] = ["/api/me"];
+/// path has no route for with 405 instead of falling back, so those methods are sent to PHP here,
+/// which also answers its own 405 for a path such as `api/me/library-statistics` that has only `GET`.
+const GET_SERVED_BY_RUST: [&str; 2] = ["/api/me", "/api/me/library-statistics"];
 
 const OTHER_METHODS: [Method; 5] = [
     Method::POST,

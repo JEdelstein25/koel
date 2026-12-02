@@ -17,7 +17,7 @@ import re
 import unicodedata
 from typing import Any
 
-from parity import Case, Response
+from parity import RUST_FRAMEWORK_HEADERS, Case, Response
 
 # SongBuilder::SORT_COLUMNS_NORMALIZE_MAP keys, plus `favorite` and a two-column sort.
 SONG_SORTS = ["title", "songs.title", "track", "length", "created_at", "year", "artist_name", "album_name",
@@ -308,8 +308,19 @@ CASES = [
     Case("/api/data", auth="alice", name="data/as alice"),
     Case("/api/overview", compare="shape", name="overview"),  # its random_* lists change on every call
     Case("/api/overview", compare="shape", auth="alice", name="overview/as alice"),
-    Case("/api/me/library-statistics", name="library statistics"),
-    Case("/api/me/library-statistics", auth="alice", name="library statistics/as alice"),
+    # Rust serves it (#217), so --strict leaves out the headers only the frameworks differ in.
+    *[Case("/api/me/library-statistics", auth=auth, ignore_headers=RUST_FRAMEWORK_HEADERS, name=name)
+      for auth, name in [("admin", "library statistics"), ("alice", "library statistics/as alice"),
+                         ("bob", "library statistics/as bob"), ("carol", "library statistics/as carol"),
+                         ("gina", "library statistics/as guest"), (None, "library statistics/unauthenticated")]],
+    Case("/api/me/library-statistics", auth="alice", write=True, ignore_headers=RUST_FRAMEWORK_HEADERS,
+         steps=[Case("/api/me/preferences", method="PATCH", auth="alice", expect=204,
+                     json={"key": "include_public_media", "value": False})],
+         name="library statistics/as alice without public media"),
+    # PHP answers the other methods through the front door (GET_SERVED_BY_RUST).
+    Case("/api/me/library-statistics", method="POST", name="library statistics/POST 405"),
+    Case("/api/me/library-statistics", env={"PODCASTS_ENABLED": "false", "RADIO_ENABLED": "false"},
+         ignore_headers=RUST_FRAMEWORK_HEADERS, name="library statistics/podcasts and radio disabled"),
 
     # ---- search (#226)
     *[search("/api/search", q, EXCERPT, ignore=ARTIST_COVER)
