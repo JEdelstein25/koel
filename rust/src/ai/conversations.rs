@@ -121,11 +121,7 @@ impl Conversation {
                 as_php_array(Value::Array(response.tool_calls().map(stored_tool_call).collect())),
                 as_php_array(Value::Array(response.tool_results().map(stored_tool_result).collect())),
                 serde_json::to_value(response.usage)?,
-                json!({
-                    "provider": response.meta.provider,
-                    "model": response.meta.model,
-                    "citations": [],
-                }),
+                serde_json::to_value(&response.meta)?,
             ],
         )
         .await?;
@@ -186,6 +182,11 @@ fn rebuild(row: AgentConversationMessage) -> Vec<Message> {
             name: text(&call["name"]).unwrap_or_default(),
             arguments: call.get("arguments").cloned().unwrap_or(Value::Array(Vec::new())),
             result_id: text(&call["result_id"]),
+            reasoning_id: text(&call["reasoning_id"]),
+            reasoning_summary: call
+                .get("reasoning_summary")
+                .filter(|summary| !summary.is_null())
+                .cloned(),
         })
         .collect();
 
@@ -219,15 +220,15 @@ fn rebuild(row: AgentConversationMessage) -> Vec<Message> {
     messages
 }
 
-/// `ToolCall::toArray()`. The reasoning fields belong to labs whose gateways koel doesn't have yet.
+/// `ToolCall::toArray()`.
 fn stored_tool_call(call: &ToolCall) -> Value {
     json!({
         "id": call.id,
         "name": call.name,
         "arguments": call.arguments,
         "result_id": call.result_id,
-        "reasoning_id": null,
-        "reasoning_summary": null,
+        "reasoning_id": call.reasoning_id,
+        "reasoning_summary": call.reasoning_summary,
     })
 }
 

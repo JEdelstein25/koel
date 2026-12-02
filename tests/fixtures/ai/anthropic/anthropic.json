@@ -1,0 +1,1410 @@
+{
+    "lab": "anthropic",
+    "model": "claude-haiku-4-5-20251001",
+    "key": "test-key-anthropic",
+    "prompt": "Who is Sigur Rós, and what time is it?",
+    "exchange": [
+        {
+            "request": {
+                "method": "POST",
+                "url": "https://api.anthropic.com/v1/messages",
+                "headers": {
+                    "authorization": null,
+                    "x-api-key": "test-key-anthropic",
+                    "anthropic-version": "2023-06-01",
+                    "anthropic-beta": "web-fetch-2025-09-10",
+                    "x-goog-api-key": null,
+                    "content-type": "application/json",
+                    "accept": null
+                },
+                "body": {
+                    "model": "claude-haiku-4-5-20251001",
+                    "messages": [
+                        {
+                            "role": "user",
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": "What time is it?"
+                                }
+                            ]
+                        },
+                        {
+                            "role": "assistant",
+                            "content": [
+                                {
+                                    "type": "thinking",
+                                    "thinking": "Check the clock."
+                                },
+                                {
+                                    "type": "tool_use",
+                                    "id": "call_0",
+                                    "name": "GetTime",
+                                    "input": {}
+                                }
+                            ]
+                        },
+                        {
+                            "role": "user",
+                            "content": [
+                                {
+                                    "type": "tool_result",
+                                    "tool_use_id": "call_0",
+                                    "content": "11:00"
+                                }
+                            ]
+                        },
+                        {
+                            "role": "assistant",
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": "It is 11:00."
+                                }
+                            ]
+                        },
+                        {
+                            "role": "user",
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": "Who is Sigur Rós, and what time is it?"
+                                }
+                            ]
+                        }
+                    ],
+                    "max_tokens": 64000,
+                    "system": "You are a test assistant.\nAnswer in Markdown.",
+                    "tools": [
+                        {
+                            "name": "LookupArtist",
+                            "description": "Look up an artist in the library. Use it for \"who is\" questions.",
+                            "input_schema": {
+                                "type": "object",
+                                "properties": {
+                                    "artist": {
+                                        "description": "The artist name, such as AC/DC",
+                                        "type": "string"
+                                    },
+                                    "limit": {
+                                        "description": "How many albums to list",
+                                        "minimum": 1,
+                                        "maximum": 10,
+                                        "type": "integer"
+                                    }
+                                },
+                                "required": [
+                                    "artist"
+                                ]
+                            }
+                        },
+                        {
+                            "name": "GetTime",
+                            "description": "Tell the current time.",
+                            "input_schema": {
+                                "type": "object",
+                                "properties": {}
+                            }
+                        }
+                    ],
+                    "tool_choice": {
+                        "type": "auto"
+                    },
+                    "temperature": 0
+                }
+            },
+            "response": {
+                "id": "msg_fixture",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-haiku-4-5-20251001",
+                "content": [
+                    {
+                        "type": "text",
+                        "text": "Let me check."
+                    },
+                    {
+                        "type": "tool_use",
+                        "id": "toolu_1",
+                        "name": "LookupArtist",
+                        "input": {
+                            "artist": "Sigur Rós / Jónsi",
+                            "limit": 3
+                        }
+                    },
+                    {
+                        "type": "tool_use",
+                        "id": "toolu_2",
+                        "name": "GetTime",
+                        "input": {}
+                    }
+                ],
+                "stop_reason": "tool_use",
+                "stop_sequence": null,
+                "usage": {
+                    "input_tokens": 120,
+                    "cache_creation_input_tokens": 5,
+                    "cache_read_input_tokens": 7,
+                    "output_tokens": 30
+                }
+            }
+        },
+        {
+            "request": {
+                "method": "POST",
+                "url": "https://api.anthropic.com/v1/messages",
+                "headers": {
+                    "authorization": null,
+                    "x-api-key": "test-key-anthropic",
+                    "anthropic-version": "2023-06-01",
+                    "anthropic-beta": "web-fetch-2025-09-10",
+                    "x-goog-api-key": null,
+                    "content-type": "application/json",
+                    "accept": null
+                },
+                "body": {
+                    "model": "claude-haiku-4-5-20251001",
+                    "messages": [
+                        {
+                            "role": "user",
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": "What time is it?"
+                                }
+                            ]
+                        },
+                        {
+                            "role": "assistant",
+                            "content": [
+                                {
+                                    "type": "thinking",
+                                    "thinking": "Check the clock."
+                                },
+                                {
+                                    "type": "tool_use",
+                                    "id": "call_0",
+                                    "name": "GetTime",
+                                    "input": {}
+                                }
+                            ]
+                        },
+                        {
+                            "role": "user",
+                            "content": [
+                                {
+                                    "type": "tool_result",
+                                    "tool_use_id": "call_0",
+                                    "content": "11:00"
+                                }
+                            ]
+                        },
+                        {
+                            "role": "assistant",
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": "It is 11:00."
+                                }
+                            ]
+                        },
+                        {
+                            "role": "user",
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": "Who is Sigur Rós, and what time is it?"
+                                }
+                            ]
+                        },
+                        {
+                            "role": "assistant",
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": "Let me check."
+                                },
+                                {
+                                    "type": "tool_use",
+                                    "id": "toolu_1",
+                                    "name": "LookupArtist",
+                                    "input": {
+                                        "artist": "Sigur Rós / Jónsi",
+                                        "limit": 3
+                                    }
+                                },
+                                {
+                                    "type": "tool_use",
+                                    "id": "toolu_2",
+                                    "name": "GetTime",
+                                    "input": {}
+                                }
+                            ]
+                        },
+                        {
+                            "role": "user",
+                            "content": [
+                                {
+                                    "type": "tool_result",
+                                    "tool_use_id": "toolu_1",
+                                    "content": "Artist: Sigur Rós / Jónsi — \"albums\": 3"
+                                },
+                                {
+                                    "type": "tool_result",
+                                    "tool_use_id": "toolu_2",
+                                    "content": "12:00"
+                                }
+                            ]
+                        }
+                    ],
+                    "max_tokens": 64000,
+                    "system": "You are a test assistant.\nAnswer in Markdown.",
+                    "tools": [
+                        {
+                            "name": "LookupArtist",
+                            "description": "Look up an artist in the library. Use it for \"who is\" questions.",
+                            "input_schema": {
+                                "type": "object",
+                                "properties": {
+                                    "artist": {
+                                        "description": "The artist name, such as AC/DC",
+                                        "type": "string"
+                                    },
+                                    "limit": {
+                                        "description": "How many albums to list",
+                                        "minimum": 1,
+                                        "maximum": 10,
+                                        "type": "integer"
+                                    }
+                                },
+                                "required": [
+                                    "artist"
+                                ]
+                            }
+                        },
+                        {
+                            "name": "GetTime",
+                            "description": "Tell the current time.",
+                            "input_schema": {
+                                "type": "object",
+                                "properties": {}
+                            }
+                        }
+                    ],
+                    "tool_choice": {
+                        "type": "auto"
+                    },
+                    "temperature": 0
+                }
+            },
+            "response": {
+                "id": "msg_fixture",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-haiku-4-5-20251001",
+                "content": [
+                    {
+                        "type": "text",
+                        "text": "Sigur Rós is an Icelandic band. It is 12:00."
+                    }
+                ],
+                "stop_reason": "end_turn",
+                "stop_sequence": null,
+                "usage": {
+                    "input_tokens": 120,
+                    "cache_creation_input_tokens": 5,
+                    "cache_read_input_tokens": 7,
+                    "output_tokens": 30
+                }
+            }
+        }
+    ],
+    "text": "Sigur Rós is an Icelandic band. It is 12:00.",
+    "tool_calls": [
+        {
+            "id": "toolu_1",
+            "name": "LookupArtist",
+            "arguments": {
+                "artist": "Sigur Rós / Jónsi",
+                "limit": 3
+            },
+            "result_id": "toolu_1",
+            "reasoning_id": null,
+            "reasoning_summary": null
+        },
+        {
+            "id": "toolu_2",
+            "name": "GetTime",
+            "arguments": [],
+            "result_id": "toolu_2",
+            "reasoning_id": null,
+            "reasoning_summary": null
+        }
+    ],
+    "tool_results": [
+        {
+            "id": "toolu_1",
+            "name": "LookupArtist",
+            "arguments": {
+                "artist": "Sigur Rós / Jónsi",
+                "limit": 3
+            },
+            "result": "Artist: Sigur Rós / Jónsi — \"albums\": 3"
+        },
+        {
+            "id": "toolu_2",
+            "name": "GetTime",
+            "arguments": [],
+            "result": "12:00"
+        }
+    ],
+    "usage": {
+        "prompt_tokens": 240,
+        "completion_tokens": 60,
+        "cache_write_input_tokens": 10,
+        "cache_read_input_tokens": 14,
+        "reasoning_tokens": 0
+    },
+    "meta": {
+        "provider": "anthropic",
+        "model": "claude-haiku-4-5-20251001",
+        "citations": []
+    },
+    "steps": 2,
+    "step_cap": {
+        "requests": 3,
+        "steps": 3,
+        "text": "Let me check."
+    },
+    "unknown_tool": {
+        "exchange": [
+            {
+                "request": {
+                    "method": "POST",
+                    "url": "https://api.anthropic.com/v1/messages",
+                    "headers": {
+                        "authorization": null,
+                        "x-api-key": "test-key-anthropic",
+                        "anthropic-version": "2023-06-01",
+                        "anthropic-beta": "web-fetch-2025-09-10",
+                        "x-goog-api-key": null,
+                        "content-type": "application/json",
+                        "accept": null
+                    },
+                    "body": {
+                        "model": "claude-haiku-4-5-20251001",
+                        "messages": [
+                            {
+                                "role": "user",
+                                "content": [
+                                    {
+                                        "type": "text",
+                                        "text": "What time is it?"
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "assistant",
+                                "content": [
+                                    {
+                                        "type": "thinking",
+                                        "thinking": "Check the clock."
+                                    },
+                                    {
+                                        "type": "tool_use",
+                                        "id": "call_0",
+                                        "name": "GetTime",
+                                        "input": {}
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "user",
+                                "content": [
+                                    {
+                                        "type": "tool_result",
+                                        "tool_use_id": "call_0",
+                                        "content": "11:00"
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "assistant",
+                                "content": [
+                                    {
+                                        "type": "text",
+                                        "text": "It is 11:00."
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "user",
+                                "content": [
+                                    {
+                                        "type": "text",
+                                        "text": "Who is Sigur Rós, and what time is it?"
+                                    }
+                                ]
+                            }
+                        ],
+                        "max_tokens": 64000,
+                        "system": "You are a test assistant.\nAnswer in Markdown.",
+                        "tools": [
+                            {
+                                "name": "LookupArtist",
+                                "description": "Look up an artist in the library. Use it for \"who is\" questions.",
+                                "input_schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "artist": {
+                                            "description": "The artist name, such as AC/DC",
+                                            "type": "string"
+                                        },
+                                        "limit": {
+                                            "description": "How many albums to list",
+                                            "minimum": 1,
+                                            "maximum": 10,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "artist"
+                                    ]
+                                }
+                            },
+                            {
+                                "name": "GetTime",
+                                "description": "Tell the current time.",
+                                "input_schema": {
+                                    "type": "object",
+                                    "properties": {}
+                                }
+                            }
+                        ],
+                        "tool_choice": {
+                            "type": "auto"
+                        },
+                        "temperature": 0
+                    }
+                },
+                "response": {
+                    "id": "msg_fixture",
+                    "type": "message",
+                    "role": "assistant",
+                    "model": "claude-haiku-4-5-20251001",
+                    "content": [
+                        {
+                            "type": "tool_use",
+                            "id": "toolu_9",
+                            "name": "Unknown",
+                            "input": {
+                                "x": 1
+                            }
+                        }
+                    ],
+                    "stop_reason": "tool_use",
+                    "stop_sequence": null,
+                    "usage": {
+                        "input_tokens": 120,
+                        "cache_creation_input_tokens": 5,
+                        "cache_read_input_tokens": 7,
+                        "output_tokens": 30
+                    }
+                }
+            },
+            {
+                "request": {
+                    "method": "POST",
+                    "url": "https://api.anthropic.com/v1/messages",
+                    "headers": {
+                        "authorization": null,
+                        "x-api-key": "test-key-anthropic",
+                        "anthropic-version": "2023-06-01",
+                        "anthropic-beta": "web-fetch-2025-09-10",
+                        "x-goog-api-key": null,
+                        "content-type": "application/json",
+                        "accept": null
+                    },
+                    "body": {
+                        "model": "claude-haiku-4-5-20251001",
+                        "messages": [
+                            {
+                                "role": "user",
+                                "content": [
+                                    {
+                                        "type": "text",
+                                        "text": "What time is it?"
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "assistant",
+                                "content": [
+                                    {
+                                        "type": "thinking",
+                                        "thinking": "Check the clock."
+                                    },
+                                    {
+                                        "type": "tool_use",
+                                        "id": "call_0",
+                                        "name": "GetTime",
+                                        "input": {}
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "user",
+                                "content": [
+                                    {
+                                        "type": "tool_result",
+                                        "tool_use_id": "call_0",
+                                        "content": "11:00"
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "assistant",
+                                "content": [
+                                    {
+                                        "type": "text",
+                                        "text": "It is 11:00."
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "user",
+                                "content": [
+                                    {
+                                        "type": "text",
+                                        "text": "Who is Sigur Rós, and what time is it?"
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "assistant",
+                                "content": [
+                                    {
+                                        "type": "tool_use",
+                                        "id": "toolu_9",
+                                        "name": "Unknown",
+                                        "input": {
+                                            "x": 1
+                                        }
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "user",
+                                "content": []
+                            }
+                        ],
+                        "max_tokens": 64000,
+                        "system": "You are a test assistant.\nAnswer in Markdown.",
+                        "tools": [
+                            {
+                                "name": "LookupArtist",
+                                "description": "Look up an artist in the library. Use it for \"who is\" questions.",
+                                "input_schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "artist": {
+                                            "description": "The artist name, such as AC/DC",
+                                            "type": "string"
+                                        },
+                                        "limit": {
+                                            "description": "How many albums to list",
+                                            "minimum": 1,
+                                            "maximum": 10,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "artist"
+                                    ]
+                                }
+                            },
+                            {
+                                "name": "GetTime",
+                                "description": "Tell the current time.",
+                                "input_schema": {
+                                    "type": "object",
+                                    "properties": {}
+                                }
+                            }
+                        ],
+                        "tool_choice": {
+                            "type": "auto"
+                        },
+                        "temperature": 0
+                    }
+                },
+                "response": {
+                    "id": "msg_fixture",
+                    "type": "message",
+                    "role": "assistant",
+                    "model": "claude-haiku-4-5-20251001",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "Sigur Rós is an Icelandic band. It is 12:00."
+                        }
+                    ],
+                    "stop_reason": "end_turn",
+                    "stop_sequence": null,
+                    "usage": {
+                        "input_tokens": 120,
+                        "cache_creation_input_tokens": 5,
+                        "cache_read_input_tokens": 7,
+                        "output_tokens": 30
+                    }
+                }
+            }
+        ],
+        "text": "Sigur Rós is an Icelandic band. It is 12:00.",
+        "tool_calls": [
+            {
+                "id": "toolu_9",
+                "name": "Unknown",
+                "arguments": {
+                    "x": 1
+                },
+                "result_id": "toolu_9",
+                "reasoning_id": null,
+                "reasoning_summary": null
+            }
+        ],
+        "tool_results": [],
+        "usage": {
+            "prompt_tokens": 240,
+            "completion_tokens": 60,
+            "cache_write_input_tokens": 10,
+            "cache_read_input_tokens": 14,
+            "reasoning_tokens": 0
+        },
+        "meta": {
+            "provider": "anthropic",
+            "model": "claude-haiku-4-5-20251001",
+            "citations": []
+        },
+        "steps": 2
+    },
+    "web_search": {
+        "prompt": "Lyrics of Hoppípolla?",
+        "exchange": [
+            {
+                "request": {
+                    "method": "POST",
+                    "url": "https://api.anthropic.com/v1/messages",
+                    "headers": {
+                        "authorization": null,
+                        "x-api-key": "test-key-anthropic",
+                        "anthropic-version": "2023-06-01",
+                        "anthropic-beta": "web-fetch-2025-09-10",
+                        "x-goog-api-key": null,
+                        "content-type": "application/json",
+                        "accept": null
+                    },
+                    "body": {
+                        "model": "claude-haiku-4-5-20251001",
+                        "messages": [
+                            {
+                                "role": "user",
+                                "content": [
+                                    {
+                                        "type": "text",
+                                        "text": "What time is it?"
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "assistant",
+                                "content": [
+                                    {
+                                        "type": "thinking",
+                                        "thinking": "Check the clock."
+                                    },
+                                    {
+                                        "type": "tool_use",
+                                        "id": "call_0",
+                                        "name": "GetTime",
+                                        "input": {}
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "user",
+                                "content": [
+                                    {
+                                        "type": "tool_result",
+                                        "tool_use_id": "call_0",
+                                        "content": "11:00"
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "assistant",
+                                "content": [
+                                    {
+                                        "type": "text",
+                                        "text": "It is 11:00."
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "user",
+                                "content": [
+                                    {
+                                        "type": "text",
+                                        "text": "Lyrics of Hoppípolla?"
+                                    }
+                                ]
+                            }
+                        ],
+                        "max_tokens": 64000,
+                        "system": "You are a test assistant.\nAnswer in Markdown.",
+                        "tools": [
+                            {
+                                "name": "LookupArtist",
+                                "description": "Look up an artist in the library. Use it for \"who is\" questions.",
+                                "input_schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "artist": {
+                                            "description": "The artist name, such as AC/DC",
+                                            "type": "string"
+                                        },
+                                        "limit": {
+                                            "description": "How many albums to list",
+                                            "minimum": 1,
+                                            "maximum": 10,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "artist"
+                                    ]
+                                }
+                            },
+                            {
+                                "name": "GetTime",
+                                "description": "Tell the current time.",
+                                "input_schema": {
+                                    "type": "object",
+                                    "properties": {}
+                                }
+                            },
+                            {
+                                "type": "web_search_20250305",
+                                "name": "web_search"
+                            }
+                        ],
+                        "tool_choice": {
+                            "type": "auto"
+                        },
+                        "temperature": 0
+                    }
+                },
+                "response": {
+                    "id": "msg_fixture",
+                    "type": "message",
+                    "role": "assistant",
+                    "model": "claude-haiku-4-5-20251001",
+                    "content": [
+                        {
+                            "type": "server_tool_use",
+                            "id": "srvtoolu_1",
+                            "name": "web_search",
+                            "input": {
+                                "query": "Hoppípolla lyrics"
+                            }
+                        },
+                        {
+                            "type": "web_search_tool_result",
+                            "tool_use_id": "srvtoolu_1",
+                            "content": [
+                                {
+                                    "type": "web_search_result",
+                                    "url": "https://lyrics.example/hoppipolla",
+                                    "title": "Hoppípolla – Sigur Rós",
+                                    "encrypted_content": "ZW5jcnlwdGVk",
+                                    "page_age": null
+                                },
+                                {
+                                    "type": "web_search_result",
+                                    "url": "https://band.example/",
+                                    "title": "Sigur Rós",
+                                    "encrypted_content": "ZW5jcnlwdGVk",
+                                    "page_age": "April 1, 2025"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "text",
+                            "text": "Here are the lyrics ",
+                            "citations": null
+                        },
+                        {
+                            "type": "text",
+                            "text": "of Hoppípolla.",
+                            "citations": [
+                                {
+                                    "type": "web_search_result_location",
+                                    "url": "https://band.example/",
+                                    "title": "Sigur Rós",
+                                    "encrypted_index": "aW5kZXg=",
+                                    "cited_text": "Hoppípolla"
+                                },
+                                {
+                                    "type": "web_search_result_location",
+                                    "url": "https://wiki.example/hoppipolla",
+                                    "title": null,
+                                    "encrypted_index": "aW5kZXg=",
+                                    "cited_text": "Hoppípolla"
+                                }
+                            ]
+                        }
+                    ],
+                    "stop_reason": "end_turn",
+                    "stop_sequence": null,
+                    "usage": {
+                        "input_tokens": 120,
+                        "cache_creation_input_tokens": 5,
+                        "cache_read_input_tokens": 7,
+                        "output_tokens": 30
+                    }
+                }
+            }
+        ],
+        "text": "Here are the lyrics of Hoppípolla.",
+        "tool_calls": [],
+        "tool_results": [],
+        "usage": {
+            "prompt_tokens": 120,
+            "completion_tokens": 30,
+            "cache_write_input_tokens": 5,
+            "cache_read_input_tokens": 7,
+            "reasoning_tokens": 0
+        },
+        "meta": {
+            "provider": "anthropic",
+            "model": "claude-haiku-4-5-20251001",
+            "citations": [
+                {
+                    "url": "https://band.example/",
+                    "title": "Sigur Rós",
+                    "start_index": null,
+                    "end_index": null
+                },
+                {
+                    "url": "https://wiki.example/hoppipolla",
+                    "title": null,
+                    "start_index": null,
+                    "end_index": null
+                }
+            ]
+        },
+        "steps": 1
+    },
+    "pause_turn": {
+        "prompt": "Lyrics of Hoppípolla?",
+        "exchange": [
+            {
+                "request": {
+                    "method": "POST",
+                    "url": "https://api.anthropic.com/v1/messages",
+                    "headers": {
+                        "authorization": null,
+                        "x-api-key": "test-key-anthropic",
+                        "anthropic-version": "2023-06-01",
+                        "anthropic-beta": "web-fetch-2025-09-10",
+                        "x-goog-api-key": null,
+                        "content-type": "application/json",
+                        "accept": null
+                    },
+                    "body": {
+                        "model": "claude-haiku-4-5-20251001",
+                        "messages": [
+                            {
+                                "role": "user",
+                                "content": [
+                                    {
+                                        "type": "text",
+                                        "text": "What time is it?"
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "assistant",
+                                "content": [
+                                    {
+                                        "type": "thinking",
+                                        "thinking": "Check the clock."
+                                    },
+                                    {
+                                        "type": "tool_use",
+                                        "id": "call_0",
+                                        "name": "GetTime",
+                                        "input": {}
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "user",
+                                "content": [
+                                    {
+                                        "type": "tool_result",
+                                        "tool_use_id": "call_0",
+                                        "content": "11:00"
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "assistant",
+                                "content": [
+                                    {
+                                        "type": "text",
+                                        "text": "It is 11:00."
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "user",
+                                "content": [
+                                    {
+                                        "type": "text",
+                                        "text": "Lyrics of Hoppípolla?"
+                                    }
+                                ]
+                            }
+                        ],
+                        "max_tokens": 64000,
+                        "system": "You are a test assistant.\nAnswer in Markdown.",
+                        "tools": [
+                            {
+                                "name": "LookupArtist",
+                                "description": "Look up an artist in the library. Use it for \"who is\" questions.",
+                                "input_schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "artist": {
+                                            "description": "The artist name, such as AC/DC",
+                                            "type": "string"
+                                        },
+                                        "limit": {
+                                            "description": "How many albums to list",
+                                            "minimum": 1,
+                                            "maximum": 10,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "artist"
+                                    ]
+                                }
+                            },
+                            {
+                                "name": "GetTime",
+                                "description": "Tell the current time.",
+                                "input_schema": {
+                                    "type": "object",
+                                    "properties": {}
+                                }
+                            },
+                            {
+                                "type": "web_search_20250305",
+                                "name": "web_search"
+                            }
+                        ],
+                        "tool_choice": {
+                            "type": "auto"
+                        },
+                        "temperature": 0
+                    }
+                },
+                "response": {
+                    "id": "msg_fixture",
+                    "type": "message",
+                    "role": "assistant",
+                    "model": "claude-haiku-4-5-20251001",
+                    "content": [
+                        {
+                            "type": "server_tool_use",
+                            "id": "srvtoolu_1",
+                            "name": "web_search",
+                            "input": {
+                                "query": "Hoppípolla lyrics"
+                            }
+                        },
+                        {
+                            "type": "web_search_tool_result",
+                            "tool_use_id": "srvtoolu_1",
+                            "content": [
+                                {
+                                    "type": "web_search_result",
+                                    "url": "https://lyrics.example/hoppipolla",
+                                    "title": "Hoppípolla – Sigur Rós",
+                                    "encrypted_content": "ZW5jcnlwdGVk",
+                                    "page_age": null
+                                },
+                                {
+                                    "type": "web_search_result",
+                                    "url": "https://band.example/",
+                                    "title": "Sigur Rós",
+                                    "encrypted_content": "ZW5jcnlwdGVk",
+                                    "page_age": "April 1, 2025"
+                                }
+                            ]
+                        }
+                    ],
+                    "stop_reason": "pause_turn",
+                    "stop_sequence": null,
+                    "usage": {
+                        "input_tokens": 120,
+                        "cache_creation_input_tokens": 5,
+                        "cache_read_input_tokens": 7,
+                        "output_tokens": 30
+                    }
+                }
+            },
+            {
+                "request": {
+                    "method": "POST",
+                    "url": "https://api.anthropic.com/v1/messages",
+                    "headers": {
+                        "authorization": null,
+                        "x-api-key": "test-key-anthropic",
+                        "anthropic-version": "2023-06-01",
+                        "anthropic-beta": "web-fetch-2025-09-10",
+                        "x-goog-api-key": null,
+                        "content-type": "application/json",
+                        "accept": null
+                    },
+                    "body": {
+                        "model": "claude-haiku-4-5-20251001",
+                        "messages": [
+                            {
+                                "role": "user",
+                                "content": [
+                                    {
+                                        "type": "text",
+                                        "text": "What time is it?"
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "assistant",
+                                "content": [
+                                    {
+                                        "type": "thinking",
+                                        "thinking": "Check the clock."
+                                    },
+                                    {
+                                        "type": "tool_use",
+                                        "id": "call_0",
+                                        "name": "GetTime",
+                                        "input": {}
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "user",
+                                "content": [
+                                    {
+                                        "type": "tool_result",
+                                        "tool_use_id": "call_0",
+                                        "content": "11:00"
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "assistant",
+                                "content": [
+                                    {
+                                        "type": "text",
+                                        "text": "It is 11:00."
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "user",
+                                "content": [
+                                    {
+                                        "type": "text",
+                                        "text": "Lyrics of Hoppípolla?"
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "assistant",
+                                "content": [
+                                    {
+                                        "type": "server_tool_use",
+                                        "id": "srvtoolu_1",
+                                        "name": "web_search",
+                                        "input": {
+                                            "query": "Hoppípolla lyrics"
+                                        }
+                                    },
+                                    {
+                                        "type": "web_search_tool_result",
+                                        "tool_use_id": "srvtoolu_1",
+                                        "content": [
+                                            {
+                                                "type": "web_search_result",
+                                                "url": "https://lyrics.example/hoppipolla",
+                                                "title": "Hoppípolla – Sigur Rós",
+                                                "encrypted_content": "ZW5jcnlwdGVk",
+                                                "page_age": null
+                                            },
+                                            {
+                                                "type": "web_search_result",
+                                                "url": "https://band.example/",
+                                                "title": "Sigur Rós",
+                                                "encrypted_content": "ZW5jcnlwdGVk",
+                                                "page_age": "April 1, 2025"
+                                            }
+                                        ]
+                                    }
+                                ]
+                            }
+                        ],
+                        "max_tokens": 64000,
+                        "system": "You are a test assistant.\nAnswer in Markdown.",
+                        "tools": [
+                            {
+                                "name": "LookupArtist",
+                                "description": "Look up an artist in the library. Use it for \"who is\" questions.",
+                                "input_schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "artist": {
+                                            "description": "The artist name, such as AC/DC",
+                                            "type": "string"
+                                        },
+                                        "limit": {
+                                            "description": "How many albums to list",
+                                            "minimum": 1,
+                                            "maximum": 10,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "artist"
+                                    ]
+                                }
+                            },
+                            {
+                                "name": "GetTime",
+                                "description": "Tell the current time.",
+                                "input_schema": {
+                                    "type": "object",
+                                    "properties": {}
+                                }
+                            },
+                            {
+                                "type": "web_search_20250305",
+                                "name": "web_search"
+                            }
+                        ],
+                        "tool_choice": {
+                            "type": "auto"
+                        },
+                        "temperature": 0
+                    }
+                },
+                "response": {
+                    "id": "msg_fixture",
+                    "type": "message",
+                    "role": "assistant",
+                    "model": "claude-haiku-4-5-20251001",
+                    "content": [
+                        {
+                            "type": "server_tool_use",
+                            "id": "srvtoolu_1",
+                            "name": "web_search",
+                            "input": {
+                                "query": "Hoppípolla lyrics"
+                            }
+                        },
+                        {
+                            "type": "web_search_tool_result",
+                            "tool_use_id": "srvtoolu_1",
+                            "content": [
+                                {
+                                    "type": "web_search_result",
+                                    "url": "https://lyrics.example/hoppipolla",
+                                    "title": "Hoppípolla – Sigur Rós",
+                                    "encrypted_content": "ZW5jcnlwdGVk",
+                                    "page_age": null
+                                },
+                                {
+                                    "type": "web_search_result",
+                                    "url": "https://band.example/",
+                                    "title": "Sigur Rós",
+                                    "encrypted_content": "ZW5jcnlwdGVk",
+                                    "page_age": "April 1, 2025"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "text",
+                            "text": "Here are the lyrics ",
+                            "citations": null
+                        },
+                        {
+                            "type": "text",
+                            "text": "of Hoppípolla.",
+                            "citations": [
+                                {
+                                    "type": "web_search_result_location",
+                                    "url": "https://band.example/",
+                                    "title": "Sigur Rós",
+                                    "encrypted_index": "aW5kZXg=",
+                                    "cited_text": "Hoppípolla"
+                                },
+                                {
+                                    "type": "web_search_result_location",
+                                    "url": "https://wiki.example/hoppipolla",
+                                    "title": null,
+                                    "encrypted_index": "aW5kZXg=",
+                                    "cited_text": "Hoppípolla"
+                                }
+                            ]
+                        }
+                    ],
+                    "stop_reason": "end_turn",
+                    "stop_sequence": null,
+                    "usage": {
+                        "input_tokens": 120,
+                        "cache_creation_input_tokens": 5,
+                        "cache_read_input_tokens": 7,
+                        "output_tokens": 30
+                    }
+                }
+            }
+        ],
+        "text": "Here are the lyrics of Hoppípolla.",
+        "tool_calls": [],
+        "tool_results": [],
+        "usage": {
+            "prompt_tokens": 240,
+            "completion_tokens": 60,
+            "cache_write_input_tokens": 10,
+            "cache_read_input_tokens": 14,
+            "reasoning_tokens": 0
+        },
+        "meta": {
+            "provider": "anthropic",
+            "model": "claude-haiku-4-5-20251001",
+            "citations": [
+                {
+                    "url": "https://band.example/",
+                    "title": "Sigur Rós",
+                    "start_index": null,
+                    "end_index": null
+                },
+                {
+                    "url": "https://wiki.example/hoppipolla",
+                    "title": null,
+                    "start_index": null,
+                    "end_index": null
+                }
+            ]
+        },
+        "steps": 2,
+        "cap": {
+            "requests": 5,
+            "steps": 5
+        }
+    },
+    "errors": [
+        {
+            "status": 200,
+            "body": {
+                "type": "error",
+                "error": {
+                    "type": "overloaded_error",
+                    "message": "Overloaded"
+                }
+            },
+            "error": {
+                "ai_exception": true,
+                "message": "Anthropic Error: [overloaded_error] Overloaded"
+            }
+        },
+        {
+            "status": 200,
+            "body": [],
+            "error": {
+                "ai_exception": true,
+                "message": "Anthropic Error: [unknown] Unknown Anthropic error."
+            }
+        },
+        {
+            "status": 200,
+            "body": "not json",
+            "error": {
+                "ai_exception": false,
+                "message": null
+            }
+        },
+        {
+            "status": 429,
+            "body": [],
+            "error": {
+                "ai_exception": true,
+                "message": "Application rate limited by AI provider [anthropic]."
+            }
+        },
+        {
+            "status": 402,
+            "body": [],
+            "error": {
+                "ai_exception": true,
+                "message": "AI provider [anthropic] has insufficient credits or quota."
+            }
+        },
+        {
+            "status": 503,
+            "body": [],
+            "error": {
+                "ai_exception": false,
+                "message": null
+            }
+        },
+        {
+            "status": 529,
+            "body": [],
+            "error": {
+                "ai_exception": true,
+                "message": "AI provider [anthropic] is overloaded."
+            }
+        },
+        {
+            "status": 401,
+            "body": {
+                "error": {
+                    "message": "Bad key"
+                }
+            },
+            "error": {
+                "ai_exception": false,
+                "message": null
+            }
+        },
+        {
+            "status": 400,
+            "body": {
+                "type": "error",
+                "error": {
+                    "type": "invalid_request_error",
+                    "message": "Your credit balance is too low"
+                }
+            },
+            "error": {
+                "ai_exception": true,
+                "message": "AI provider [anthropic] has insufficient credits or quota."
+            }
+        }
+    ]
+}

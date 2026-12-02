@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 use app::ai::conversations::Conversation;
 use app::ai::fake::FakeGateway;
-use app::ai::{Agent, GatewayRequest, GatewayResponse, Lab, Message, Provider, TextGateway, Tool, ToolCall, Usage};
+use app::ai::{
+    Agent, GatewayRequest, GatewayResponse, Lab, Message, Provider, TextGateway, Tool, ToolCall, UrlCitation, Usage,
+};
 use app::models::{AgentConversation, AgentConversationMessage};
 use app::testing::SharedDatabase;
 use async_trait::async_trait;
@@ -82,7 +84,12 @@ fn rust_steps() -> [GatewayResponse; 3] {
             },
             model: "gpt-5.4-nano".into(),
             ..GatewayResponse::tool_calls([
-                ToolCall::new("call_1", "GetCurrentSong", json!([])),
+                // An OpenAI call keeps the reasoning item it came with.
+                ToolCall {
+                    reasoning_id: Some("rs_1".into()),
+                    reasoning_summary: Some(json!([{ "type": "summary_text", "text": "Find the song." }])),
+                    ..ToolCall::new("call_1", "GetCurrentSong", json!([]))
+                },
                 ToolCall::new(
                     "call_2",
                     "PlaySongs",
@@ -98,6 +105,7 @@ fn rust_steps() -> [GatewayResponse; 3] {
                 ..Usage::default()
             },
             model: "gpt-5.4-nano-2026".into(),
+            citations: vec![UrlCitation::new("https://band.example/", Some("Sigur Rós".into()))],
             ..GatewayResponse::text("Playing Takk… by Sigur Rós.")
         },
         GatewayResponse::text("Sigur Rós Takk Request"),
@@ -245,10 +253,10 @@ async fn a_conversation_stores_and_reloads_rows_as_laravel_ai_does(app: Applicat
         columns(assistant_row).await?,
         [
             "[]",
-            r#"[{"id":"call_1","name":"GetCurrentSong","arguments":[],"result_id":"call_1","reasoning_id":null,"reasoning_summary":null},{"id":"call_2","name":"PlaySongs","arguments":{"query":"Sigur R\u00f3s \/ Takk","filters":[]},"result_id":"call_2","reasoning_id":null,"reasoning_summary":null}]"#,
+            r#"[{"id":"call_1","name":"GetCurrentSong","arguments":[],"result_id":"call_1","reasoning_id":"rs_1","reasoning_summary":[{"type":"summary_text","text":"Find the song."}]},{"id":"call_2","name":"PlaySongs","arguments":{"query":"Sigur R\u00f3s \/ Takk","filters":[]},"result_id":"call_2","reasoning_id":null,"reasoning_summary":null}]"#,
             r#"[{"id":"call_1","name":"GetCurrentSong","arguments":[],"result":"Nothing is currently playing.","result_id":"call_1"},{"id":"call_2","name":"PlaySongs","arguments":{"query":"Sigur R\u00f3s \/ Takk","filters":[]},"result":"Queued 3 songs: Gl\u00f3s\u00f3li \/ Hopp\u00edpolla","result_id":"call_2"}]"#,
             r#"{"prompt_tokens":30,"completion_tokens":12,"cache_write_input_tokens":0,"cache_read_input_tokens":0,"reasoning_tokens":3}"#,
-            r#"{"provider":"organization-1","model":"gpt-5.4-nano-2026","citations":[]}"#,
+            r#"{"provider":"organization-1","model":"gpt-5.4-nano-2026","citations":[{"url":"https:\/\/band.example\/","title":"Sigur R\u00f3s","start_index":null,"end_index":null}]}"#,
         ]
     );
 
@@ -266,6 +274,15 @@ async fn a_conversation_stores_and_reloads_rows_as_laravel_ai_does(app: Applicat
         .unwrap()
         .push(json!({ "type": "user", "content": "And then?" }));
     assert_eq!(serialize(&requests[0].messages), expected);
+    // The reasoning goes back with the call, as the Responses and Anthropic gateways send it.
+    assert!(matches!(
+        &requests[0].messages[1],
+        Message::Assistant { tool_calls, .. }
+            if tool_calls[0].reasoning_id.as_deref() == Some("rs_1")
+                && tool_calls[0].reasoning_summary == Some(json!([{ "type": "summary_text", "text": "Find the song." }]))
+                && tool_calls[1].reasoning_id.is_none()
+                && tool_calls[1].reasoning_summary.is_none()
+    ));
     assert_eq!(messages_of(&id).await?.len(), 4);
     assert_eq!(continued.id(), Some(id.as_str()));
 

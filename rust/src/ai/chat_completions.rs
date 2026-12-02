@@ -7,9 +7,10 @@
 //! built on the HTTP client directly: a bearer token and a JSON body, without an `Accept` header.
 
 use async_trait::async_trait;
-use laravel::http::client::{self, Error as HttpError};
+use laravel::http::client;
 use serde_json::{Map, Value, json};
 
+use super::php::{decode_arguments, filled, is_empty, object_schema, php_float, php_json_encode, php_string};
 use super::{AiError, FinishReason, GatewayRequest, GatewayResponse, Lab, Message, TextGateway, Tool, ToolCall, Usage};
 
 pub struct ChatCompletions {
@@ -17,9 +18,9 @@ pub struct ChatCompletions {
 }
 
 impl ChatCompletions {
-    /// The gateway for a chat/completions lab, or `None` for the others.
-    pub fn new(lab: Lab) -> Option<Self> {
-        matches!(lab, Lab::DeepSeek | Lab::Groq | Lab::Mistral | Lab::OpenRouter).then_some(Self { lab })
+    /// The gateway for DeepSeek, Groq, Mistral, or OpenRouter.
+    pub fn new(lab: Lab) -> Self {
+        Self { lab }
     }
 
     fn base_url(&self) -> &'static str {
@@ -151,16 +152,13 @@ impl ChatCompletions {
             },
             usage: self.usage(&data["usage"]),
             model: data["model"].as_str().unwrap_or_default().to_owned(),
+            citations: Vec::new(),
+            paused: false,
         })
     }
 
     fn validate(&self, data: &Value) -> Result<(), AiError> {
-        let empty = match data {
-            Value::Null | Value::Bool(false) => true,
-            Value::Array(items) => items.is_empty(),
-            Value::Object(fields) => fields.is_empty(),
-            _ => false,
-        };
+        let empty = is_empty(data);
         let error = &data["error"];
         let mistral_error = self.lab == Lab::Mistral && data["object"] == "error";
 
@@ -212,27 +210,11 @@ impl ChatCompletions {
 impl TextGateway for ChatCompletions {
     async fn generate(&self, request: &GatewayRequest<'_>) -> laravel::Result<GatewayResponse> {
         let body = self.body(request)?;
-        let response = client::base_url(self.base_url())
+        let http = client::base_url(self.base_url())
             .token(&request.provider.key)
             .timeout(request.timeout)
-            .post("chat/completions")
-            .json(body)
-            .send()
-            .await?;
-
-        if response.failed() {
-            let provider = &request.provider.name;
-
-            return Err(match response.status().as_u16() {
-                429 => AiError::rate_limited(provider).into(),
-                402 => AiError::insufficient_credits(provider).into(),
-                503 => AiError::overloaded(provider).into(),
-                _ => HttpError::Status(Box::new(response)).into(),
-            });
-        }
-
-        // PHP's `$response->json()` is null for a body that isn't JSON.
-        let data = response.json::<Value>().unwrap_or(Value::Null);
+            .post("chat/completions");
+        let data = super::post(self.lab, http, request.provider, body).await?;
 
         Ok(self.parse(&data)?)
     }
@@ -240,12 +222,7 @@ impl TextGateway for ChatCompletions {
 
 /// A tool as a chat/completions function definition.
 fn map_tool(tool: &dyn Tool) -> Value {
-    let schema = tool.schema();
-    let schema = if is_empty(&schema) {
-        Value::Null
-    } else {
-        disable_additional_properties(schema)
-    };
+    let schema = object_schema(tool);
 
     json!({
         "type": "function",
@@ -262,36 +239,6 @@ fn map_tool(tool: &dyn Tool) -> Value {
     })
 }
 
-/// laravel/ai's `ObjectSchema::disableAdditionalProperties`: every object node, nested in
-/// `properties` or `items`, gets `additionalProperties: false`.
-fn disable_additional_properties(mut schema: Value) -> Value {
-    let is_object = match &schema["type"] {
-        Value::String(kind) => kind == "object",
-        Value::Array(kinds) => kinds.iter().any(|kind| kind == "object"),
-        _ => false,
-    };
-
-    if let Value::Object(fields) = &mut schema {
-        if is_object {
-            fields.insert("additionalProperties".into(), false.into());
-
-            if let Some(Value::Object(properties)) = fields.get_mut("properties") {
-                for property in properties.values_mut() {
-                    if property.is_object() {
-                        *property = disable_additional_properties(property.take());
-                    }
-                }
-            }
-        }
-
-        if let Some(items) = fields.get_mut("items").filter(|items| items.is_object()) {
-            *items = disable_additional_properties(items.take());
-        }
-    }
-
-    schema
-}
-
 fn map_tool_call(call: &ToolCall) -> Value {
     json!({
         "id": call.result_id.as_ref().unwrap_or(&call.id),
@@ -306,160 +253,14 @@ fn map_tool_call(call: &ToolCall) -> Value {
 
 fn parse_tool_call(call: &Value) -> ToolCall {
     let id = call["id"].as_str();
-    // json_decode($arguments ?? '{}', true) ?? [], where `{}` decodes to an empty array.
-    let arguments = serde_json::from_str::<Value>(call["function"]["arguments"].as_str().unwrap_or("{}"))
-        .ok()
-        .filter(|arguments| !is_empty(arguments) && (arguments.is_object() || arguments.is_array()))
-        .unwrap_or_else(|| Value::Array(Vec::new()));
+    let arguments = decode_arguments(call["function"]["arguments"].as_str());
 
     ToolCall {
         id: id.unwrap_or_default().to_owned(),
         name: call["function"]["name"].as_str().unwrap_or_default().to_owned(),
         arguments,
         result_id: id.map(str::to_owned),
-    }
-}
-
-/// PHP's `filled()` for a string: anything but whitespace.
-fn filled(value: &str) -> bool {
-    !value.trim().is_empty()
-}
-
-/// What PHP treats as an empty array: `null`, `[]`, or `{}`.
-fn is_empty(value: &Value) -> bool {
-    match value {
-        Value::Null => true,
-        Value::Array(items) => items.is_empty(),
-        Value::Object(fields) => fields.is_empty(),
-        _ => false,
-    }
-}
-
-/// A scalar as PHP's `sprintf('%s')` prints it, or `None` for null and non-scalars.
-fn php_string(value: &Value) -> Option<String> {
-    match value {
-        Value::String(value) => Some(value.clone()),
-        Value::Number(number) => Some(number.to_string()),
-        Value::Bool(true) => Some("1".into()),
-        Value::Bool(false) => Some(String::new()),
-        _ => None,
-    }
-}
-
-/// A float as PHP's `json_encode` writes it: `0` for `0.0`, `0.5` for `0.5`.
-fn php_float(value: f64) -> Value {
-    if value.fract() == 0.0 && value.abs() < 1e15 {
-        #[allow(clippy::cast_possible_truncation)]
-        Value::from(value as i64)
-    } else {
-        serde_json::Number::from_f64(value).map_or(Value::Null, Value::Number)
-    }
-}
-
-/// PHP's `json_encode` of a value PHP decoded with `json_decode($json, true)`: slashes and
-/// non-ASCII characters escaped, empty objects and objects keyed 0..n written as lists, and
-/// floats written as PHP does (`1.0`, not `1.00` or `1e0`).
-fn php_json_encode(value: &Value) -> String {
-    let mut out = String::new();
-    write_php_json(value, &mut out);
-    out
-}
-
-fn write_php_json(value: &Value, out: &mut String) {
-    match value {
-        Value::Null | Value::Bool(_) => out.push_str(&value.to_string()),
-        Value::Number(number) => {
-            let text = number.to_string();
-
-            if text.contains(['.', 'e', 'E']) {
-                let float = text.parse::<f64>().unwrap_or_default();
-
-                if float.fract() == 0.0 && float.abs() < 1e15 {
-                    out.push_str(&format!("{float:.1}"));
-                } else {
-                    out.push_str(&float.to_string());
-                }
-            } else {
-                out.push_str(&text);
-            }
-        }
-        Value::String(text) => write_php_string(text, out),
-        Value::Array(items) => write_list(items.iter(), out),
-        Value::Object(fields) => {
-            let is_list = fields.keys().enumerate().all(|(index, key)| *key == index.to_string());
-
-            if is_list {
-                write_list(fields.values(), out);
-                return;
-            }
-
-            out.push('{');
-            for (index, (key, item)) in fields.iter().enumerate() {
-                if index > 0 {
-                    out.push(',');
-                }
-                write_php_string(key, out);
-                out.push(':');
-                write_php_json(item, out);
-            }
-            out.push('}');
-        }
-    }
-}
-
-fn write_list<'a>(items: impl Iterator<Item = &'a Value>, out: &mut String) {
-    out.push('[');
-    for (index, item) in items.enumerate() {
-        if index > 0 {
-            out.push(',');
-        }
-        write_php_json(item, out);
-    }
-    out.push(']');
-}
-
-fn write_php_string(text: &str, out: &mut String) {
-    out.push('"');
-    for character in text.chars() {
-        match character {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '/' => out.push_str("\\/"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            ' '..='\u{7f}' => out.push(character),
-            _ => {
-                let mut units = [0; 2];
-                for unit in character.encode_utf16(&mut units) {
-                    out.push_str(&format!("\\u{unit:04x}"));
-                }
-            }
-        }
-    }
-    out.push('"');
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn arguments_are_encoded_as_php_does() {
-        let decoded: Value = serde_json::from_str(
-            r#"{"q":"Sigur Rós / AC\\DC 🎸","n":1.50,"m":2,"e":{},"l":{"0":"a","1":"b"},"t":"\u0001"}"#,
-        )
-        .unwrap();
-
-        assert_eq!(
-            php_json_encode(&decoded),
-            r#"{"q":"Sigur R\u00f3s \/ AC\\DC \ud83c\udfb8","n":1.5,"m":2,"e":[],"l":["a","b"],"t":"\u0001"}"#
-        );
-        assert_eq!(
-            php_json_encode(&serde_json::from_str("[1.0, 3e2]").unwrap()),
-            "[1.0,300.0]"
-        );
+        reasoning_id: None,
+        reasoning_summary: None,
     }
 }

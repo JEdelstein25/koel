@@ -1,0 +1,931 @@
+{
+    "lab": "openai",
+    "model": "gpt-5.4-nano",
+    "key": "test-key-openai",
+    "prompt": "Who is Sigur Rós, and what time is it?",
+    "exchange": [
+        {
+            "request": {
+                "method": "POST",
+                "url": "https://api.openai.com/v1/responses",
+                "headers": {
+                    "authorization": "Bearer test-key-openai",
+                    "x-api-key": null,
+                    "anthropic-version": null,
+                    "anthropic-beta": null,
+                    "x-goog-api-key": null,
+                    "content-type": "application/json",
+                    "accept": null
+                },
+                "body": {
+                    "model": "gpt-5.4-nano",
+                    "input": [
+                        {
+                            "role": "system",
+                            "content": "You are a test assistant.\nAnswer in Markdown."
+                        },
+                        {
+                            "role": "user",
+                            "content": [
+                                {
+                                    "type": "input_text",
+                                    "text": "What time is it?"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "reasoning",
+                            "id": "rs_0",
+                            "summary": [
+                                {
+                                    "type": "summary_text",
+                                    "text": "Check the clock."
+                                }
+                            ]
+                        },
+                        {
+                            "id": "call_0",
+                            "call_id": "call_0",
+                            "type": "function_call",
+                            "name": "GetTime",
+                            "arguments": "{}"
+                        },
+                        {
+                            "type": "function_call_output",
+                            "call_id": "call_0",
+                            "output": "11:00"
+                        },
+                        {
+                            "role": "assistant",
+                            "content": [
+                                {
+                                    "type": "output_text",
+                                    "text": "It is 11:00."
+                                }
+                            ]
+                        },
+                        {
+                            "role": "user",
+                            "content": [
+                                {
+                                    "type": "input_text",
+                                    "text": "Who is Sigur Rós, and what time is it?"
+                                }
+                            ]
+                        }
+                    ],
+                    "tool_choice": "auto",
+                    "tools": [
+                        {
+                            "type": "function",
+                            "name": "LookupArtist",
+                            "description": "Look up an artist in the library. Use it for \"who is\" questions.",
+                            "strict": false,
+                            "parameters": {
+                                "type": "object",
+                                "properties": {
+                                    "artist": {
+                                        "description": "The artist name, such as AC/DC",
+                                        "type": "string"
+                                    },
+                                    "limit": {
+                                        "description": "How many albums to list",
+                                        "minimum": 1,
+                                        "maximum": 10,
+                                        "type": "integer"
+                                    }
+                                },
+                                "required": [
+                                    "artist"
+                                ],
+                                "additionalProperties": false
+                            }
+                        },
+                        {
+                            "type": "function",
+                            "name": "GetTime",
+                            "description": "Tell the current time.",
+                            "strict": false,
+                            "parameters": {
+                                "type": "object",
+                                "properties": {},
+                                "required": [],
+                                "additionalProperties": false
+                            }
+                        }
+                    ],
+                    "temperature": 0
+                }
+            },
+            "response": {
+                "id": "resp_1",
+                "object": "response",
+                "created_at": 1764633600,
+                "status": "completed",
+                "model": "gpt-5.4-nano",
+                "output": [
+                    {
+                        "type": "reasoning",
+                        "id": "rs_1",
+                        "summary": [
+                            {
+                                "type": "summary_text",
+                                "text": "Look up the band."
+                            }
+                        ]
+                    },
+                    {
+                        "type": "function_call",
+                        "id": "fc_1",
+                        "call_id": "call_1",
+                        "name": "LookupArtist",
+                        "arguments": "{\"artist\":\"Sigur Rós / Jónsi\",\"limit\":3}",
+                        "status": "completed"
+                    },
+                    {
+                        "type": "function_call",
+                        "id": "fc_2",
+                        "call_id": "call_2",
+                        "name": "GetTime",
+                        "arguments": "{}",
+                        "status": "completed"
+                    }
+                ],
+                "usage": {
+                    "input_tokens": 120,
+                    "input_tokens_details": {
+                        "cached_tokens": 20
+                    },
+                    "output_tokens": 30,
+                    "output_tokens_details": {
+                        "reasoning_tokens": 10
+                    },
+                    "total_tokens": 150
+                }
+            }
+        },
+        {
+            "request": {
+                "method": "POST",
+                "url": "https://api.openai.com/v1/responses",
+                "headers": {
+                    "authorization": "Bearer test-key-openai",
+                    "x-api-key": null,
+                    "anthropic-version": null,
+                    "anthropic-beta": null,
+                    "x-goog-api-key": null,
+                    "content-type": "application/json",
+                    "accept": null
+                },
+                "body": {
+                    "model": "gpt-5.4-nano",
+                    "previous_response_id": "resp_1",
+                    "input": [
+                        {
+                            "type": "function_call_output",
+                            "call_id": "call_1",
+                            "output": "Artist: Sigur Rós / Jónsi — \"albums\": 3"
+                        },
+                        {
+                            "type": "function_call_output",
+                            "call_id": "call_2",
+                            "output": "12:00"
+                        }
+                    ],
+                    "tools": [
+                        {
+                            "type": "function",
+                            "name": "LookupArtist",
+                            "description": "Look up an artist in the library. Use it for \"who is\" questions.",
+                            "strict": false,
+                            "parameters": {
+                                "type": "object",
+                                "properties": {
+                                    "artist": {
+                                        "description": "The artist name, such as AC/DC",
+                                        "type": "string"
+                                    },
+                                    "limit": {
+                                        "description": "How many albums to list",
+                                        "minimum": 1,
+                                        "maximum": 10,
+                                        "type": "integer"
+                                    }
+                                },
+                                "required": [
+                                    "artist"
+                                ],
+                                "additionalProperties": false
+                            }
+                        },
+                        {
+                            "type": "function",
+                            "name": "GetTime",
+                            "description": "Tell the current time.",
+                            "strict": false,
+                            "parameters": {
+                                "type": "object",
+                                "properties": {},
+                                "required": [],
+                                "additionalProperties": false
+                            }
+                        }
+                    ],
+                    "temperature": 0
+                }
+            },
+            "response": {
+                "id": "resp_2",
+                "object": "response",
+                "created_at": 1764633600,
+                "status": "completed",
+                "model": "gpt-5.4-nano",
+                "output": [
+                    {
+                        "type": "message",
+                        "id": "msg_1",
+                        "status": "completed",
+                        "role": "assistant",
+                        "content": [
+                            {
+                                "type": "output_text",
+                                "text": "Sigur Rós is an Icelandic band. It is 12:00.",
+                                "annotations": []
+                            }
+                        ]
+                    }
+                ],
+                "usage": {
+                    "input_tokens": 120,
+                    "input_tokens_details": {
+                        "cached_tokens": 20
+                    },
+                    "output_tokens": 30,
+                    "output_tokens_details": {
+                        "reasoning_tokens": 10
+                    },
+                    "total_tokens": 150
+                }
+            }
+        }
+    ],
+    "text": "Sigur Rós is an Icelandic band. It is 12:00.",
+    "tool_calls": [
+        {
+            "id": "fc_1",
+            "name": "LookupArtist",
+            "arguments": {
+                "artist": "Sigur Rós / Jónsi",
+                "limit": 3
+            },
+            "result_id": "call_1",
+            "reasoning_id": "rs_1",
+            "reasoning_summary": [
+                {
+                    "type": "summary_text",
+                    "text": "Look up the band."
+                }
+            ]
+        },
+        {
+            "id": "fc_2",
+            "name": "GetTime",
+            "arguments": [],
+            "result_id": "call_2",
+            "reasoning_id": "rs_1",
+            "reasoning_summary": [
+                {
+                    "type": "summary_text",
+                    "text": "Look up the band."
+                }
+            ]
+        }
+    ],
+    "tool_results": [
+        {
+            "id": "fc_1",
+            "name": "LookupArtist",
+            "arguments": {
+                "artist": "Sigur Rós / Jónsi",
+                "limit": 3
+            },
+            "result": "Artist: Sigur Rós / Jónsi — \"albums\": 3"
+        },
+        {
+            "id": "fc_2",
+            "name": "GetTime",
+            "arguments": [],
+            "result": "12:00"
+        }
+    ],
+    "usage": {
+        "prompt_tokens": 200,
+        "completion_tokens": 60,
+        "cache_write_input_tokens": 0,
+        "cache_read_input_tokens": 40,
+        "reasoning_tokens": 20
+    },
+    "meta": {
+        "provider": "openai",
+        "model": "gpt-5.4-nano",
+        "citations": []
+    },
+    "steps": 2,
+    "step_cap": {
+        "requests": 3,
+        "steps": 3,
+        "text": ""
+    },
+    "unknown_tool": {
+        "exchange": [
+            {
+                "request": {
+                    "method": "POST",
+                    "url": "https://api.openai.com/v1/responses",
+                    "headers": {
+                        "authorization": "Bearer test-key-openai",
+                        "x-api-key": null,
+                        "anthropic-version": null,
+                        "anthropic-beta": null,
+                        "x-goog-api-key": null,
+                        "content-type": "application/json",
+                        "accept": null
+                    },
+                    "body": {
+                        "model": "gpt-5.4-nano",
+                        "input": [
+                            {
+                                "role": "system",
+                                "content": "You are a test assistant.\nAnswer in Markdown."
+                            },
+                            {
+                                "role": "user",
+                                "content": [
+                                    {
+                                        "type": "input_text",
+                                        "text": "What time is it?"
+                                    }
+                                ]
+                            },
+                            {
+                                "type": "reasoning",
+                                "id": "rs_0",
+                                "summary": [
+                                    {
+                                        "type": "summary_text",
+                                        "text": "Check the clock."
+                                    }
+                                ]
+                            },
+                            {
+                                "id": "call_0",
+                                "call_id": "call_0",
+                                "type": "function_call",
+                                "name": "GetTime",
+                                "arguments": "{}"
+                            },
+                            {
+                                "type": "function_call_output",
+                                "call_id": "call_0",
+                                "output": "11:00"
+                            },
+                            {
+                                "role": "assistant",
+                                "content": [
+                                    {
+                                        "type": "output_text",
+                                        "text": "It is 11:00."
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "user",
+                                "content": [
+                                    {
+                                        "type": "input_text",
+                                        "text": "Who is Sigur Rós, and what time is it?"
+                                    }
+                                ]
+                            }
+                        ],
+                        "tool_choice": "auto",
+                        "tools": [
+                            {
+                                "type": "function",
+                                "name": "LookupArtist",
+                                "description": "Look up an artist in the library. Use it for \"who is\" questions.",
+                                "strict": false,
+                                "parameters": {
+                                    "type": "object",
+                                    "properties": {
+                                        "artist": {
+                                            "description": "The artist name, such as AC/DC",
+                                            "type": "string"
+                                        },
+                                        "limit": {
+                                            "description": "How many albums to list",
+                                            "minimum": 1,
+                                            "maximum": 10,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "artist"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            },
+                            {
+                                "type": "function",
+                                "name": "GetTime",
+                                "description": "Tell the current time.",
+                                "strict": false,
+                                "parameters": {
+                                    "type": "object",
+                                    "properties": {},
+                                    "required": [],
+                                    "additionalProperties": false
+                                }
+                            }
+                        ],
+                        "temperature": 0
+                    }
+                },
+                "response": {
+                    "id": "resp_9",
+                    "object": "response",
+                    "created_at": 1764633600,
+                    "status": "completed",
+                    "model": "gpt-5.4-nano",
+                    "output": [
+                        {
+                            "type": "function_call",
+                            "id": "fc_9",
+                            "call_id": "call_9",
+                            "name": "Unknown",
+                            "arguments": "{\"x\":1}",
+                            "status": "completed"
+                        }
+                    ],
+                    "usage": {
+                        "input_tokens": 120,
+                        "input_tokens_details": {
+                            "cached_tokens": 20
+                        },
+                        "output_tokens": 30,
+                        "output_tokens_details": {
+                            "reasoning_tokens": 10
+                        },
+                        "total_tokens": 150
+                    }
+                }
+            },
+            {
+                "request": {
+                    "method": "POST",
+                    "url": "https://api.openai.com/v1/responses",
+                    "headers": {
+                        "authorization": "Bearer test-key-openai",
+                        "x-api-key": null,
+                        "anthropic-version": null,
+                        "anthropic-beta": null,
+                        "x-goog-api-key": null,
+                        "content-type": "application/json",
+                        "accept": null
+                    },
+                    "body": {
+                        "model": "gpt-5.4-nano",
+                        "previous_response_id": "resp_9",
+                        "input": [],
+                        "tools": [
+                            {
+                                "type": "function",
+                                "name": "LookupArtist",
+                                "description": "Look up an artist in the library. Use it for \"who is\" questions.",
+                                "strict": false,
+                                "parameters": {
+                                    "type": "object",
+                                    "properties": {
+                                        "artist": {
+                                            "description": "The artist name, such as AC/DC",
+                                            "type": "string"
+                                        },
+                                        "limit": {
+                                            "description": "How many albums to list",
+                                            "minimum": 1,
+                                            "maximum": 10,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "artist"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            },
+                            {
+                                "type": "function",
+                                "name": "GetTime",
+                                "description": "Tell the current time.",
+                                "strict": false,
+                                "parameters": {
+                                    "type": "object",
+                                    "properties": {},
+                                    "required": [],
+                                    "additionalProperties": false
+                                }
+                            }
+                        ],
+                        "temperature": 0
+                    }
+                },
+                "response": {
+                    "id": "resp_2",
+                    "object": "response",
+                    "created_at": 1764633600,
+                    "status": "completed",
+                    "model": "gpt-5.4-nano",
+                    "output": [
+                        {
+                            "type": "message",
+                            "id": "msg_1",
+                            "status": "completed",
+                            "role": "assistant",
+                            "content": [
+                                {
+                                    "type": "output_text",
+                                    "text": "Sigur Rós is an Icelandic band. It is 12:00.",
+                                    "annotations": []
+                                }
+                            ]
+                        }
+                    ],
+                    "usage": {
+                        "input_tokens": 120,
+                        "input_tokens_details": {
+                            "cached_tokens": 20
+                        },
+                        "output_tokens": 30,
+                        "output_tokens_details": {
+                            "reasoning_tokens": 10
+                        },
+                        "total_tokens": 150
+                    }
+                }
+            }
+        ],
+        "text": "Sigur Rós is an Icelandic band. It is 12:00.",
+        "tool_calls": [
+            {
+                "id": "fc_9",
+                "name": "Unknown",
+                "arguments": {
+                    "x": 1
+                },
+                "result_id": "call_9",
+                "reasoning_id": null,
+                "reasoning_summary": null
+            }
+        ],
+        "tool_results": [],
+        "usage": {
+            "prompt_tokens": 200,
+            "completion_tokens": 60,
+            "cache_write_input_tokens": 0,
+            "cache_read_input_tokens": 40,
+            "reasoning_tokens": 20
+        },
+        "meta": {
+            "provider": "openai",
+            "model": "gpt-5.4-nano",
+            "citations": []
+        },
+        "steps": 2
+    },
+    "web_search": {
+        "prompt": "Lyrics of Hoppípolla?",
+        "exchange": [
+            {
+                "request": {
+                    "method": "POST",
+                    "url": "https://api.openai.com/v1/responses",
+                    "headers": {
+                        "authorization": "Bearer test-key-openai",
+                        "x-api-key": null,
+                        "anthropic-version": null,
+                        "anthropic-beta": null,
+                        "x-goog-api-key": null,
+                        "content-type": "application/json",
+                        "accept": null
+                    },
+                    "body": {
+                        "model": "gpt-5.4-nano",
+                        "input": [
+                            {
+                                "role": "system",
+                                "content": "You are a test assistant.\nAnswer in Markdown."
+                            },
+                            {
+                                "role": "user",
+                                "content": [
+                                    {
+                                        "type": "input_text",
+                                        "text": "What time is it?"
+                                    }
+                                ]
+                            },
+                            {
+                                "type": "reasoning",
+                                "id": "rs_0",
+                                "summary": [
+                                    {
+                                        "type": "summary_text",
+                                        "text": "Check the clock."
+                                    }
+                                ]
+                            },
+                            {
+                                "id": "call_0",
+                                "call_id": "call_0",
+                                "type": "function_call",
+                                "name": "GetTime",
+                                "arguments": "{}"
+                            },
+                            {
+                                "type": "function_call_output",
+                                "call_id": "call_0",
+                                "output": "11:00"
+                            },
+                            {
+                                "role": "assistant",
+                                "content": [
+                                    {
+                                        "type": "output_text",
+                                        "text": "It is 11:00."
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "user",
+                                "content": [
+                                    {
+                                        "type": "input_text",
+                                        "text": "Lyrics of Hoppípolla?"
+                                    }
+                                ]
+                            }
+                        ],
+                        "tool_choice": "auto",
+                        "tools": [
+                            {
+                                "type": "function",
+                                "name": "LookupArtist",
+                                "description": "Look up an artist in the library. Use it for \"who is\" questions.",
+                                "strict": false,
+                                "parameters": {
+                                    "type": "object",
+                                    "properties": {
+                                        "artist": {
+                                            "description": "The artist name, such as AC/DC",
+                                            "type": "string"
+                                        },
+                                        "limit": {
+                                            "description": "How many albums to list",
+                                            "minimum": 1,
+                                            "maximum": 10,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "artist"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            },
+                            {
+                                "type": "function",
+                                "name": "GetTime",
+                                "description": "Tell the current time.",
+                                "strict": false,
+                                "parameters": {
+                                    "type": "object",
+                                    "properties": {},
+                                    "required": [],
+                                    "additionalProperties": false
+                                }
+                            },
+                            {
+                                "type": "web_search_preview"
+                            }
+                        ],
+                        "temperature": 0
+                    }
+                },
+                "response": {
+                    "id": "resp_3",
+                    "object": "response",
+                    "created_at": 1764633600,
+                    "status": "completed",
+                    "model": "gpt-5.4-nano",
+                    "output": [
+                        {
+                            "type": "web_search_call",
+                            "id": "ws_1",
+                            "status": "completed",
+                            "action": {
+                                "type": "search",
+                                "query": "Hoppípolla lyrics"
+                            }
+                        },
+                        {
+                            "type": "message",
+                            "id": "msg_1",
+                            "status": "completed",
+                            "role": "assistant",
+                            "content": [
+                                {
+                                    "type": "output_text",
+                                    "text": "Here are the lyrics of Hoppípolla.",
+                                    "annotations": [
+                                        {
+                                            "type": "url_citation",
+                                            "url": "https://lyrics.example/hoppipolla",
+                                            "title": "Hoppípolla – Sigur Rós",
+                                            "start_index": 0,
+                                            "end_index": 9
+                                        },
+                                        {
+                                            "type": "file_citation",
+                                            "file_id": "file_1",
+                                            "index": 3
+                                        },
+                                        {
+                                            "type": "url_citation",
+                                            "url": "https://band.example/"
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ],
+                    "usage": {
+                        "input_tokens": 120,
+                        "input_tokens_details": {
+                            "cached_tokens": 20
+                        },
+                        "output_tokens": 30,
+                        "output_tokens_details": {
+                            "reasoning_tokens": 10
+                        },
+                        "total_tokens": 150
+                    }
+                }
+            }
+        ],
+        "text": "Here are the lyrics of Hoppípolla.",
+        "tool_calls": [],
+        "tool_results": [],
+        "usage": {
+            "prompt_tokens": 100,
+            "completion_tokens": 30,
+            "cache_write_input_tokens": 0,
+            "cache_read_input_tokens": 20,
+            "reasoning_tokens": 10
+        },
+        "meta": {
+            "provider": "openai",
+            "model": "gpt-5.4-nano",
+            "citations": [
+                {
+                    "url": "https://lyrics.example/hoppipolla",
+                    "title": "Hoppípolla – Sigur Rós",
+                    "start_index": 0,
+                    "end_index": 9
+                },
+                {
+                    "url": "https://band.example/",
+                    "title": null,
+                    "start_index": null,
+                    "end_index": null
+                }
+            ]
+        },
+        "steps": 1
+    },
+    "errors": [
+        {
+            "status": 200,
+            "body": {
+                "error": {
+                    "type": "invalid_request_error",
+                    "message": "Bad input"
+                }
+            },
+            "error": {
+                "ai_exception": true,
+                "message": "OpenAI Error: [invalid_request_error] Bad input"
+            }
+        },
+        {
+            "status": 200,
+            "body": {
+                "id": "resp_x",
+                "status": "failed",
+                "error": {
+                    "code": "server_error",
+                    "message": "Boom"
+                }
+            },
+            "error": {
+                "ai_exception": true,
+                "message": "OpenAI Error: [unknown] Boom"
+            }
+        },
+        {
+            "status": 200,
+            "body": {
+                "id": "resp_x",
+                "status": "failed",
+                "error": null
+            },
+            "error": {
+                "ai_exception": true,
+                "message": "OpenAI Error: [unknown] The response failed without an error message."
+            }
+        },
+        {
+            "status": 200,
+            "body": [],
+            "error": {
+                "ai_exception": true,
+                "message": "OpenAI Error: [unknown] Unknown OpenAI error."
+            }
+        },
+        {
+            "status": 200,
+            "body": "not json",
+            "error": {
+                "ai_exception": false,
+                "message": null
+            }
+        },
+        {
+            "status": 429,
+            "body": [],
+            "error": {
+                "ai_exception": true,
+                "message": "Application rate limited by AI provider [openai]."
+            }
+        },
+        {
+            "status": 402,
+            "body": [],
+            "error": {
+                "ai_exception": true,
+                "message": "AI provider [openai] has insufficient credits or quota."
+            }
+        },
+        {
+            "status": 503,
+            "body": [],
+            "error": {
+                "ai_exception": true,
+                "message": "AI provider [openai] is overloaded."
+            }
+        },
+        {
+            "status": 529,
+            "body": [],
+            "error": {
+                "ai_exception": false,
+                "message": null
+            }
+        },
+        {
+            "status": 401,
+            "body": {
+                "error": {
+                    "message": "Bad key"
+                }
+            },
+            "error": {
+                "ai_exception": false,
+                "message": null
+            }
+        },
+        {
+            "status": 400,
+            "body": {
+                "type": "error",
+                "error": {
+                    "type": "invalid_request_error",
+                    "message": "Your credit balance is too low"
+                }
+            },
+            "error": {
+                "ai_exception": false,
+                "message": null
+            }
+        }
+    ]
+}

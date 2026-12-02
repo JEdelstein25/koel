@@ -6,8 +6,12 @@
 //! results back until the model answers or the step cap is reached: `max_steps`, or
 //! `round(tools * 1.5)` steps, as laravel/ai's gateways count them.
 //!
-//! Each lab's [`TextGateway`] turns one step into an HTTP exchange; [`chat_completions`] covers
-//! DeepSeek, Groq, Mistral, and OpenRouter. In tests, swap a [`fake::FakeGateway`] in as
+//! Each lab's [`TextGateway`] turns one step into an HTTP exchange: [`chat_completions`] covers
+//! DeepSeek, Groq, Mistral, and OpenRouter, [`responses`] OpenAI and xAI, [`anthropic`] Anthropic,
+//! and [`gemini`] Gemini. The labs' loops stop as laravel/ai's do: the step being answered counts
+//! toward the cap, except on Gemini, whose loop compares the cap with the steps before it (one
+//! more request) and stops when none of the calls names one of the agent's tools. Anthropic also
+//! resumes a turn the server paused (`pause_turn`) until five steps. In tests, swap a [`fake::FakeGateway`] in as
 //! `Arc<dyn TextGateway>` to script the model's answers and record what it was sent.
 //!
 //! Errors keep laravel/ai's split: [`AiError`] for what PHP throws as `AiException` (an error in
@@ -15,15 +19,20 @@
 //! `AiController` returns as JSON, and other errors (failed HTTP exchanges, unsupported provider
 //! tools, failing tools) for what PHP lets through as a plain 500.
 
+pub mod anthropic;
 pub mod chat_completions;
 pub mod conversations;
 pub mod fake;
+pub mod gemini;
+mod php;
+pub mod responses;
 
 use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use laravel::http::client::{Error as HttpError, PendingRequest};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -171,8 +180,12 @@ pub struct ToolCall {
     pub id: String,
     pub name: String,
     pub arguments: Value,
-    /// The ID the tool's result answers; the same as `id` for chat/completions.
+    /// The ID the tool's result answers; the same as `id` except on the Responses API.
     pub result_id: Option<String>,
+    /// The Responses API's reasoning item the call came with, which the conversation store keeps
+    /// and the Responses and Anthropic gateways send back with the call.
+    pub reasoning_id: Option<String>,
+    pub reasoning_summary: Option<Value>,
 }
 
 impl ToolCall {
@@ -185,6 +198,8 @@ impl ToolCall {
             id,
             name: name.into(),
             arguments,
+            reasoning_id: None,
+            reasoning_summary: None,
         }
     }
 }
@@ -206,7 +221,9 @@ pub enum Message {
         content: String,
         tool_calls: Vec<ToolCall>,
         /// laravel/ai's `providerContentBlocks`: lab-specific parts of the answer to send back
-        /// with it, such as DeepSeek's `reasoning_content`.
+        /// with it, such as DeepSeek's `reasoning_content`, Anthropic's `content` blocks,
+        /// Gemini's `parts`, or the Responses API's `response_id`. The conversation store doesn't
+        /// keep them, so only the answers of the current prompt have them.
         provider_content: Map<String, Value>,
     },
     ToolResults(Vec<ToolResult>),
@@ -255,10 +272,31 @@ pub enum FinishReason {
     Unknown,
 }
 
+/// A source the lab cites after searching the web.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct UrlCitation {
+    pub url: String,
+    pub title: Option<String>,
+    pub start_index: Option<i64>,
+    pub end_index: Option<i64>,
+}
+
+impl UrlCitation {
+    pub fn new(url: impl Into<String>, title: Option<String>) -> Self {
+        Self {
+            url: url.into(),
+            title,
+            start_index: None,
+            end_index: None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Meta {
     pub provider: String,
     pub model: String,
+    pub citations: Vec<UrlCitation>,
 }
 
 /// One exchange with the model and the tools it ran.
@@ -345,6 +383,10 @@ pub struct GatewayResponse {
     pub usage: Usage,
     /// The model the lab says answered.
     pub model: String,
+    pub citations: Vec<UrlCitation>,
+    /// Anthropic's `pause_turn`: the server stopped a long turn, such as a web search, and the
+    /// answer goes back as it is for the lab to resume.
+    pub paused: bool,
 }
 
 impl GatewayResponse {
@@ -357,6 +399,8 @@ impl GatewayResponse {
             finish_reason: FinishReason::Stop,
             usage: Usage::default(),
             model: String::new(),
+            citations: Vec::new(),
+            paused: false,
         }
     }
 
@@ -374,6 +418,56 @@ impl GatewayResponse {
 #[async_trait]
 pub trait TextGateway: Send + Sync {
     async fn generate(&self, request: &GatewayRequest<'_>) -> laravel::Result<GatewayResponse>;
+}
+
+/// Send a gateway's POST as laravel/ai's `withErrorHandling` does, and return the answer's JSON
+/// as the gateway's `validateTextResponse(array $data)` takes it.
+///
+/// # Errors
+///
+/// Fails with [`AiError`] for rate limits, missing credits, and an overloaded lab (Anthropic's 529
+/// and the credit messages it sends with other failures), and with other errors for other failed
+/// statuses and for answers that aren't a JSON object or list, which PHP's typed parameter
+/// rejects.
+async fn post(lab: Lab, request: PendingRequest, provider: &Provider, body: Value) -> laravel::Result<Value> {
+    let response = request.json(body).send().await?;
+
+    if response.failed() {
+        let name = &provider.name;
+        let status = response.status().as_u16();
+        let overloaded = if lab == Lab::Anthropic { 529 } else { 503 };
+        let message = response
+            .json::<Value>()
+            .ok()
+            .and_then(|data| data["error"]["message"].as_str().map(str::to_lowercase))
+            .unwrap_or_default();
+        let out_of_credits = lab == Lab::Anthropic
+            && [
+                "credit balance",
+                "insufficient",
+                "quota exceeded",
+                "exceeded your current quota",
+                "billing",
+            ]
+            .iter()
+            .any(|pattern| message.contains(pattern));
+
+        return Err(match status {
+            429 => AiError::rate_limited(name).into(),
+            402 => AiError::insufficient_credits(name).into(),
+            _ if status == overloaded => AiError::overloaded(name).into(),
+            _ if out_of_credits => AiError::insufficient_credits(name).into(),
+            _ => HttpError::Status(Box::new(response)).into(),
+        });
+    }
+
+    match response.json::<Value>() {
+        Ok(data @ (Value::Object(_) | Value::Array(_))) => Ok(data),
+        _ => Err(laravel::Error::msg(format!(
+            "The {} answer isn't a JSON object or list.",
+            lab.label()
+        ))),
+    }
 }
 
 /// laravel/ai's default prompt timeout.
@@ -418,6 +512,7 @@ impl Agent {
         let gateway = gateway_for(provider.lab).await?;
         let model = provider.cheapest_text_model();
         let cap = self.step_cap();
+        let gemini = provider.lab == Lab::Gemini;
         let mut conversation = self.messages.clone();
         conversation.push(Message::User(prompt.to_owned()));
         let start = conversation.len();
@@ -452,14 +547,25 @@ impl Agent {
                 meta: Meta {
                     provider: provider.name.clone(),
                     model: response.model,
+                    citations: response.citations,
                 },
             };
 
-            // The step being answered counts, so a cap of 3 sends at most 3 requests.
-            let more =
-                step.finish_reason == FinishReason::ToolCalls && !step.tool_calls.is_empty() && steps.len() + 1 < cap;
+            // The step being answered counts, so a cap of 3 sends at most 3 requests; Gemini's
+            // loop counts only the steps before it.
+            let answered = if gemini { steps.len() } else { steps.len() + 1 };
+            let more = step.finish_reason == FinishReason::ToolCalls && !step.tool_calls.is_empty() && answered < cap;
 
-            if !more {
+            if response.paused && steps.len() + 1 < self.max_steps.unwrap_or(5) {
+                steps.push(step);
+                continue;
+            }
+
+            if more {
+                step.tool_results = self.run_tools(&step.tool_calls).await?;
+            }
+
+            if !more || (gemini && step.tool_results.is_empty()) {
                 let text = step.text.clone();
                 let meta = step.meta.clone();
                 steps.push(step);
@@ -473,7 +579,6 @@ impl Agent {
                 });
             }
 
-            step.tool_results = self.run_tools(&step.tool_calls).await?;
             conversation.push(Message::ToolResults(step.tool_results.clone()));
             steps.push(step);
         }
@@ -507,11 +612,12 @@ pub(crate) async fn gateway_for(lab: Lab) -> laravel::Result<Arc<dyn TextGateway
         return Ok(gateway.into());
     }
 
-    match chat_completions::ChatCompletions::new(lab) {
-        Some(gateway) => Ok(Arc::new(gateway)),
-        None => Err(laravel::Error::msg(format!(
-            "The {} text gateway isn't available yet.",
-            lab.label()
-        ))),
-    }
+    Ok(match lab {
+        Lab::OpenAi | Lab::Xai => Arc::new(responses::Responses::new(lab)),
+        Lab::Anthropic => Arc::new(anthropic::Anthropic),
+        Lab::Gemini => Arc::new(gemini::Gemini),
+        Lab::DeepSeek | Lab::Groq | Lab::Mistral | Lab::OpenRouter => {
+            Arc::new(chat_completions::ChatCompletions::new(lab))
+        }
+    })
 }

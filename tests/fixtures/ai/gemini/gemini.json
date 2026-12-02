@@ -1,0 +1,880 @@
+{
+    "lab": "gemini",
+    "model": "gemini-3.1-flash-lite-preview",
+    "key": "test-key-gemini",
+    "prompt": "Who is Sigur Rós, and what time is it?",
+    "exchange": [
+        {
+            "request": {
+                "method": "POST",
+                "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent",
+                "headers": {
+                    "authorization": null,
+                    "x-api-key": null,
+                    "anthropic-version": null,
+                    "anthropic-beta": null,
+                    "x-goog-api-key": "test-key-gemini",
+                    "content-type": "application/json",
+                    "accept": null
+                },
+                "body": {
+                    "contents": [
+                        {
+                            "role": "user",
+                            "parts": [
+                                {
+                                    "text": "What time is it?"
+                                }
+                            ]
+                        },
+                        {
+                            "role": "model",
+                            "parts": [
+                                {
+                                    "functionCall": {
+                                        "name": "GetTime"
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "role": "user",
+                            "parts": [
+                                {
+                                    "functionResponse": {
+                                        "name": "GetTime",
+                                        "response": {
+                                            "name": "GetTime",
+                                            "content": "11:00"
+                                        },
+                                        "id": "call_0"
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "role": "model",
+                            "parts": [
+                                {
+                                    "text": "It is 11:00."
+                                }
+                            ]
+                        },
+                        {
+                            "role": "user",
+                            "parts": [
+                                {
+                                    "text": "Who is Sigur Rós, and what time is it?"
+                                }
+                            ]
+                        }
+                    ],
+                    "system_instruction": {
+                        "parts": [
+                            {
+                                "text": "You are a test assistant.\nAnswer in Markdown."
+                            }
+                        ]
+                    },
+                    "tools": [
+                        {
+                            "function_declarations": [
+                                {
+                                    "name": "LookupArtist",
+                                    "description": "Look up an artist in the library. Use it for \"who is\" questions.",
+                                    "parameters": {
+                                        "type": "object",
+                                        "properties": {
+                                            "artist": {
+                                                "description": "The artist name, such as AC/DC",
+                                                "type": "string"
+                                            },
+                                            "limit": {
+                                                "description": "How many albums to list",
+                                                "minimum": 1,
+                                                "maximum": 10,
+                                                "type": "integer"
+                                            }
+                                        },
+                                        "required": [
+                                            "artist"
+                                        ]
+                                    }
+                                },
+                                {
+                                    "name": "GetTime",
+                                    "description": "Tell the current time."
+                                }
+                            ]
+                        }
+                    ],
+                    "generationConfig": {
+                        "temperature": 0
+                    }
+                }
+            },
+            "response": {
+                "candidates": [
+                    {
+                        "content": {
+                            "role": "model",
+                            "parts": [
+                                {
+                                    "text": "The user wants the band and the time.",
+                                    "thought": true
+                                },
+                                {
+                                    "functionCall": {
+                                        "name": "LookupArtist",
+                                        "args": {
+                                            "artist": "Sigur Rós / Jónsi",
+                                            "limit": 3
+                                        }
+                                    },
+                                    "thoughtSignature": "c2lnbmF0dXJl"
+                                },
+                                {
+                                    "functionCall": {
+                                        "id": "fc-2",
+                                        "name": "GetTime",
+                                        "args": {}
+                                    }
+                                }
+                            ]
+                        },
+                        "finishReason": "STOP",
+                        "index": 0
+                    }
+                ],
+                "usageMetadata": {
+                    "promptTokenCount": 120,
+                    "cachedContentTokenCount": 20,
+                    "candidatesTokenCount": 30,
+                    "thoughtsTokenCount": 12,
+                    "totalTokenCount": 162
+                },
+                "modelVersion": "gemini-3.1-flash-lite-preview-001",
+                "responseId": "resp-fixture"
+            }
+        },
+        {
+            "request": {
+                "method": "POST",
+                "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent",
+                "headers": {
+                    "authorization": null,
+                    "x-api-key": null,
+                    "anthropic-version": null,
+                    "anthropic-beta": null,
+                    "x-goog-api-key": "test-key-gemini",
+                    "content-type": "application/json",
+                    "accept": null
+                },
+                "body": {
+                    "contents": [
+                        {
+                            "role": "user",
+                            "parts": [
+                                {
+                                    "text": "What time is it?"
+                                }
+                            ]
+                        },
+                        {
+                            "role": "model",
+                            "parts": [
+                                {
+                                    "functionCall": {
+                                        "name": "GetTime"
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "role": "user",
+                            "parts": [
+                                {
+                                    "functionResponse": {
+                                        "name": "GetTime",
+                                        "response": {
+                                            "name": "GetTime",
+                                            "content": "11:00"
+                                        },
+                                        "id": "call_0"
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "role": "model",
+                            "parts": [
+                                {
+                                    "text": "It is 11:00."
+                                }
+                            ]
+                        },
+                        {
+                            "role": "user",
+                            "parts": [
+                                {
+                                    "text": "Who is Sigur Rós, and what time is it?"
+                                }
+                            ]
+                        },
+                        {
+                            "role": "model",
+                            "parts": [
+                                {
+                                    "functionCall": {
+                                        "name": "LookupArtist",
+                                        "args": {
+                                            "artist": "Sigur Rós / Jónsi",
+                                            "limit": 3
+                                        }
+                                    },
+                                    "thoughtSignature": "c2lnbmF0dXJl"
+                                },
+                                {
+                                    "functionCall": {
+                                        "name": "GetTime"
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "role": "user",
+                            "parts": [
+                                {
+                                    "functionResponse": {
+                                        "name": "LookupArtist",
+                                        "response": {
+                                            "name": "LookupArtist",
+                                            "content": "Artist: Sigur Rós / Jónsi — \"albums\": 3"
+                                        },
+                                        "id": "01a2356b-25fc-70dc-8384-bfe5999775e5"
+                                    }
+                                },
+                                {
+                                    "functionResponse": {
+                                        "name": "GetTime",
+                                        "response": {
+                                            "name": "GetTime",
+                                            "content": "12:00"
+                                        },
+                                        "id": "fc-2"
+                                    }
+                                }
+                            ]
+                        }
+                    ],
+                    "system_instruction": {
+                        "parts": [
+                            {
+                                "text": "You are a test assistant.\nAnswer in Markdown."
+                            }
+                        ]
+                    },
+                    "tools": [
+                        {
+                            "function_declarations": [
+                                {
+                                    "name": "LookupArtist",
+                                    "description": "Look up an artist in the library. Use it for \"who is\" questions.",
+                                    "parameters": {
+                                        "type": "object",
+                                        "properties": {
+                                            "artist": {
+                                                "description": "The artist name, such as AC/DC",
+                                                "type": "string"
+                                            },
+                                            "limit": {
+                                                "description": "How many albums to list",
+                                                "minimum": 1,
+                                                "maximum": 10,
+                                                "type": "integer"
+                                            }
+                                        },
+                                        "required": [
+                                            "artist"
+                                        ]
+                                    }
+                                },
+                                {
+                                    "name": "GetTime",
+                                    "description": "Tell the current time."
+                                }
+                            ]
+                        }
+                    ],
+                    "generationConfig": {
+                        "temperature": 0
+                    }
+                }
+            },
+            "response": {
+                "candidates": [
+                    {
+                        "content": {
+                            "role": "model",
+                            "parts": [
+                                {
+                                    "text": "Sigur Rós is an Icelandic band. "
+                                },
+                                {
+                                    "text": "It is 12:00."
+                                }
+                            ]
+                        },
+                        "finishReason": "STOP",
+                        "index": 0
+                    }
+                ],
+                "usageMetadata": {
+                    "promptTokenCount": 120,
+                    "cachedContentTokenCount": 20,
+                    "candidatesTokenCount": 30,
+                    "thoughtsTokenCount": 12,
+                    "totalTokenCount": 162
+                },
+                "modelVersion": "gemini-3.1-flash-lite-preview-001",
+                "responseId": "resp-fixture"
+            }
+        }
+    ],
+    "text": "Sigur Rós is an Icelandic band. It is 12:00.",
+    "tool_calls": [
+        {
+            "id": "01a2356b-25fc-70dc-8384-bfe5999775e5",
+            "name": "LookupArtist",
+            "arguments": {
+                "artist": "Sigur Rós / Jónsi",
+                "limit": 3
+            },
+            "result_id": "01a2356b-25fc-70dc-8384-bfe5999775e5",
+            "reasoning_id": null,
+            "reasoning_summary": null
+        },
+        {
+            "id": "fc-2",
+            "name": "GetTime",
+            "arguments": [],
+            "result_id": "fc-2",
+            "reasoning_id": null,
+            "reasoning_summary": null
+        }
+    ],
+    "tool_results": [
+        {
+            "id": "01a2356b-25fc-70dc-8384-bfe5999775e5",
+            "name": "LookupArtist",
+            "arguments": {
+                "artist": "Sigur Rós / Jónsi",
+                "limit": 3
+            },
+            "result": "Artist: Sigur Rós / Jónsi — \"albums\": 3"
+        },
+        {
+            "id": "fc-2",
+            "name": "GetTime",
+            "arguments": [],
+            "result": "12:00"
+        }
+    ],
+    "usage": {
+        "prompt_tokens": 200,
+        "completion_tokens": 60,
+        "cache_write_input_tokens": 0,
+        "cache_read_input_tokens": 40,
+        "reasoning_tokens": 24
+    },
+    "meta": {
+        "provider": "gemini",
+        "model": "gemini-3.1-flash-lite-preview",
+        "citations": []
+    },
+    "steps": 2,
+    "step_cap": {
+        "requests": 4,
+        "steps": 4,
+        "text": ""
+    },
+    "unknown_tool": {
+        "exchange": [
+            {
+                "request": {
+                    "method": "POST",
+                    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent",
+                    "headers": {
+                        "authorization": null,
+                        "x-api-key": null,
+                        "anthropic-version": null,
+                        "anthropic-beta": null,
+                        "x-goog-api-key": "test-key-gemini",
+                        "content-type": "application/json",
+                        "accept": null
+                    },
+                    "body": {
+                        "contents": [
+                            {
+                                "role": "user",
+                                "parts": [
+                                    {
+                                        "text": "What time is it?"
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "model",
+                                "parts": [
+                                    {
+                                        "functionCall": {
+                                            "name": "GetTime"
+                                        }
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "user",
+                                "parts": [
+                                    {
+                                        "functionResponse": {
+                                            "name": "GetTime",
+                                            "response": {
+                                                "name": "GetTime",
+                                                "content": "11:00"
+                                            },
+                                            "id": "call_0"
+                                        }
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "model",
+                                "parts": [
+                                    {
+                                        "text": "It is 11:00."
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "user",
+                                "parts": [
+                                    {
+                                        "text": "Who is Sigur Rós, and what time is it?"
+                                    }
+                                ]
+                            }
+                        ],
+                        "system_instruction": {
+                            "parts": [
+                                {
+                                    "text": "You are a test assistant.\nAnswer in Markdown."
+                                }
+                            ]
+                        },
+                        "tools": [
+                            {
+                                "function_declarations": [
+                                    {
+                                        "name": "LookupArtist",
+                                        "description": "Look up an artist in the library. Use it for \"who is\" questions.",
+                                        "parameters": {
+                                            "type": "object",
+                                            "properties": {
+                                                "artist": {
+                                                    "description": "The artist name, such as AC/DC",
+                                                    "type": "string"
+                                                },
+                                                "limit": {
+                                                    "description": "How many albums to list",
+                                                    "minimum": 1,
+                                                    "maximum": 10,
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "artist"
+                                            ]
+                                        }
+                                    },
+                                    {
+                                        "name": "GetTime",
+                                        "description": "Tell the current time."
+                                    }
+                                ]
+                            }
+                        ],
+                        "generationConfig": {
+                            "temperature": 0
+                        }
+                    }
+                },
+                "response": {
+                    "candidates": [
+                        {
+                            "content": {
+                                "role": "model",
+                                "parts": [
+                                    {
+                                        "functionCall": {
+                                            "name": "Unknown",
+                                            "args": {
+                                                "x": 1
+                                            }
+                                        }
+                                    }
+                                ]
+                            },
+                            "finishReason": "STOP",
+                            "index": 0
+                        }
+                    ],
+                    "usageMetadata": {
+                        "promptTokenCount": 120,
+                        "cachedContentTokenCount": 20,
+                        "candidatesTokenCount": 30,
+                        "thoughtsTokenCount": 12,
+                        "totalTokenCount": 162
+                    },
+                    "modelVersion": "gemini-3.1-flash-lite-preview-001",
+                    "responseId": "resp-fixture"
+                }
+            }
+        ],
+        "text": "",
+        "tool_calls": [
+            {
+                "id": "01a2356b-25ff-71d9-89e8-f1ed0c919950",
+                "name": "Unknown",
+                "arguments": {
+                    "x": 1
+                },
+                "result_id": "01a2356b-25ff-71d9-89e8-f1ed0c919950",
+                "reasoning_id": null,
+                "reasoning_summary": null
+            }
+        ],
+        "tool_results": [],
+        "usage": {
+            "prompt_tokens": 100,
+            "completion_tokens": 30,
+            "cache_write_input_tokens": 0,
+            "cache_read_input_tokens": 20,
+            "reasoning_tokens": 12
+        },
+        "meta": {
+            "provider": "gemini",
+            "model": "gemini-3.1-flash-lite-preview",
+            "citations": []
+        },
+        "steps": 1
+    },
+    "web_search": {
+        "prompt": "Lyrics of Hoppípolla?",
+        "exchange": [
+            {
+                "request": {
+                    "method": "POST",
+                    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent",
+                    "headers": {
+                        "authorization": null,
+                        "x-api-key": null,
+                        "anthropic-version": null,
+                        "anthropic-beta": null,
+                        "x-goog-api-key": "test-key-gemini",
+                        "content-type": "application/json",
+                        "accept": null
+                    },
+                    "body": {
+                        "contents": [
+                            {
+                                "role": "user",
+                                "parts": [
+                                    {
+                                        "text": "What time is it?"
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "model",
+                                "parts": [
+                                    {
+                                        "functionCall": {
+                                            "name": "GetTime"
+                                        }
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "user",
+                                "parts": [
+                                    {
+                                        "functionResponse": {
+                                            "name": "GetTime",
+                                            "response": {
+                                                "name": "GetTime",
+                                                "content": "11:00"
+                                            },
+                                            "id": "call_0"
+                                        }
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "model",
+                                "parts": [
+                                    {
+                                        "text": "It is 11:00."
+                                    }
+                                ]
+                            },
+                            {
+                                "role": "user",
+                                "parts": [
+                                    {
+                                        "text": "Lyrics of Hoppípolla?"
+                                    }
+                                ]
+                            }
+                        ],
+                        "system_instruction": {
+                            "parts": [
+                                {
+                                    "text": "You are a test assistant.\nAnswer in Markdown."
+                                }
+                            ]
+                        },
+                        "tools": [
+                            {
+                                "function_declarations": [
+                                    {
+                                        "name": "LookupArtist",
+                                        "description": "Look up an artist in the library. Use it for \"who is\" questions.",
+                                        "parameters": {
+                                            "type": "object",
+                                            "properties": {
+                                                "artist": {
+                                                    "description": "The artist name, such as AC/DC",
+                                                    "type": "string"
+                                                },
+                                                "limit": {
+                                                    "description": "How many albums to list",
+                                                    "minimum": 1,
+                                                    "maximum": 10,
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "artist"
+                                            ]
+                                        }
+                                    },
+                                    {
+                                        "name": "GetTime",
+                                        "description": "Tell the current time."
+                                    }
+                                ]
+                            },
+                            {
+                                "google_search": {}
+                            }
+                        ],
+                        "generationConfig": {
+                            "temperature": 0
+                        }
+                    }
+                },
+                "response": {
+                    "candidates": [
+                        {
+                            "content": {
+                                "role": "model",
+                                "parts": [
+                                    {
+                                        "text": "Here are the lyrics of Hoppípolla."
+                                    }
+                                ]
+                            },
+                            "finishReason": "STOP",
+                            "index": 0,
+                            "groundingMetadata": {
+                                "webSearchQueries": [
+                                    "Hoppípolla lyrics"
+                                ],
+                                "groundingChunks": [
+                                    {
+                                        "web": {
+                                            "uri": "https://lyrics.example/hoppipolla",
+                                            "title": "lyrics.example"
+                                        }
+                                    },
+                                    {
+                                        "web": {
+                                            "uri": "https://band.example/",
+                                            "title": "band.example"
+                                        }
+                                    },
+                                    {
+                                        "web": {
+                                            "uri": "https://unused.example/",
+                                            "title": "unused.example"
+                                        }
+                                    }
+                                ],
+                                "groundingSupports": [
+                                    {
+                                        "segment": {
+                                            "startIndex": 0,
+                                            "endIndex": 9
+                                        },
+                                        "groundingChunkIndices": [
+                                            1
+                                        ]
+                                    },
+                                    {
+                                        "segment": {
+                                            "startIndex": 10,
+                                            "endIndex": 20
+                                        },
+                                        "groundingChunkIndices": [
+                                            1,
+                                            0
+                                        ]
+                                    }
+                                ]
+                            }
+                        }
+                    ],
+                    "usageMetadata": {
+                        "promptTokenCount": 120,
+                        "cachedContentTokenCount": 20,
+                        "candidatesTokenCount": 30,
+                        "thoughtsTokenCount": 12,
+                        "totalTokenCount": 162
+                    },
+                    "modelVersion": "gemini-3.1-flash-lite-preview-001",
+                    "responseId": "resp-fixture"
+                }
+            }
+        ],
+        "text": "Here are the lyrics of Hoppípolla.",
+        "tool_calls": [],
+        "tool_results": [],
+        "usage": {
+            "prompt_tokens": 100,
+            "completion_tokens": 30,
+            "cache_write_input_tokens": 0,
+            "cache_read_input_tokens": 20,
+            "reasoning_tokens": 12
+        },
+        "meta": {
+            "provider": "gemini",
+            "model": "gemini-3.1-flash-lite-preview",
+            "citations": [
+                {
+                    "url": "https://band.example/",
+                    "title": "band.example",
+                    "start_index": null,
+                    "end_index": null
+                },
+                {
+                    "url": "https://lyrics.example/hoppipolla",
+                    "title": "lyrics.example",
+                    "start_index": null,
+                    "end_index": null
+                }
+            ]
+        },
+        "steps": 1
+    },
+    "errors": [
+        {
+            "status": 200,
+            "body": {
+                "error": {
+                    "code": 400,
+                    "message": "API key not valid",
+                    "status": "INVALID_ARGUMENT"
+                }
+            },
+            "error": {
+                "ai_exception": true,
+                "message": "Gemini Error: [400] API key not valid"
+            }
+        },
+        {
+            "status": 200,
+            "body": [],
+            "error": {
+                "ai_exception": true,
+                "message": "Gemini Error: [unknown] Unknown Gemini error."
+            }
+        },
+        {
+            "status": 200,
+            "body": "not json",
+            "error": {
+                "ai_exception": false,
+                "message": null
+            }
+        },
+        {
+            "status": 429,
+            "body": [],
+            "error": {
+                "ai_exception": true,
+                "message": "Application rate limited by AI provider [gemini]."
+            }
+        },
+        {
+            "status": 402,
+            "body": [],
+            "error": {
+                "ai_exception": true,
+                "message": "AI provider [gemini] has insufficient credits or quota."
+            }
+        },
+        {
+            "status": 503,
+            "body": [],
+            "error": {
+                "ai_exception": true,
+                "message": "AI provider [gemini] is overloaded."
+            }
+        },
+        {
+            "status": 529,
+            "body": [],
+            "error": {
+                "ai_exception": false,
+                "message": null
+            }
+        },
+        {
+            "status": 401,
+            "body": {
+                "error": {
+                    "message": "Bad key"
+                }
+            },
+            "error": {
+                "ai_exception": false,
+                "message": null
+            }
+        },
+        {
+            "status": 400,
+            "body": {
+                "type": "error",
+                "error": {
+                    "type": "invalid_request_error",
+                    "message": "Your credit balance is too low"
+                }
+            },
+            "error": {
+                "ai_exception": false,
+                "message": null
+            }
+        }
+    ]
+}
