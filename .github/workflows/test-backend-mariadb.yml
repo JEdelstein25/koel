@@ -7,12 +7,14 @@ on:
     paths-ignore:
       - resources/assets/**
       - docs/**
+      - rust/**
   push:
     branches:
       - master
     paths-ignore:
       - resources/assets/**
       - docs/**
+      - rust/**
   workflow_dispatch:
 
 concurrency:
