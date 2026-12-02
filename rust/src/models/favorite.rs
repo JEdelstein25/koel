@@ -51,6 +51,50 @@ impl Hooks for Favorite {
     }
 }
 
+/// app/Models/Contracts/Favoriteable: a model users favorite, keyed in `favorites` by its key and
+/// morph alias.
+pub trait Favoriteable: Send + Sync {
+    fn favoriteable_id(&self) -> &str;
+    fn favoriteable_type(&self) -> FavoriteableType;
+    /// The song, for the events PHP fires only for songs.
+    fn as_song(&self) -> Option<&Song> {
+        None
+    }
+}
+
+impl Favoriteable for Song {
+    fn favoriteable_id(&self) -> &str {
+        self.id.as_str()
+    }
+
+    fn favoriteable_type(&self) -> FavoriteableType {
+        FavoriteableType::Playable
+    }
+
+    fn as_song(&self) -> Option<&Song> {
+        Some(self)
+    }
+}
+
+macro_rules! favoriteable {
+    ($model:ty, $kind:expr) => {
+        impl Favoriteable for $model {
+            fn favoriteable_id(&self) -> &str {
+                self.id.as_str()
+            }
+
+            fn favoriteable_type(&self) -> FavoriteableType {
+                $kind
+            }
+        }
+    };
+}
+
+favoriteable!(super::Album, FavoriteableType::Album);
+favoriteable!(super::Artist, FavoriteableType::Artist);
+favoriteable!(super::Podcast, FavoriteableType::Podcast);
+favoriteable!(super::RadioStation, FavoriteableType::RadioStation);
+
 /// What a favorite or rating points at, stored as PHP's morph-map aliases.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 pub enum FavoriteableType {

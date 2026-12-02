@@ -93,6 +93,29 @@ pub struct PlaybackStarted {
 #[derive(Clone, Copy, Debug, Event)]
 pub struct LibraryChanged;
 
+/// app/Events/SongFavoriteToggled.php: the user favorited (`favorite`) or unfavorited a song.
+/// Section #8 loves the track on Last.fm from it; nothing broadcasts it.
+#[derive(Clone, Debug, Event)]
+pub struct SongFavoriteToggled {
+    pub song: crate::models::Song,
+    pub favorite: bool,
+    pub user: crate::models::User,
+}
+
+/// app/Events/MultipleSongsLiked.php: the user favorited these songs at once.
+#[derive(Clone, Debug, Event)]
+pub struct MultipleSongsLiked {
+    pub songs: Vec<crate::models::Song>,
+    pub user: crate::models::User,
+}
+
+/// app/Events/MultipleSongsUnliked.php: the user unfavorited these songs at once.
+#[derive(Clone, Debug, Event)]
+pub struct MultipleSongsUnliked {
+    pub songs: Vec<crate::models::Song>,
+    pub user: crate::models::User,
+}
+
 /// Registers LibraryChanged's listeners in EventServiceProvider's order: `PruneLibrary`, then
 /// `InvalidateLibrarySummaries`. PHP queues `PruneLibrary` with a 10-second debounce; here it
 /// runs at dispatch, as PHP's default sync queue runs it, so a `koel:scan <record>` leaves the

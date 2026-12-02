@@ -35,6 +35,24 @@ impl Edition {
     }
 }
 
+/// app/Enums/Placement.php: where moved items go relative to the target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Placement {
+    Before,
+    After,
+}
+
+impl Placement {
+    /// `Placement::tryFrom`.
+    pub fn from_value(value: &str) -> Option<Self> {
+        match value {
+            "before" => Some(Self::Before),
+            "after" => Some(Self::After),
+            _ => None,
+        }
+    }
+}
+
 /// The outcome of scanning one file, stored in `scanned_files.type`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 pub enum ScanResultType {

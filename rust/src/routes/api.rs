@@ -3,7 +3,7 @@ use laravel::prelude::*;
 
 use crate::http::auth::ApiToken;
 use crate::http::handlers::{
-    albums, artist_events, artists, broadcasting, embed, genres, hidden_songs, interactions, lastfm,
+    albums, artist_events, artists, broadcasting, embed, favorites, genres, hidden_songs, interactions, lastfm,
     library_statistics, listenbrainz, media_browser, playlist_folders, profile, ratings, scrobble, song_waveform,
     themes, youtube,
 };
@@ -73,6 +73,16 @@ pub fn routes(route: &mut Router) {
             "/playlist-folders/{playlistFolder}/playlists",
             playlist_folders::remove_playlists,
         );
+        route.post("/favorites/toggle", favorites::toggle);
+        route.post("/favorites/move", favorites::move_songs);
+        route.post("/favorites", favorites::store);
+        route.delete("/favorites", favorites::destroy);
+        // The deprecated likes.
+        route.post("/interaction/like", favorites::toggle_like);
+        route.post("/interaction/batch/like", favorites::like_many);
+        route.post("/interaction/batch/unlike", favorites::unlike_many);
+        route.get("/songs/favorite", favorites::songs);
+        route.get("/songs/favorites", favorites::songs);
     });
 
     // Public, as in PHP; its other methods go to PHP (`app::http::proxy`). PHP's middleware priority

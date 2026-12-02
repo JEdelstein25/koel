@@ -122,7 +122,11 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               # #156: hidden songs.
               "GET api/songs/hidden", "POST api/songs/hide", "POST api/songs/unhide",
               # #43: embed options.
-              "POST api/embed-options"]:
+              "POST api/embed-options",
+              # #154: favorites and the deprecated likes.
+              "POST api/favorites/toggle", "POST api/favorites/move", "POST api/favorites", "DELETE api/favorites",
+              "POST api/interaction/like", "POST api/interaction/batch/like", "POST api/interaction/batch/unlike",
+              "GET api/songs/favorite", "GET api/songs/favorites"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 
