@@ -22,6 +22,8 @@ TOKENS = ["token"]
 ROWS = {"users": USERS, "personal_access_tokens": TOKENS}
 LOGIN = ["token", "audio-token"]  # fresh tokens in a login response
 NEW_PASSWORD = "Parity-New-Password-2026!"
+AVATAR_PNG = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIAQMAAAD+wSzIAAAABlBMVEX///+/v7+jQ3Y5AAAADklEQVQI12P4"
+              "AIX8EAgALgAD/aNpbtEAAAAASUVORK5CYII")
 # PHP's debug mode adds the exception and its trace to JSON errors, which Rust doesn't; cases of routes Rust serves
 # whose answer is an error run as in production.
 NO_DEBUG = {"APP_DEBUG": "false"}
@@ -252,9 +254,7 @@ CASES = [
                                                       "avatar": None},
          name="update profile removing the avatar", expect=200, rows=ROWS),
     Case("/api/me", method="PUT", auth="alice", json={"name": "Alice", "email": "{{user.alice.email}}",
-                                                      "avatar": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIA"
-                                                                "QMAAAD+wSzIAAAABlBMVEX///+/v7+jQ3Y5AAAADklEQVQI12P4AIX8EAgALg"
-                                                                "AD/aNpbtEAAAAASUVORK5CYII"},
+                                                      "avatar": AVATAR_PNG},
          scrub=[r"\b[0-9A-Za-z]{26}\.avif\b"], name="update profile with an image avatar", expect=200, rows=ROWS),
     Case("/api/me", method="PUT", auth=None, json={"name": "X", "email": "x@parity.test"},
          name="update profile as a guest", expect=401),
@@ -504,6 +504,18 @@ CASES = [
          json={"name": "", "email": "bad", "password": "short", "role": "nope"}),
     Case("/api/user", method="POST", name="create a user on the alias route", expect=201, ignore=["id"],
          json={"name": "Frank", "email": "frank@parity.test", "password": NEW_PASSWORD, "role": "user"}, rows=ROWS),
+    # The user forms take no avatar: PHP's UserStoreRequest and UserUpdateRequest leave it out of their DTOs.
+    Case("/api/users", method="POST", name="create a user with an image avatar (ignored)", expect=201, ignore=["id"],
+         json={"name": "Frank", "email": "frank@parity.test", "password": NEW_PASSWORD, "role": "user",
+               "avatar": AVATAR_PNG}, rows=ROWS, images=True),
+    Case("/api/users", method="POST", name="create a user with an avatar URL (ignored)", expect=201, ignore=["id"],
+         json={"name": "Frank", "email": "frank@parity.test", "password": NEW_PASSWORD, "role": "user",
+               "avatar": "https://example.com/a.png"}, rows=ROWS),
+    Case("/api/users/{{user.alice.public_id}}", method="PUT", name="update a user with an image avatar (ignored)",
+         json={"name": "Alice", "email": "{{user.alice.email}}", "role": "user", "avatar": AVATAR_PNG},
+         expect=200, rows=ROWS, images=True),
+    Case("/api/users/{{user.alice.public_id}}", method="PATCH", name="update a user removing the avatar (ignored)",
+         json={"name": "Alice", "email": "{{user.alice.email}}", "role": "user", "avatar": None}, expect=200, rows=ROWS),
     Case("/api/users/{{user.alice.public_id}}", method="PUT", name="update a user",
          json={"name": "Alice A.", "email": "alice-a@parity.test", "role": "admin"}, expect=200,
          rows={**ROWS, "model_has_roles": []}),
