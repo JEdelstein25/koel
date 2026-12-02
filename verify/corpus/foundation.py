@@ -81,11 +81,13 @@ OVERRIDES: dict[str, dict] = {
     "GET auth/google/callback": {"compare": "status"},
     # Rust serves it (#129); its 501 runs as in production, since PHP's debug mode adds the trace to the JSON.
     "GET api/lastfm/authorization-url/admin": {"env": {"APP_DEBUG": "false"}},
-    # Rust serves the media browser (#216) and themes (#161): without Plus, PHP's debug mode adds the trace to the 404.
+    # Rust serves the media browser (#216), themes (#161) and hidden songs (#156): without Plus, PHP's debug mode adds
+    # the trace to the 404.
     **{f"{route}/admin": {"env": {"APP_DEBUG": "false"}}
        for route in ["GET api/browse/folders", "GET api/browse/songs", "GET api/songs/in-folder",
                      "POST api/songs/by-folders", "GET api/themes", "POST api/themes",
-                     "DELETE api/themes/{theme}"]},
+                     "DELETE api/themes/{theme}", "GET api/songs/hidden", "POST api/songs/hide",
+                     "POST api/songs/unhide"]},
     # Rust serves it (#42); PHP's debug mode adds the trace of RestrictPlusFeatures' or the missing analysis' 404.
     "GET api/songs/{song}/waveform/admin": {"env": {"APP_DEBUG": "false"}},
     # Rust serves it (#215); without `limit` PHP fails with a TypeError, whose trace debug mode adds.
@@ -116,7 +118,9 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               # #162: playlist folders.
               "GET api/playlist-folders", "POST api/playlist-folders", "PUT api/playlist-folders/{playlist_folder}",
               "DELETE api/playlist-folders/{playlist_folder}", "POST api/playlist-folders/{playlist_folder}/playlists",
-              "DELETE api/playlist-folders/{playlistFolder}/playlists"]:
+              "DELETE api/playlist-folders/{playlistFolder}/playlists",
+              # #156: hidden songs.
+              "GET api/songs/hidden", "POST api/songs/hide", "POST api/songs/unhide"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 

@@ -6,6 +6,8 @@ route that writes the wrong row, or a row it should not touch, fails. Run the ar
 Plus changes payloads (CollaborativeSongResource, is_collaborative) and gates themes and collaboration.
 """
 
+import dataclasses
+
 from parity import Case
 
 # Tables the section writes -> columns compared only as null or set (created_at and updated_at always are).
@@ -133,11 +135,60 @@ CASES = [
                           ("empty list", {"song": []}), ("unknown song", {"song": "00000000-0000-0000-0000-000000000000"}),
                           ("number", {"song": 42})]],
 
-    # Hidden songs
-    Case("/api/songs/hidden", name="songs/hidden"),
-    write("/api/songs/hide", json={"songs": SONGS}, name="songs/hide"),
-    write("/api/songs/unhide", json={"songs": ["{{song.noyear}}"]}, name="songs/unhide"),
-    write("/api/songs/hide", json={"songs": []}, name="songs/hide 422"),
+    # Hidden songs (Plus; 404 in Community, whose trace PHP's debug mode adds). #156: Rust serves them.
+    *[dataclasses.replace(case, env=NO_DEBUG) for case in [
+        Case("/api/songs/hidden", name="hidden songs/list"),
+        Case("/api/songs/hidden", auth="alice", name="hidden songs/list as alice"),
+        Case("/api/songs/hidden", auth="gina", name="hidden songs/list as a guest user"),
+        Case("/api/songs/hidden", auth=None, name="hidden songs/list unauthenticated 401"),
+        Case("/api/songs/hidden", method="PUT", name="hidden songs/list PUT 405"),
+        write("/api/songs/hide", json={"songs": SONGS}, name="hidden songs/hide"),
+        write("/api/songs/hide", json={"songs": ["{{song.noyear}}", "{{song.motor}}", "{{song.motor}}"]},
+              name="hidden songs/hide one already hidden and a duplicate"),
+        write("/api/songs/hide", form={"songs[]": ["{{song.motor}}", "{{song.sigur}}"]},
+              name="hidden songs/hide form body"),
+        write("/api/songs/hide", json={"songs": {"a": "{{song.motor}}"}}, name="hidden songs/hide an object"),
+        write("/api/songs/hide", json={"songs": ["{{song.alice_public}}"]}, auth="alice",
+              name="hidden songs/hide as alice"),
+        write("/api/songs/hide", json={"songs": ["{{song.bob_public}}"]}, auth="gina",
+              name="hidden songs/hide as a guest user"),
+        write("/api/songs/hide", json={"songs": ["{{episode.1}}"]}, name="hidden songs/hide an episode"),
+        write("/api/songs/hide", json={"songs": ["{{song.alice_public}}", "{{song.bob_private}}"]}, auth="alice",
+              name="hidden songs/hide an inaccessible song 403"),
+        write("/api/songs/hide", json={"songs": ["{{song.carol}}"]},
+              name="hidden songs/hide another organization's song"),
+        write("/api/songs/hide", json={"songs": []}, name="hidden songs/hide empty 422"),
+        write("/api/songs/hide", json={}, name="hidden songs/hide missing 422"),
+        write("/api/songs/hide", json={"songs": "{{song.motor}}"}, name="hidden songs/hide not an array 422"),
+        write("/api/songs/hide", json={"songs": "nope"}, name="hidden songs/hide not an array or a song 422"),
+        write("/api/songs/hide", json={"songs": ["{{song.motor}}", "00000000-0000-0000-0000-000000000000"]},
+              name="hidden songs/hide an unknown song 422"),
+        # PHP binds integers and booleans as integers: on MariaDB, 1 matches every seeded id (they start "01a"),
+        # so these reach the access check (403); elsewhere they're 422s.
+        write("/api/songs/hide", json={"songs": [None, 1, True]}, name="hidden songs/hide integers and a null"),
+        write("/api/songs/hide", json={"songs": [False, 1.0, "1"]}, name="hidden songs/hide false, a float and text 422"),
+        # array_unique leaves a list of one alone and whereIn binds the one value in its item; two items fail.
+        write("/api/songs/hide", json={"songs": [["{{song.motor}}"]]}, name="hidden songs/hide a list in a list"),
+        write("/api/songs/hide", json={"songs": [{"a": ["{{song.motor}}"]}]}, name="hidden songs/hide an object in a list"),
+        write("/api/songs/hide", json={"songs": [["{{song.motor}}", "{{song.sigur}}"]]},
+              name="hidden songs/hide two songs in a list in a list 500"),
+        write("/api/songs/hide", json={"songs": [["{{song.motor}}"], ["{{song.sigur}}"]]},
+              name="hidden songs/hide two lists in a list 500"),
+        write("/api/songs/hide", json={"songs": SONGS}, auth=None, name="hidden songs/hide unauthenticated 401"),
+        write("/api/songs/hide", json={}, auth=None, name="hidden songs/hide unauthenticated and invalid 401"),
+        Case("/api/songs/hide", name="hidden songs/hide GET"),
+        write("/api/songs/unhide", json={"songs": ["{{song.noyear}}"]}, name="hidden songs/unhide"),
+        write("/api/songs/unhide", json={"songs": ["{{song.motor}}", "{{song.noyear}}"]},
+              name="hidden songs/unhide one not hidden"),
+        write("/api/songs/unhide", json={"songs": ["{{song.noyear}}"]}, auth="alice",
+              name="hidden songs/unhide another user's hidden song"),
+        write("/api/songs/unhide", json={"songs": ["{{song.bob_private}}"]}, auth="alice",
+              name="hidden songs/unhide an inaccessible song 403"),
+        write("/api/songs/unhide", json={"songs": ["nope"]}, name="hidden songs/unhide an unknown song 422"),
+        write("/api/songs/unhide", json={"songs": ["{{song.noyear}}"]}, auth=None,
+              name="hidden songs/unhide unauthenticated 401"),
+        Case("/api/songs/unhide", method="DELETE", name="hidden songs/unhide DELETE 405"),
+    ]],
 
     # Ratings
     write("/api/songs/{{song.motor}}/rating", "PUT", json={"rating": 4}, name="songs/rating new"),

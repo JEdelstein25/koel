@@ -5,6 +5,7 @@ pub mod artist_events;
 pub mod artists;
 pub mod broadcasting;
 pub mod genres;
+pub mod hidden_songs;
 pub mod interactions;
 pub mod itunes;
 pub mod lastfm;

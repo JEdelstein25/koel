@@ -117,8 +117,9 @@ pub async fn get_many_for_file_removal(ids: &[String]) -> laravel::Result<Vec<So
     Song::query().filter(is_in("songs.id", ids)).get().await
 }
 
-pub async fn get_many_regardless_of_access(ids: &[String]) -> laravel::Result<Vec<Song>> {
-    load_models(Song::query().filter(is_in("songs.id", ids)).get().await?).await
+/// `getManyRegardlessOfAccess`: `findMany`, with the ids bound as the caller gives them.
+pub async fn get_many_regardless_of_access(ids: Vec<db::Value<'static>>) -> laravel::Result<Vec<Song>> {
+    load_models(Song::query().filter(col("songs.id").is_in(ids)).get().await?).await
 }
 
 pub async fn get_many_by_paths(paths: &[impl AsRef<str>]) -> laravel::Result<Vec<Song>> {
