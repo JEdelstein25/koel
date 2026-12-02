@@ -8,6 +8,8 @@
 //!
 //! A PHP accessor that changes how a column reads, such as `Song::$title` falling back to the file
 //! name, is a method named after the column, and the raw column is a `raw_` field.
+//!
+//! A JSON column that a PHP cast reads into a value is a [`JsonText`] of that value.
 
 use std::borrow::Cow;
 use std::fmt;
@@ -18,19 +20,38 @@ use laravel::time::civil::DateTime;
 use serde::{Deserialize, Serialize};
 
 mod acl;
+mod agent_conversation;
 mod album;
 mod artist;
 mod audit;
 mod duplicate_upload;
+mod embed;
+mod encyclopedia_cache;
+mod favorite;
 mod folder;
 mod genre;
+mod hidden_song;
+mod interaction;
+mod json_text;
 mod license;
 mod organization;
 mod passkey;
 mod password_reset;
 mod personal_access_token;
+mod play;
+mod playlist;
+mod playlist_collaboration_token;
+mod playlist_folder;
+mod playlist_song;
+mod playlist_user;
+mod podcast;
+mod podcast_user;
+mod queue_state;
+mod radio_station;
+mod rating;
 mod scanned_file;
 mod setting;
+mod smart_playlist;
 mod song;
 mod song_analysis;
 mod theme;
@@ -41,19 +62,38 @@ pub mod user_preferences;
 pub use acl::{
     AclPermission, AclRole, ModelHasPermission, ModelHasRole, Permission, PermissionHolder, Role, RoleHolder,
 };
+pub use agent_conversation::*;
 pub use album::Album;
 pub use artist::Artist;
 pub use audit::Audit;
 pub use duplicate_upload::DuplicateUpload;
+pub use embed::*;
+pub use encyclopedia_cache::*;
+pub use favorite::*;
 pub use folder::Folder;
 pub use genre::Genre;
+pub use hidden_song::*;
+pub use interaction::*;
+pub use json_text::JsonText;
 pub use license::{License, LicenseInstance, LicenseMeta};
 pub use organization::Organization;
 pub use passkey::Passkey;
 pub use password_reset::PasswordReset;
 pub use personal_access_token::PersonalAccessToken;
+pub use play::*;
+pub use playlist::*;
+pub use playlist_collaboration_token::*;
+pub use playlist_folder::*;
+pub use playlist_song::*;
+pub use playlist_user::*;
+pub use podcast::*;
+pub use podcast_user::*;
+pub use queue_state::*;
+pub use radio_station::*;
+pub use rating::*;
 pub use scanned_file::ScannedFile;
 pub use setting::Setting;
+pub use smart_playlist::*;
 pub use song::Song;
 pub use song_analysis::SongAnalysis;
 pub use theme::{Theme, ThemeProperties};

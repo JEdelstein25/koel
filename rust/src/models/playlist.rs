@@ -1,0 +1,65 @@
+use laravel::model::{BelongsToMany, Changes, Draft, HasMany, Hooks, model};
+use laravel::time::civil::DateTime;
+
+use super::{
+    JsonText, PlaylistCollaborationToken, PlaylistFolder, PlaylistSong, PlaylistUser, SmartPlaylistRuleGroup, UuidKey,
+};
+
+/// A playlist, or a smart playlist when it has rules. Its owner and collaborators are its
+/// [`PlaylistUser`] rows, and its songs its [`PlaylistSong`] rows.
+#[model(hooks)]
+pub struct Playlist {
+    pub id: UuidKey,
+    pub name: String,
+    #[default]
+    pub description: String,
+    /// The smart playlist's rule groups: `None` for a regular playlist, and also when PHP's cast
+    /// would read `null`, such as for rules it can't validate.
+    pub rules: JsonText<Option<Vec<SmartPlaylistRuleGroup>>>,
+    /// The cover's file name.
+    pub cover: Option<String>,
+    #[column("created_at")]
+    #[serde(rename = "created_at")]
+    pub created: Option<DateTime>,
+    #[column("updated_at")]
+    #[serde(rename = "updated_at")]
+    pub updated: Option<DateTime>,
+
+    #[has_many]
+    pub users: HasMany<PlaylistUser>,
+    #[has_many]
+    pub songs: HasMany<PlaylistSong>,
+    #[has_many]
+    pub collaboration_tokens: HasMany<PlaylistCollaborationToken>,
+    #[belongs_to_many(
+        table = "playlist_playlist_folder",
+        foreign_join_key = "playlist_id",
+        related_join_key = "folder_id"
+    )]
+    pub folders: BelongsToMany<PlaylistFolder>,
+}
+
+impl Playlist {
+    /// Whether it's a smart playlist: it has at least one rule group.
+    pub fn is_smart(&self) -> bool {
+        self.rules.as_ref().is_some_and(|groups| !groups.is_empty())
+    }
+}
+
+impl Hooks for Playlist {
+    async fn creating(playlist: &mut Draft<Self>) -> laravel::Result<()> {
+        super::stamp_new(playlist, Self::created, Self::updated);
+        super::writing::<Self>();
+
+        Ok(())
+    }
+
+    async fn updating(&mut self, changes: &Changes<Self>) -> laravel::Result<()> {
+        if !changes.has(Self::updated) {
+            self.updated = Some(super::now());
+        }
+        super::writing::<Self>();
+
+        Ok(())
+    }
+}

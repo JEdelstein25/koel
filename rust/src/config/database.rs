@@ -22,6 +22,9 @@ const CONNECTIONS: [&str; 8] = [
 
 /// Reads the same `DB_*` keys and defaults as koel's config/database.php. `DATABASE_URL` (or
 /// `DB_URL`) replaces the separate keys of the default connection when set...
+///
+/// Times are written in whole seconds, as PHP writes them: koel's time columns hold seconds, and a
+/// database rounds a finer value, sometimes into the next second.
 #[config::section]
 fn database(env: &Env) -> Database {
     let mut database = Database {
@@ -30,10 +33,10 @@ fn database(env: &Env) -> Database {
     };
 
     for name in CONNECTIONS {
-        database.add_connection(name, connection(name, env));
+        database.add_connection(name, connection(name, env).time_precision(0));
     }
     if let Some(url) = env.get::<String>("DB_URL") {
-        database.add_connection(database.default.clone(), ConnectionConfig::new(url));
+        database.add_connection(database.default.clone(), ConnectionConfig::new(url).time_precision(0));
     }
     database.apply_env(env);
 
