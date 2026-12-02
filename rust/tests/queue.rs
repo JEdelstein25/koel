@@ -330,6 +330,8 @@ fn on_a_database_php_shares() -> Application {
             ("QUEUE_CONNECTION", "database"),
             ("DB_CONNECTION", "sqlite"),
             ("DB_DATABASE", database.to_str().unwrap()),
+            // A `DATABASE_URL` or `DB_URL` in rust/.env would replace the two keys above.
+            ("DATABASE_URL", &format!("sqlite://{}", database.display())),
         ])
         .create()
 }
