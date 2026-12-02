@@ -95,9 +95,10 @@ fn is_valid_url(path: &str) -> bool {
         && !path.chars().any(char::is_whitespace)
 }
 
-/// The URL of the application on the host the request came in on, with a trailing slash.
+/// The URL of the application on the host the request came in on, with a trailing slash (as
+/// `https` when `FORCE_HTTPS` is on, as PHP's `url('/')` is).
 pub fn base_url() -> String {
-    format!("{}/", laravel::url::to("/").trim_end_matches('/'))
+    format!("{}/", crate::http::url("/").trim_end_matches('/'))
 }
 
 /// A URL under `APP_URL`, whatever host the request came in on. Use it for links that leave the

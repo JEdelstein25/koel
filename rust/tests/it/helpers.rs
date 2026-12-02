@@ -77,15 +77,17 @@ fn app_forcing_https_with_asset_url() -> Application {
     ])
 }
 
-// PHP's ForceHttps middleware forces the scheme asset() formats its root with, so static URLs
-// (signed play and radio URLs and stored images among them) are https behind a plain-HTTP proxy...
+// PHP's ForceHttps middleware forces the scheme url() and asset() format their root with, so the base
+// URL and static URLs (signed play and radio URLs and stored images among them) are https behind a
+// plain-HTTP proxy...
 #[laravel::test(app = app_forcing_https)]
-async fn static_urls_are_https_when_force_https_is_on(app: Application) {
+async fn base_and_static_urls_are_https_when_force_https_is_on(app: Application) {
     app.get("/api/urls")
         .header("host", "music.example.com")
         .await
         .assert_ok()
         .assert_json(json!({
+            "base_url": "https://music.example.com/",
             "static_url": "https://music.example.com/img/logo.svg",
             "image_storage_url": "https://music.example.com/storage/images/cover.webp",
         }))
@@ -100,6 +102,7 @@ async fn force_https_leaves_asset_url_as_set(app: Application) {
         .await
         .assert_ok()
         .assert_json(json!({
+            "base_url": "https://music.example.com/",
             "static_url": "http://assets.example.com/img/logo.svg",
         }));
 }
