@@ -159,6 +159,9 @@ pub fn with_album_cover(query: Builder, viewer: &Viewer) -> Builder {
         .group_by(["albums.id", "albums.cover", "albums.created_at"])
         .order_by(db::raw!("COALESCE(SUM(album_cover_interactions.play_count), 0)").desc())
         .order_by(col("albums.created_at").desc())
+        // PHP stops at the date, so among albums added together it picks any (section #3's
+        // decision: the id decides here, and the parity check ignores the field).
+        .order_by("albums.id")
         .limit(1);
 
     query.add_select([cover.alias("album_cover")])

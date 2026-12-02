@@ -191,6 +191,61 @@ impl<T> Page<T> {
             Self::Cursor(page) => Page::Cursor(page.map(f)),
         }
     }
+
+    /// The page with `cast` applied to each value of its next and previous cursors, given the
+    /// value's sort name.
+    pub fn cast_cursors(self, cast: impl Fn(&str, Json) -> Json) -> Self {
+        match self {
+            Self::Offset(page) => Self::Offset(page),
+            Self::Cursor(mut page) => {
+                for cursor in [&mut page.next, &mut page.previous].into_iter().flatten() {
+                    for (name, value) in &mut cursor.parameters {
+                        *value = cast(name, std::mem::take(value));
+                    }
+                }
+                Self::Cursor(page)
+            }
+        }
+    }
+
+    /// The page with its items run through `f` together, such as to load their relations.
+    pub async fn try_map_items<U, F>(self, f: impl FnOnce(Vec<T>) -> F) -> laravel::Result<Page<U>>
+    where
+        F: Future<Output = laravel::Result<Vec<U>>>,
+    {
+        Ok(match self {
+            Self::Offset(page) => {
+                let OffsetPage {
+                    items,
+                    per_page,
+                    current_page,
+                    has_more,
+                } = page;
+                Page::Offset(OffsetPage {
+                    items: f(items).await?,
+                    per_page,
+                    current_page,
+                    has_more,
+                })
+            }
+            Self::Cursor(page) => {
+                let CursorPage {
+                    items,
+                    per_page,
+                    cursor,
+                    next,
+                    previous,
+                } = page;
+                Page::Cursor(CursorPage {
+                    items: f(items).await?,
+                    per_page,
+                    cursor,
+                    next,
+                    previous,
+                })
+            }
+        })
+    }
 }
 
 /// Laravel's `Paginator` (`simplePaginate`): a page by number, without a total.

@@ -267,7 +267,8 @@ CASES = [
     Case("/api/genres", auth="alice", name="genres/as alice"),
     Case("/api/genres/{{genre.rock}}", name="genre/rock"),
     Case("/api/genres/no-genre", name="genre/no genre"),
-    Case("/api/genres/does-not-exist", name="genre/unknown 404"),
+    # PHP's debug mode adds the exception and its trace, which Rust has no equivalent of.
+    Case("/api/genres/does-not-exist", env={"APP_DEBUG": "false"}, name="genre/unknown 404"),
     *[Case(f"/api/genres/{g}/songs", query={"sort": s, "order": o, **p}, name=f"genre songs/{g}/{kind}/{s}/{o}",
            follow="meta.next_cursor" if kind == "cursor-page2" else None)
       for g in ("{{genre.rock}}", "no-genre") for s in ("title", "year") for o in ORDERS

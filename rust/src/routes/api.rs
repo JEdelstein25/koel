@@ -3,7 +3,8 @@ use laravel::prelude::*;
 
 use crate::http::auth::ApiToken;
 use crate::http::handlers::{
-    broadcasting, lastfm, library_statistics, listenbrainz, media_browser, profile, scrobble, youtube,
+    albums, artists, broadcasting, genres, lastfm, library_statistics, listenbrainz, media_browser, profile, scrobble,
+    youtube,
 };
 use crate::http::middleware::requires_plus;
 use crate::http::proxy::php_unless_song_uuid;
@@ -23,6 +24,18 @@ pub fn routes(route: &mut Router) {
         route.get("/youtube/search/song/{song}", youtube::search);
         // Its other methods stay in PHP (`app::http::proxy`).
         route.get("/me", profile::show);
+        // Section #3's browsing routes; editing albums and artists stays in PHP.
+        route.get("/albums", albums::index);
+        route.get("/albums/random", albums::random);
+        route.get("/albums/{album}", albums::show);
+        route.get("/artists", artists::index);
+        route.get("/artists/random", artists::random);
+        route.get("/artists/{artist}", artists::show);
+        route.get("/artists/{artist}/albums", albums::of_artist);
+        route.get("/genres", genres::index);
+        route.get("/genres/{genre}", genres::show);
+        route.get("/genres/{genre}/songs", genres::songs);
+        route.get("/genres/{genre}/songs/queue", genres::queue);
 
         // `#[RequiresPlus]`; their other methods go to PHP (`app::http::proxy`).
         route.middleware(requires_plus).group(|route| {

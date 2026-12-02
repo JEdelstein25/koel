@@ -54,7 +54,7 @@ struct ClientMethod(Method);
 /// instead of falling back, so the other methods are sent to PHP here, which answers them as
 /// before: CORS preflights, PHP's 404 for a `GET` of a path it has only other routes on, and its
 /// own 405s. A `GET` route answers `HEAD` too.
-const SERVED_BY_RUST: [(&str, &[Method]); 15] = [
+const SERVED_BY_RUST: [(&str, &[Method]); 26] = [
     ("/api/me", &[Method::GET]),
     ("/api/me/library-statistics", &[Method::GET]),
     ("/api/browse/folders", &[Method::GET]),
@@ -70,6 +70,17 @@ const SERVED_BY_RUST: [(&str, &[Method]); 15] = [
     ("/itunes/song/{album}", &[Method::GET]),
     ("/api/settings/youtube", &[Method::PUT]),
     ("/api/youtube/search/song/{song}", &[Method::GET]),
+    ("/api/albums", &[Method::GET]),
+    ("/api/albums/random", &[Method::GET]),
+    ("/api/albums/{album}", &[Method::GET]),
+    ("/api/artists", &[Method::GET]),
+    ("/api/artists/random", &[Method::GET]),
+    ("/api/artists/{artist}", &[Method::GET]),
+    ("/api/artists/{artist}/albums", &[Method::GET]),
+    ("/api/genres", &[Method::GET]),
+    ("/api/genres/{genre}", &[Method::GET]),
+    ("/api/genres/{genre}/songs", &[Method::GET]),
+    ("/api/genres/{genre}/songs/queue", &[Method::GET]),
 ];
 
 const METHODS: [Method; 6] = [

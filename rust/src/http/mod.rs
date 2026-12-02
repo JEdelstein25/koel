@@ -31,20 +31,63 @@ pub fn force_https(url: String) -> String {
     }
 }
 
+/// A query parameter as PHP's validator sees it after `TrimStrings` and
+/// `ConvertEmptyStringsToNull`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum QueryParam {
+    Missing,
+    /// Present but blank.
+    Null,
+    Text(String),
+    /// `name[]=..`, which PHP reads as an array.
+    Array,
+}
+
+/// The query parameter `name`. As PHP's `parse_str` does, the last of repeated keys decides,
+/// and `name[..]` makes it an array.
+pub fn query_param(request: &laravel::http::Request, name: &str) -> QueryParam {
+    let Some(query) = request.uri().query() else {
+        return QueryParam::Missing;
+    };
+
+    let mut param = QueryParam::Missing;
+    for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
+        let (base, is_array) = match key.split_once('[') {
+            Some((base, _)) => (base.to_owned(), true),
+            None => (key.replace(['.', ' '], "_"), false),
+        };
+        if base != name {
+            continue;
+        }
+        param = if is_array {
+            QueryParam::Array
+        } else {
+            match trim_input(&value) {
+                "" => QueryParam::Null,
+                value => QueryParam::Text(value.to_owned()),
+            }
+        };
+    }
+
+    param
+}
+
 /// The query parameter as PHP's `$request->input()` reads it after koel's `TrimStrings` and
 /// `ConvertEmptyStringsToNull`: the last of repeated keys, trimmed, `None` when blank.
 pub fn query_input(request: &laravel::http::Request, name: &str) -> Option<String> {
-    let query = request.uri().query()?;
+    match query_param(request, name) {
+        QueryParam::Text(value) => Some(value),
+        _ => None,
+    }
+}
 
-    url::form_urlencoded::parse(query.as_bytes())
-        .filter(|(key, _)| key.replace(['.', ' '], "_") == name)
-        .last()
-        .map(|(_, value)| {
-            value
-                .trim_matches(|c: char| c.is_whitespace() || matches!(c, '\u{FEFF}' | '\u{200B}' | '\u{200E}'))
-                .to_owned()
-        })
-        .filter(|value| !value.is_empty())
+/// `$request->boolean($name)`: `filter_var` with `FILTER_VALIDATE_BOOLEAN`.
+pub fn query_boolean(request: &laravel::http::Request, name: &str) -> bool {
+    query_input(request, name).is_some_and(|value| matches!(value.to_lowercase().as_str(), "1" | "true" | "on" | "yes"))
+}
+
+fn trim_input(value: &str) -> &str {
+    value.trim_matches(|c: char| c.is_whitespace() || matches!(c, '\u{FEFF}' | '\u{200B}' | '\u{200E}'))
 }
 
 /// A JSON response as PHP's `response()->json()` sends it: `/` escaped as `\/` and non-ASCII

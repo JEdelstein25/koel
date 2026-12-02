@@ -85,6 +85,8 @@ OVERRIDES: dict[str, dict] = {
     **{f"{route}/admin": {"env": {"APP_DEBUG": "false"}}
        for route in ["GET api/browse/folders", "GET api/browse/songs", "GET api/songs/in-folder",
                      "POST api/songs/by-folders"]},
+    # Rust serves it (#215); without `limit` PHP fails with a TypeError, whose trace debug mode adds.
+    "GET api/genres/{genre?}/songs/queue/admin": {"env": {"APP_DEBUG": "false"}},
 }
 # Routes Rust serves aren't passed through, so --strict leaves out the headers only the frameworks differ in.
 for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key", "DELETE api/lastfm/disconnect",
@@ -92,7 +94,12 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               "PUT api/settings/youtube", "GET api/youtube/search/song/{song}", "GET api/me",
               "GET api/me/library-statistics", "GET api/browse/folders", "GET api/browse/songs",
               "GET api/songs/in-folder", "POST api/songs/by-folders", "POST api/songs/{song}/scrobble",
-              "POST api/listenbrainz/token", "DELETE api/listenbrainz/token"]:
+              "POST api/listenbrainz/token", "DELETE api/listenbrainz/token",
+              # #215: album, artist and genre browsing.
+              "GET api/albums", "GET api/albums/random", "GET api/albums/{album}", "GET api/artists",
+              "GET api/artists/random", "GET api/artists/{artist}", "GET api/artists/{artist}/albums",
+              "GET api/genres", "GET api/genres/{genre}", "GET api/genres/{genre?}/songs",
+              "GET api/genres/{genre?}/songs/queue"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 

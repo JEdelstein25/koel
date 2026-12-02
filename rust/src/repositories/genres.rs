@@ -8,14 +8,7 @@ use crate::enums::PlayableType;
 use crate::models::Genre;
 use crate::queries::{Viewer, number, songs};
 
-/// `GenreSummary`: a genre's song count and total length for the viewer.
-#[derive(Clone, Debug, PartialEq)]
-pub struct GenreSummary {
-    pub public_id: String,
-    pub name: String,
-    pub song_count: i64,
-    pub length: f64,
-}
+pub use crate::values::GenreSummary;
 
 impl FromRow for GenreSummary {
     fn from_row(row: &AnyRow) -> laravel::Result<Self> {

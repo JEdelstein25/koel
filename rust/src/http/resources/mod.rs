@@ -25,7 +25,7 @@ mod user;
 use std::sync::Arc;
 
 use laravel::time::civil::DateTime;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 pub use album::{album, load_album_relations};
 pub use artist::artist;
@@ -37,7 +37,7 @@ use crate::config::integrations::MusicBrainz;
 use crate::enums::Edition;
 use crate::models::{Album, Artist, Permission, Song, User};
 use crate::queries::InUserContext;
-use crate::repositories::pagination::CursorPage;
+use crate::repositories::pagination::{CursorPage, Page};
 
 /// Who a resource renders for, which PHP reads from the request, `auth()` and the `License`
 /// facade.
@@ -249,6 +249,92 @@ pub fn cursor_paginated<T>(page: &CursorPage<T>, data: Vec<Value>, path: &str) -
             "prev_cursor": page.prev_cursor(),
         },
     })
+}
+
+/// A cast of a model attribute that a cursor value may go through (Eloquent's `int`, `float` and
+/// `boolean`).
+#[derive(Clone, Copy, Debug)]
+pub enum Cast {
+    Int,
+    Float,
+    Bool,
+}
+
+/// The casts of `Song` that apply to its sort columns.
+pub const SONG_CASTS: &[(&str, Cast)] = &[
+    ("length", Cast::Float),
+    ("track", Cast::Int),
+    ("disc", Cast::Int),
+    ("year", Cast::Int),
+    ("file_size", Cast::Int),
+    ("mtime", Cast::Int),
+    ("is_public", Cast::Bool),
+    ("favorite", Cast::Bool),
+    ("hidden", Cast::Bool),
+];
+
+/// The casts of `Album` and `Artist` that apply to their sort columns.
+pub const ALBUM_CASTS: &[(&str, Cast)] = &[("favorite", Cast::Bool)];
+pub const ARTIST_CASTS: &[(&str, Cast)] = ALBUM_CASTS;
+
+/// A resource collection of a paginator, as Laravel's `PaginatedResourceResponse` renders it:
+/// the items under `data`, then `links` and `meta`. `path` is the request's URL without its query
+/// (`Paginator::resolveCurrentPath`); the links carry only the page or cursor, not the request's
+/// other parameters.
+///
+/// The collection swaps the paginator's models for resources before it builds the cursors, so
+/// `StoredValueCursorPaginator` no longer sees models and Laravel reads each value through the
+/// model's `casts` (`$item[$name] ?? $item[Str::afterLast($name, '.')]`): MySQL's YEAR column,
+/// stored as text, goes out as a number and a favorite as a boolean.
+pub fn paginated(page: Page<Value>, path: &str, casts: &[(&str, Cast)]) -> Value {
+    let link = |name: &str, value: &str| format!("{path}?{name}={value}");
+    let page = page.cast_cursors(|name, value| {
+        let attribute = name.rsplit('.').next().unwrap_or(name);
+        match casts.iter().find(|(cast, _)| *cast == attribute) {
+            Some((_, cast)) if !value.is_null() => cast_value(*cast, &value),
+            _ => value,
+        }
+    });
+
+    match page {
+        Page::Offset(page) => {
+            let (from, to) = (page.from(), page.to());
+            let current = page.current_page;
+            json!({
+                "data": page.items,
+                "links": {
+                    "first": link("page", "1"),
+                    "last": null,
+                    "prev": (current > 1).then(|| link("page", &(current - 1).to_string())),
+                    "next": page.has_more.then(|| link("page", &(current + 1).to_string())),
+                },
+                "meta": {
+                    "current_page": current,
+                    "current_page_url": link("page", &current.to_string()),
+                    "from": from,
+                    "path": path,
+                    "per_page": page.per_page,
+                    "to": to,
+                },
+            })
+        }
+        Page::Cursor(mut page) => {
+            let data = std::mem::take(&mut page.items);
+            cursor_paginated(&page, data, path)
+        }
+    }
+}
+
+/// PHP's `(int)`, `(float)` and `(bool)` of a value PDO read.
+fn cast_value(cast: Cast, value: &Value) -> Value {
+    match cast {
+        Cast::Int => Value::from(crate::helpers::php::int(value)),
+        Cast::Float => match value {
+            Value::String(text) => Value::from(text.trim().parse::<f64>().unwrap_or_default()),
+            value => Value::from(value.as_f64().unwrap_or_default()),
+        },
+        Cast::Bool => Value::from(crate::helpers::php::truthy_value(value)),
+    }
 }
 
 /// A date as Laravel serializes it to JSON: ISO 8601 in UTC with microseconds, such as

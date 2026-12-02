@@ -135,8 +135,9 @@ const ROUTE_BINDING: &str = "route model binding found no model";
 /// PHP's answer when route model binding finds no model for a route parameter: koel's 404 page with
 /// the `ModelNotFoundException`'s message, or the message as JSON. `SubstituteBindings` runs before
 /// `AddBuildHeader`, so neither has the build header.
+/// An empty `id` is a `firstOrFail()` lookup, whose message names no id (`.. [App\Models\Genre].`).
 pub fn route_model_not_found(request: &Request, model: &str, id: &str) -> laravel::Result<Response> {
-    let message = format!("No query results for model [App\\Models\\{model}] {id}");
+    let message = model_not_found_message(model, id);
 
     if expects_json(request) {
         return Err(laravel::abort_with(404, message).context(ROUTE_BINDING));
@@ -145,6 +146,27 @@ pub fn route_model_not_found(request: &Request, model: &str, id: &str) -> larave
     let mut page = not_found_page(&message);
     page.extensions_mut().insert(SkipBuildHeader);
     Ok(page)
+}
+
+/// PHP's answer to a `findOrFail` in a controller, such as a repository's `getOne` of a model the
+/// user may not see: [`route_model_not_found`]'s, with the build header.
+pub fn model_not_found(request: &Request, model: &str, id: &str) -> laravel::Result<Response> {
+    let message = model_not_found_message(model, id);
+
+    if expects_json(request) {
+        return Err(laravel::abort_with(404, message));
+    }
+
+    Ok(not_found_page(&message))
+}
+
+/// `ModelNotFoundException::setModel`'s message.
+fn model_not_found_message(model: &str, id: &str) -> String {
+    if id.is_empty() {
+        format!("No query results for model [App\\Models\\{model}].")
+    } else {
+        format!("No query results for model [App\\Models\\{model}] {id}")
+    }
 }
 
 /// The page PHP renders for an `abort(401)` that a browser opened: Laravel's errors::401.
