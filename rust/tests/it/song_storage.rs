@@ -558,27 +558,38 @@ async fn rust_presigns_the_url_php_presigns() {
                 "artisan",
                 "tinker",
                 &format!(
-                    "--execute={set_token}echo app(App\\Services\\SongStorages\\S3UploadUrlSigner::class)->sign({key:?}, 4321, now()->addHour())->url;"
+                    "--execute={set_token}echo app(App\\Services\\SongStorages\\S3UploadUrlSigner::class)->sign({key:?}, 4321, now()->addHour())->url, PHP_EOL, app(App\\Services\\SongStorages\\S3CompatibleStorage::class)->getPresignedUrl({key:?});"
                 ),
             ])
             .output()
             .unwrap();
-        let php_url = String::from_utf8(output.stdout).unwrap().trim().to_owned();
-        assert!(php_url.starts_with("http"), "PHP printed {php_url:?}: {}", String::from_utf8_lossy(&output.stderr));
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        let (php_url, php_download_url) = stdout.trim().split_once('\n').unwrap_or((stdout.trim(), ""));
+        assert!(
+            php_url.starts_with("http") && php_download_url.starts_with("http"),
+            "PHP printed {stdout:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
 
-        let date = query_value(&php_url, "X-Amz-Date");
-        let now: Timestamp = format!(
-            "{}-{}-{}T{}:{}:{}Z",
-            &date[0..4],
-            &date[4..6],
-            &date[6..8],
-            &date[9..11],
-            &date[11..13],
-            &date[13..15]
-        )
-        .parse()
-        .unwrap();
-        let expires: i64 = query_value(&php_url, "X-Amz-Expires").parse().unwrap();
+        // When PHP signed a URL, and how long it lasts.
+        let signed = |url: &str| {
+            let date = query_value(url, "X-Amz-Date");
+            let now: Timestamp = format!(
+                "{}-{}-{}T{}:{}:{}Z",
+                &date[0..4],
+                &date[4..6],
+                &date[6..8],
+                &date[9..11],
+                &date[11..13],
+                &date[13..15]
+            )
+            .parse()
+            .unwrap();
+            let expires: i64 = query_value(url, "X-Amz-Expires").parse().unwrap();
+            (now, expires)
+        };
+        let (now, expires) = signed(php_url);
+        let (download_now, download_expires) = signed(php_download_url);
 
         let mut disk = laravel::config::filesystems::S3Disk::new("koel", "eu-west-2").credentials("koel", "koel-secret");
         disk.endpoint = Some(endpoint.to_owned());
@@ -586,12 +597,15 @@ async fn rust_presigns_the_url_php_presigns() {
         if let Some(credentials) = &mut disk.credentials {
             credentials.session_token = token.map(str::to_owned);
         }
-        let rust = S3UploadUrlSigner::for_disk(disk)
-            .sign_at(key, 4321, now + expires.seconds(), now)
+        let signer = S3UploadUrlSigner::for_disk(disk);
+        let rust = signer.sign_at(key, 4321, now + expires.seconds(), now).await.unwrap();
+        let rust_download = signer
+            .sign_download_at(key, download_now + download_expires.seconds(), download_now)
             .await
             .unwrap();
 
         assert_eq!(rust.url, php_url);
+        assert_eq!(rust_download, php_download_url);
         assert_eq!(php_url.contains("X-Amz-Security-Token="), token.is_some(), "{php_url}");
     }
 }

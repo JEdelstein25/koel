@@ -413,16 +413,6 @@ async fn never_transcode_without_the_lock(_app: Application) -> laravel::Result<
     Ok(())
 }
 
-#[laravel::test]
-async fn refuse_the_strategies_rust_lacks(_app: Application) -> laravel::Result<()> {
-    let processes = process::fake();
-    let song = create!(Song::factory() { storage: SongStorageType::S3, path: "s3://koel/song.flac" }).await?;
-
-    assert!(TranscodingStrategy::Cloud.get_transcode_location(&song, 128, None).await.is_err());
-    processes.assert_nothing_ran();
-    Ok(())
-}
-
 // TranscodeTest
 
 #[laravel::test]

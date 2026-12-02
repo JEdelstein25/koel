@@ -165,8 +165,13 @@ impl CloudStorage for S3CompatibleStorage {
         Self::disk()?.write_stream(key, chunks).await
     }
 
+    /// `Storage::disk('s3')->temporaryUrl($key, now()->addHour())`, signed as PHP's SDK signs it.
     async fn presigned_url(&self, key: &str) -> laravel::Result<String> {
-        Self::disk()?.temporary_url(key, 1.hours()).await
+        let now = laravel::now().timestamp();
+
+        S3UploadUrlSigner::new()?
+            .sign_download_at(key, now + 1.hours(), now)
+            .await
     }
 
     /// `deleteUsingFilesystem`: copies the object to `backup/<key>.bak` first when `backup` (a

@@ -8,8 +8,8 @@ use crate::models::Song;
 use crate::services::transcoding::TranscodingStrategy;
 
 /// The song's transcode at the requested bit rate (else `TRANSCODE_BIT_RATE`), streamed as a local
-/// file. `abort(500)` when ffmpeg is missing or not executable. Songs on storage whose strategy
-/// Rust doesn't have yet (#39) go to PHP as they came.
+/// file, or a redirect when the transcode is in the cloud. `abort(500)` when ffmpeg is missing or not
+/// executable.
 pub async fn stream(
     song: &Song,
     config: Option<&RequestedStreamingConfig>,
@@ -21,9 +21,6 @@ pub async fn stream(
     }
 
     let strategy = TranscodingStrategy::make(song.storage);
-    if !strategy.is_ported() {
-        return Ok(crate::http::proxy::forward(request).await);
-    }
 
     // `$config?->bitRate ?: config('koel.streaming.bitrate')`.
     let bit_rate = config
@@ -32,6 +29,10 @@ pub async fn stream(
         .unwrap_or_else(|| i64::from(streaming.bitrate));
 
     let location = strategy.get_transcode_location(song, bit_rate, None).await?;
+
+    if location.starts_with("http://") || location.starts_with("https://") {
+        return Ok(super::redirect(location));
+    }
 
     local::stream_local_path(&location, &request).await
 }

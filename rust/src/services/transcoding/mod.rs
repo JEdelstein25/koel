@@ -2,11 +2,12 @@
 //! make a song's transcode and keep its `transcodes` row, and `TranscodeStrategyFactory`
 //! ([`TranscodingStrategy::make`]).
 //!
-//! Rust has the local strategy. The cloud (S3, S3 Lambda, Dropbox) and remote disk (SFTP, WebDAV)
-//! strategies come with #39; until then their songs' transcodes stream through PHP (the streamer
-//! forwards the request) and [`TranscodingStrategy::get_transcode_location`] refuses them.
+//! Every strategy is here: local songs, cloud songs (S3, S3 Lambda, Dropbox), whose transcodes are
+//! uploaded next to them, and remote disk songs (SFTP, WebDAV), transcoded from a local copy.
 
+mod cloud;
 mod local;
+mod remote;
 mod transcoder;
 
 use std::path::Path;
@@ -20,6 +21,7 @@ pub use transcoder::{Transcoder, TranscodingFailed};
 
 use crate::enums::SongStorageType;
 use crate::helpers::{TestableIdentifier, Uuid, cache_key};
+use crate::media::storage::{self, SftpStorage, WebDavStorage};
 use crate::models::{Song, Transcode};
 
 const TRANSCODE_LOCK_SECONDS: i64 = 600;
@@ -59,9 +61,11 @@ pub struct TranscodeFileInfo {
 pub enum TranscodingStrategy {
     /// `LocalTranscodingStrategy`: transcodes into `ARTIFACTS_PATH/transcodes`.
     Local,
-    /// `CloudTranscodingStrategy` (#39).
+    /// `CloudTranscodingStrategy`: uploads transcodes to the song's storage, under
+    /// `transcodes/<bit rate>/`.
     Cloud,
-    /// `RemoteDiskTranscodingStrategy` with the SFTP or WebDAV storage (#39).
+    /// `RemoteDiskTranscodingStrategy` with the SFTP or WebDAV storage: transcodes into
+    /// `ARTIFACTS_PATH/transcodes`.
     RemoteDisk(SongStorageType),
 }
 
@@ -75,13 +79,9 @@ impl TranscodingStrategy {
         }
     }
 
-    /// Whether Rust has this strategy yet.
-    pub fn is_ported(self) -> bool {
-        self == Self::Local
-    }
-
     /// `getTranscodeLocation`: the song's transcode at `bit_rate` kb/s, made when missing or no
-    /// longer valid, under the song's transcode lock. `local_source_path` is a copy of the song
+    /// longer valid, under the song's transcode lock: a local path, or for cloud songs the
+    /// transcode's presigned URL. `local_source_path` is a copy of the song
     /// already on this machine, which the remote strategies use instead of fetching one.
     ///
     /// The work runs in its own task, so a client that goes away mid-transcode neither kills
@@ -89,8 +89,8 @@ impl TranscodingStrategy {
     ///
     /// # Errors
     ///
-    /// Fails when the lock isn't free within a minute (`LockTimeoutException`), when transcoding
-    /// fails, and for the strategies Rust doesn't have yet.
+    /// Fails when the lock isn't free within a minute (`LockTimeoutException`), or when fetching
+    /// the source, transcoding or uploading fails.
     pub async fn get_transcode_location(
         self,
         song: &Song,
@@ -122,20 +122,30 @@ impl TranscodingStrategy {
         .await
     }
 
-    /// `deleteTranscodeFile`.
+    /// `deleteTranscodeFile`: a cloud transcode's object (without a backup), else the local file.
     ///
     /// # Errors
     ///
-    /// Fails for the strategies Rust doesn't have yet.
-    pub fn delete_transcode_file(self, location: &str, _storage: SongStorageType) -> laravel::Result<()> {
+    /// Fails when the cloud delete fails, and for a remote disk strategy given another storage
+    /// (PHP's `Assert::eq`).
+    pub async fn delete_transcode_file(self, location: &str, storage_type: SongStorageType) -> laravel::Result<()> {
         match self {
-            // `File::delete`, which ignores a file that isn't there.
-            Self::Local => {
-                let _ = std::fs::remove_file(location);
-                Ok(())
+            Self::Cloud => {
+                return storage::make_cloud(storage_type)?
+                    .delete_file_with_key(location, false)
+                    .await;
             }
-            _ => Err(self.not_ported()),
+            Self::RemoteDisk(own) if own != storage_type => {
+                return Err(laravel::Error::msg(format!(
+                    "Expected a value equal to {own:?}. Got: {storage_type:?}"
+                )));
+            }
+            Self::Local | Self::RemoteDisk(_) => {}
         }
+
+        // `File::delete`, which ignores a file that isn't there.
+        let _ = std::fs::remove_file(location);
+        Ok(())
     }
 
     async fn find_or_create_location_with_lock(
@@ -146,23 +156,43 @@ impl TranscodingStrategy {
         local_source_path: Option<&Path>,
         preview_section: Option<PreviewSection>,
     ) -> laravel::Result<String> {
-        if !self.is_ported() {
-            return Err(self.not_ported());
-        }
-
         let song = song.clone();
         let local_source_path = local_source_path.map(Path::to_path_buf);
         let work = task::spawn(async move {
             cache::lock(&lock_key, TRANSCODE_LOCK_SECONDS.seconds())?
                 .block(TRANSCODE_LOCK_WAIT_SECONDS.seconds())
                 .get(async || {
-                    local::find_or_create_transcode_location(
-                        &song,
-                        bit_rate,
-                        local_source_path.as_deref(),
-                        preview_section,
-                    )
-                    .await
+                    let source = local_source_path.as_deref();
+                    match self {
+                        Self::Local => {
+                            local::find_or_create_transcode_location(&song, bit_rate, source, preview_section).await
+                        }
+                        Self::Cloud => {
+                            cloud::find_or_create_transcode_location(&song, bit_rate, source, preview_section).await
+                        }
+                        Self::RemoteDisk(SongStorageType::Sftp) => {
+                            let storage = SftpStorage::new();
+                            remote::find_or_create_transcode_location(
+                                &storage,
+                                &song,
+                                bit_rate,
+                                source,
+                                preview_section,
+                            )
+                            .await
+                        }
+                        Self::RemoteDisk(_) => {
+                            let storage = WebDavStorage::new();
+                            remote::find_or_create_transcode_location(
+                                &storage,
+                                &song,
+                                bit_rate,
+                                source,
+                                preview_section,
+                            )
+                            .await
+                        }
+                    }
                 })
                 .await
         });
@@ -175,10 +205,6 @@ impl TranscodingStrategy {
                 error
             }
         })
-    }
-
-    fn not_ported(self) -> laravel::Error {
-        laravel::Error::msg(format!("The {self:?} transcoding strategy isn't ported yet (#39)."))
     }
 }
 

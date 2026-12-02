@@ -1,10 +1,9 @@
 //! `GET play/{songId}/{transcode?}/{bitRate?}` and the Streamer: tests/Feature/SongPlayTest.php and
-//! the local cases of tests/Integration/Services/Streamer/StreamerTest.php. Requests for adapters
-//! Rust doesn't have yet (cloud storage and its transcodes) must reach PHP. Local transcodes are
-//! in transcoding.rs, episodes in episode_playback.rs.
+//! the local cases of tests/Integration/Services/Streamer/StreamerTest.php. Local transcodes are in
+//! transcoding.rs, episodes in episode_playback.rs, and cloud and remote disk songs in
+//! remote_streaming.rs.
 
-use std::io::{Read, Write};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use app::enums::{Edition, SongStorageType};
 use app::models::{Setting, Song, User};
@@ -247,68 +246,6 @@ async fn send_only_the_x_accel_redirect_headers(app: Application) -> laravel::Re
 }
 
 /// The request lines the PHP stand-in got.
-static PHP_REQUESTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
-
-/// An app whose PHP is a stand-in that answers every request with `x-served-by: php` and records
-/// its request line in [`PHP_REQUESTS`], with an "ffmpeg" (any executable).
-fn with_legacy_stand_in() -> Application {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    std::thread::spawn(move || {
-        for mut socket in listener.incoming().flatten() {
-            let mut request = Vec::new();
-            let mut buffer = [0; 4096];
-            while !request.windows(4).any(|window| window == b"\r\n\r\n") {
-                match socket.read(&mut buffer) {
-                    Ok(0) | Err(_) => break,
-                    Ok(read) => request.extend_from_slice(&buffer[..read]),
-                }
-            }
-            let line = String::from_utf8_lossy(&request).lines().next().unwrap_or_default().to_owned();
-            PHP_REQUESTS.lock().unwrap().push(line);
-            let _ = socket.write_all(
-                b"HTTP/1.1 200 OK\r\nX-Served-By: php\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-            );
-        }
-    });
-
-    app::testing::configure()
-        .with_env("KOEL_LEGACY_URL", &url)
-        .with_env("FFMPEG_PATH", std::env::current_exe().unwrap().to_str().unwrap())
-        .create()
-}
-
-#[laravel::test(app = with_legacy_stand_in)]
-async fn send_the_adapters_rust_lacks_to_php(app: Application) -> laravel::Result<()> {
-    let (_, mp3, token) = song_at(BLANK).await?;
-    let on_s3 = create!(Song::factory() { storage: SongStorageType::S3, path: "s3://koel/song.mp3" }).await?;
-
-    let reaches_php = async |path: String| {
-        app.get(format!("{path}?t={token}"))
-            .await
-            .assert_ok()
-            .assert_header("x-served-by", "php");
-        let last = PHP_REQUESTS.lock().unwrap().last().cloned();
-        assert_eq!(last, Some(format!("GET {path}?t={token} HTTP/1.1")));
-    };
-
-    // S3 redirects, with Plus. Community refuses the storage itself.
-    let requests = PHP_REQUESTS.lock().unwrap().len();
-    app.get(format!("/play/{}?t={token}", on_s3.id)).await.assert_server_error();
-    plus(&app);
-    reaches_php(format!("/play/{}", on_s3.id)).await;
-    // ...and so do its transcodes (the cloud strategy, #39; the bit rate in the path is ignored).
-    reaches_php(format!("/play/{}/1/320", on_s3.id)).await;
-
-    // `/0` doesn't force a transcode, and an MP3 streams here.
-    app.get(format!("/play/{}/0?t={token}", mp3.id))
-        .await
-        .assert_ok()
-        .assert_header_missing("x-served-by");
-    assert_eq!(PHP_REQUESTS.lock().unwrap().len(), requests + 2);
-    Ok(())
-}
-
 fn config(transcode: bool, lossless: &[LosslessFormat]) -> Option<RequestedStreamingConfig> {
     Some(RequestedStreamingConfig {
         transcode,

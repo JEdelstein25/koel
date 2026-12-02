@@ -1,10 +1,9 @@
 //! Port of `app/Services/Streamer`: which adapter streams a song, and the local adapters.
 //!
-//! Rust streams locally stored songs with the three `STREAMING_METHOD`s ([`local`]), their
-//! transcodes ([`transcoding`]) and podcast episodes ([`podcast`]). The other adapters (S3,
-//! Dropbox, SFTP and WebDAV, and transcodes of songs on that storage) aren't ported yet:
-//! [`Streamer::stream`] sends their requests to PHP as they came (`app::http::proxy::forward`),
-//! which picks the same adapter. Subsonic's `stream` endpoint builds a [`Streamer`] the same way.
+//! Rust streams every song itself: locally stored songs with the three `STREAMING_METHOD`s
+//! ([`local`]), songs on S3, S3 Lambda and Dropbox by redirecting to a presigned URL, songs on SFTP
+//! and WebDAV from their reusable local copy, the transcodes of all of them ([`transcoding`]), and
+//! podcast episodes ([`podcast`]). Subsonic's `stream` endpoint builds a [`Streamer`] the same way.
 
 pub mod audio_url_signer;
 pub mod local;
@@ -13,10 +12,11 @@ pub mod transcoding;
 
 use std::path::Path;
 
-use laravel::http::{Request, Response};
+use laravel::http::{Redirect, Request, Response};
 
 use crate::config::koel::Streaming;
 use crate::enums::SongStorageType;
+use crate::media::storage::{self, RemoteDisk, RemoteDiskStorage, SftpStorage, WebDavStorage};
 use crate::models::Song;
 
 /// The MIME types that always need transcoding: config/koel.php's
@@ -183,10 +183,40 @@ impl Streamer {
             Adapter::XSendFile => local::x_sendfile(path),
             Adapter::XAccelRedirect => local::x_accel_redirect(path).await,
             Adapter::Transcoding => transcoding::stream(&self.song, self.config.as_ref(), request).await,
+            Adapter::S3Compatible | Adapter::Dropbox => stream_from_cloud(self.song.storage, path).await,
+            Adapter::Sftp => stream_from_remote_disk(&SftpStorage::new(), path, &request).await,
+            Adapter::WebDav => stream_from_remote_disk(&WebDavStorage::new(), path, &request).await,
             Adapter::Podcast => podcast::stream(&self.song, &request).await,
-            _ => Ok(crate::http::proxy::forward(request).await),
         }
     }
+}
+
+/// `S3CompatibleStreamerAdapter` and `DropboxStreamerAdapter`: a redirect to the file's presigned
+/// URL.
+async fn stream_from_cloud(storage_type: SongStorageType, key: &str) -> laravel::Result<Response> {
+    let storage = storage::make_cloud(storage_type)?;
+    storage.assert_supported().await?;
+
+    Ok(redirect(storage.presigned_url(key).await?))
+}
+
+/// `RemoteDiskStreamerAdapter`: streams the local copy of the file that later requests reuse.
+async fn stream_from_remote_disk<D: RemoteDisk>(
+    storage: &RemoteDiskStorage<D>,
+    path: &str,
+    request: &Request,
+) -> laravel::Result<Response> {
+    use storage::SongStorage as _;
+
+    storage.assert_supported().await?;
+    let local_copy = storage.reusable_local_copy(path).await?;
+
+    local::stream_local_path(&local_copy.to_string_lossy(), request).await
+}
+
+/// Laravel's `redirect($url)`: a 302, whose HTML page koel's middleware writes.
+fn redirect(url: String) -> Response {
+    Response::new(Redirect::to(url))
 }
 
 /// `SongStorageType::supported()`: local and S3 Lambda storage in every edition, the others with

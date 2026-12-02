@@ -1,5 +1,5 @@
 //! app/Services/SongStorages/S3UploadUrlSigner: presigned PUT URLs that bind the upload's size and
-//! forbid overwriting.
+//! forbid overwriting, and the presigned GET URLs PHP's `temporaryUrl` makes.
 //!
 //! The AWS SDK leaves `Content-Length` and `If-None-Match` out of a presigned URL's signature;
 //! PHP signs them anyway with a subclass of `S3SignatureV4`, so a client can't upload more than it
@@ -154,6 +154,47 @@ impl S3UploadUrlSigner {
         expires_at: Timestamp,
         now: Timestamp,
     ) -> laravel::Result<PresignedUpload> {
+        let size = size.to_string();
+        let url = self
+            .presign(
+                "PUT",
+                key,
+                &[("content-length", &size), ("if-none-match", "*")],
+                expires_at,
+                now,
+            )
+            .await?;
+
+        Ok(PresignedUpload {
+            key: key.to_owned(),
+            url,
+            headers: vec![("If-None-Match".to_owned(), "*".to_owned())],
+            expires_at,
+        })
+    }
+
+    /// A URL that downloads `key` with a GET until `expires_at`, signed as of `now`: the disk's
+    /// `temporaryUrl`, as PHP's AWS SDK presigns it (Laravel Rust's `temporary_url` writes the
+    /// Rust SDK's form, with other parameters).
+    ///
+    /// # Errors
+    ///
+    /// As [`sign`](Self::sign).
+    pub async fn sign_download_at(&self, key: &str, expires_at: Timestamp, now: Timestamp) -> laravel::Result<String> {
+        self.presign("GET", key, &[], expires_at, now).await
+    }
+
+    /// A Signature Version 4 query-string presigned URL for `method` on `key`, signing `host` and
+    /// `headers` (lowercase names, in sorted order, all after `host` but `content-length`), with
+    /// the query parameters in the order PHP's signer writes them.
+    async fn presign(
+        &self,
+        method: &str,
+        key: &str,
+        headers: &[(&str, &str)],
+        expires_at: Timestamp,
+        now: Timestamp,
+    ) -> laravel::Result<String> {
         let credentials = self.credentials().await?;
         let (origin, host, path) = self.location(key)?;
 
@@ -161,9 +202,13 @@ impl S3UploadUrlSigner {
         let time = now.strftime("%Y%m%dT%H%M%SZ").to_string();
         let scope = format!("{date}/{}/s3/aws4_request", self.disk.region);
         let expires = expires_at.duration_since(now).as_secs().clamp(0, MAX_EXPIRES_SECONDS);
-        let signed_headers = "content-length;host;if-none-match";
 
-        // In the order PHP's signer writes them.
+        let mut signed: Vec<(&str, &str)> = headers.to_vec();
+        signed.push(("host", &host));
+        signed.sort_unstable();
+        let signed_headers = signed.iter().map(|(name, _)| *name).collect::<Vec<_>>().join(";");
+        let canonical_headers: String = signed.iter().map(|(name, value)| format!("{name}:{value}\n")).collect();
+
         let mut query = vec![("X-Amz-Content-Sha256", "UNSIGNED-PAYLOAD".to_owned())];
         if let Some(token) = credentials.session_token() {
             query.push(("X-Amz-Security-Token", token.to_owned()));
@@ -172,7 +217,7 @@ impl S3UploadUrlSigner {
             ("X-Amz-Algorithm", "AWS4-HMAC-SHA256".to_owned()),
             ("X-Amz-Credential", format!("{}/{scope}", credentials.access_key_id())),
             ("X-Amz-Date", time.clone()),
-            ("X-Amz-SignedHeaders", signed_headers.to_owned()),
+            ("X-Amz-SignedHeaders", signed_headers.clone()),
             ("X-Amz-Expires", expires.to_string()),
         ]);
 
@@ -183,7 +228,7 @@ impl S3UploadUrlSigner {
         canonical_query.sort();
 
         let canonical_request = format!(
-            "PUT\n{path}\n{}\ncontent-length:{size}\nhost:{host}\nif-none-match:*\n\n{signed_headers}\nUNSIGNED-PAYLOAD",
+            "{method}\n{path}\n{}\n{canonical_headers}\n{signed_headers}\nUNSIGNED-PAYLOAD",
             canonical_query.join("&"),
         );
         let string_to_sign = format!(
@@ -203,12 +248,7 @@ impl S3UploadUrlSigner {
             .chain(std::iter::once(format!("X-Amz-Signature={signature}")))
             .collect();
 
-        Ok(PresignedUpload {
-            key: key.to_owned(),
-            url: format!("{origin}{path}?{}", query.join("&")),
-            headers: vec![("If-None-Match".to_owned(), "*".to_owned())],
-            expires_at,
-        })
+        Ok(format!("{origin}{path}?{}", query.join("&")))
     }
 
     /// The object's origin, host (with a port other than the scheme's), and encoded path: under the
