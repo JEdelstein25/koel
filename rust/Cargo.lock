@@ -2145,6 +2145,7 @@ dependencies = [
 name = "koel"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "encoding_rs",
  "indexmap",

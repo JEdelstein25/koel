@@ -1,3 +1,4 @@
+pub mod ai;
 mod app;
 pub mod config;
 pub mod console;

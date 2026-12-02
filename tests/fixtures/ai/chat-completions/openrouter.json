@@ -1,0 +1,312 @@
+{
+    "lab": "openrouter",
+    "model": "anthropic/claude-haiku-4.5",
+    "key": "test-key-openrouter",
+    "prompt": "Who is Sigur Rós, and what time is it?",
+    "exchange": [
+        {
+            "request": {
+                "method": "POST",
+                "url": "https://openrouter.ai/api/v1/chat/completions",
+                "headers": {
+                    "authorization": "Bearer test-key-openrouter",
+                    "content-type": "application/json",
+                    "accept": null
+                },
+                "body": {
+                    "model": "anthropic/claude-haiku-4.5",
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": "You are a test assistant.\nAnswer in Markdown."
+                        },
+                        {
+                            "role": "user",
+                            "content": "What time is it?"
+                        },
+                        {
+                            "role": "assistant",
+                            "tool_calls": [
+                                {
+                                    "id": "call_0",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "GetTime",
+                                        "arguments": "{}"
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "role": "tool",
+                            "tool_call_id": "call_0",
+                            "content": "11:00"
+                        },
+                        {
+                            "role": "assistant",
+                            "content": "It is 11:00."
+                        },
+                        {
+                            "role": "user",
+                            "content": "Who is Sigur Rós, and what time is it?"
+                        }
+                    ],
+                    "tool_choice": "auto",
+                    "tools": [
+                        {
+                            "type": "function",
+                            "function": {
+                                "name": "LookupArtist",
+                                "description": "Look up an artist in the library. Use it for \"who is\" questions.",
+                                "parameters": {
+                                    "type": "object",
+                                    "properties": {
+                                        "artist": {
+                                            "description": "The artist name, such as AC/DC",
+                                            "type": "string"
+                                        },
+                                        "limit": {
+                                            "description": "How many albums to list",
+                                            "minimum": 1,
+                                            "maximum": 10,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "artist"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        },
+                        {
+                            "type": "function",
+                            "function": {
+                                "name": "GetTime",
+                                "description": "Tell the current time.",
+                                "parameters": {
+                                    "type": "object",
+                                    "properties": {},
+                                    "required": [],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    ],
+                    "temperature": 0
+                }
+            },
+            "response": {
+                "id": "chatcmpl-fixture",
+                "object": "chat.completion",
+                "created": 1764633600,
+                "model": "anthropic/claude-haiku-4.5",
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {
+                            "role": "assistant",
+                            "content": null,
+                            "tool_calls": [
+                                {
+                                    "id": "call_1",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "LookupArtist",
+                                        "arguments": "{\"artist\":\"Sigur Rós / Jónsi\",\"limit\":3}"
+                                    }
+                                },
+                                {
+                                    "id": "call_2",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "GetTime",
+                                        "arguments": "{}"
+                                    }
+                                }
+                            ]
+                        },
+                        "finish_reason": "tool_calls"
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 120,
+                    "completion_tokens": 30,
+                    "total_tokens": 150
+                }
+            }
+        },
+        {
+            "request": {
+                "method": "POST",
+                "url": "https://openrouter.ai/api/v1/chat/completions",
+                "headers": {
+                    "authorization": "Bearer test-key-openrouter",
+                    "content-type": "application/json",
+                    "accept": null
+                },
+                "body": {
+                    "model": "anthropic/claude-haiku-4.5",
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": "You are a test assistant.\nAnswer in Markdown."
+                        },
+                        {
+                            "role": "user",
+                            "content": "What time is it?"
+                        },
+                        {
+                            "role": "assistant",
+                            "tool_calls": [
+                                {
+                                    "id": "call_0",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "GetTime",
+                                        "arguments": "{}"
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "role": "tool",
+                            "tool_call_id": "call_0",
+                            "content": "11:00"
+                        },
+                        {
+                            "role": "assistant",
+                            "content": "It is 11:00."
+                        },
+                        {
+                            "role": "user",
+                            "content": "Who is Sigur Rós, and what time is it?"
+                        },
+                        {
+                            "role": "assistant",
+                            "tool_calls": [
+                                {
+                                    "id": "call_1",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "LookupArtist",
+                                        "arguments": "{\"artist\":\"Sigur R\\u00f3s \\/ J\\u00f3nsi\",\"limit\":3}"
+                                    }
+                                },
+                                {
+                                    "id": "call_2",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "GetTime",
+                                        "arguments": "{}"
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "role": "tool",
+                            "tool_call_id": "call_1",
+                            "content": "Artist: Sigur Rós / Jónsi — \"albums\": 3"
+                        },
+                        {
+                            "role": "tool",
+                            "tool_call_id": "call_2",
+                            "content": "12:00"
+                        }
+                    ],
+                    "tool_choice": "auto",
+                    "tools": [
+                        {
+                            "type": "function",
+                            "function": {
+                                "name": "LookupArtist",
+                                "description": "Look up an artist in the library. Use it for \"who is\" questions.",
+                                "parameters": {
+                                    "type": "object",
+                                    "properties": {
+                                        "artist": {
+                                            "description": "The artist name, such as AC/DC",
+                                            "type": "string"
+                                        },
+                                        "limit": {
+                                            "description": "How many albums to list",
+                                            "minimum": 1,
+                                            "maximum": 10,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "artist"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        },
+                        {
+                            "type": "function",
+                            "function": {
+                                "name": "GetTime",
+                                "description": "Tell the current time.",
+                                "parameters": {
+                                    "type": "object",
+                                    "properties": {},
+                                    "required": [],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    ],
+                    "temperature": 0
+                }
+            },
+            "response": {
+                "id": "chatcmpl-fixture",
+                "object": "chat.completion",
+                "created": 1764633600,
+                "model": "anthropic/claude-haiku-4.5",
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {
+                            "role": "assistant",
+                            "content": "Sigur Rós is an Icelandic band. It is 12:00."
+                        },
+                        "finish_reason": "stop"
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 120,
+                    "completion_tokens": 30,
+                    "total_tokens": 150
+                }
+            }
+        }
+    ],
+    "text": "Sigur Rós is an Icelandic band. It is 12:00.",
+    "tool_results": [
+        {
+            "id": "call_1",
+            "name": "LookupArtist",
+            "arguments": {
+                "artist": "Sigur Rós / Jónsi",
+                "limit": 3
+            },
+            "result": "Artist: Sigur Rós / Jónsi — \"albums\": 3"
+        },
+        {
+            "id": "call_2",
+            "name": "GetTime",
+            "arguments": [],
+            "result": "12:00"
+        }
+    ],
+    "step_cap": {
+        "requests": 3,
+        "steps": 3,
+        "text": ""
+    },
+    "web_search_error": {
+        "class": "RuntimeException",
+        "message": "OpenRouter does not support [WebSearch] provider tools."
+    }
+}
