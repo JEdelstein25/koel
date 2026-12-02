@@ -53,7 +53,7 @@ struct ClientMethod(Method);
 /// answers a method a path has no route for with its own 405 instead of falling back, so the other
 /// methods are sent to PHP here, which answers them as before: CORS preflights, PHP's 404 for a
 /// `GET` of a path it has only other routes on, and its own 405s. A `GET` route answers `HEAD` too.
-const SERVED_BY_RUST: [(&str, &[Method]); 56] = [
+const SERVED_BY_RUST: &[(&str, &[Method])] = &[
     ("/api/me", &[Method::GET, Method::POST, Method::DELETE]),
     ("/api/me/otp", &[Method::POST]),
     ("/api/one-time-token", &[Method::GET]),
@@ -129,7 +129,7 @@ const METHODS: [Method; 6] = [
 ];
 
 pub fn routes(route: &mut Router) {
-    for (path, served) in SERVED_BY_RUST {
+    for &(path, served) in SERVED_BY_RUST {
         let others: Vec<Method> = METHODS.into_iter().filter(|method| !served.contains(method)).collect();
         route.on(&others, path, proxy).middleware(limits());
     }
