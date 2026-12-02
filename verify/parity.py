@@ -773,6 +773,15 @@ def text_diff(a: list[str], b: list[str], label: str, limit: int = 60) -> str:
     return f"{label}:\n" + "\n".join("    " + line for line in lines)
 
 
+def norm_max_age(attr: str) -> str:
+    # PHP sends Max-Age as Expires minus the current second, so it is one lower when the clock
+    # ticks mid-request; compare it to the minute, as Expires is not compared at all.
+    name, _, value = attr.partition("=")
+    if name.strip() == "max-age" and value.strip().lstrip("-").isdigit():
+        return f"max-age={round(int(value) / 60) * 60}"
+    return attr
+
+
 def norm_headers(res: Response, names: list[str] | None, case: Case, location: str) -> list[str]:
     ignored = {h.lower() for h in case.ignore_headers}
     skip = VOLATILE_HEADERS | ignored
@@ -785,7 +794,8 @@ def norm_headers(res: Response, names: list[str] | None, case: Case, location: s
             continue
         if k == "set-cookie":
             name, _, rest = v.partition("=")
-            attrs = sorted(a.strip().lower() for a in rest.split(";")[1:] if not a.strip().lower().startswith("expires"))
+            attrs = sorted(norm_max_age(a.strip().lower()) for a in rest.split(";")[1:]
+                           if not a.strip().lower().startswith("expires"))
             v = f"{name}=<value>; " + "; ".join(attrs)
         if k == "location" and location == "path":
             u = urllib.parse.urlsplit(v)
