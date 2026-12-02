@@ -1,9 +1,6 @@
 //! `PUT api/me` and `PATCH api/me/preferences`: the update parts of tests/Feature/ProfileTest.php,
 //! tests/Feature/KoelPlus/ProfileTest.php and tests/Feature/UpdateUserPreferenceTest.php.
-//!
-//! UpdateUserPreferenceTest's two tests of a preference an extension registers aren't ported:
-//! koel's Rust preferences are a fixed set, and an unregistered key is refused as the second test
-//! expects (see `refuse_to_save_an_unknown_preference`).
+//! saveARegisteredPreference, which registers a preference, is in `user_preferences.rs`.
 
 use app::models::{Organization, User};
 use app::services::token_manager;

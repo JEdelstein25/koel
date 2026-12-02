@@ -5,7 +5,18 @@
 //! with its default and casts each value the way its PHP preference class does, failing where its
 //! `assert()` would. `lastfm_session_key` and `listenbrainz_token` are Crypt-encrypted in the
 //! column; one that doesn't decrypt reads as `None`. Writing it gives every key, in PHP's order.
+//!
+//! Extensions add preferences with [`register`] (PHP's `UserPreferences::register`). Each
+//! application keeps its own registered preferences, so tests don't share them. A registered
+//! preference joins the built-ins wherever all preferences are read: it is read from and written
+//! to the column after them, set and checked by the preferences endpoint when it is customizable,
+//! encrypted in the column when it says so, and shown in the user's JSON. Values for keys nobody
+//! registered are dropped when the preferences are read or written.
 
+use std::any::TypeId;
+use std::sync::{Arc, PoisonError, RwLock};
+
+use laravel::config::Section;
 use laravel::crypt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -81,7 +92,7 @@ fn numeric(value: &Value) -> Option<f64> {
 }
 
 /// PHP's `(string)` of a JSON value, for the casts that start from a string.
-fn php_string(value: &Value) -> String {
+pub fn php_string(value: &Value) -> String {
     match value {
         Value::Null | Value::Bool(false) => String::new(),
         Value::Bool(true) => "1".into(),
@@ -96,8 +107,8 @@ fn php_string(value: &Value) -> String {
     }
 }
 
-/// `filter_var($value, FILTER_VALIDATE_BOOLEAN)`.
-fn php_bool(value: &Value) -> bool {
+/// `filter_var($value, FILTER_VALIDATE_BOOLEAN)`: the cast of boolean preferences.
+pub fn php_bool(value: &Value) -> bool {
     match value {
         Value::Bool(value) => *value,
         Value::Array(_) | Value::Object(_) => false,
@@ -109,7 +120,7 @@ fn php_bool(value: &Value) -> bool {
 }
 
 /// PHP's `(int)` of a JSON value.
-fn php_int(value: &Value) -> i64 {
+pub fn php_int(value: &Value) -> i64 {
     match value {
         Value::Bool(value) => i64::from(*value),
         Value::Number(number) => number
@@ -122,8 +133,8 @@ fn php_int(value: &Value) -> i64 {
     }
 }
 
-/// PHP's `(float)` of a JSON value.
-fn php_float(value: &Value) -> f64 {
+/// PHP's `(float)` of a JSON value, as `VolumePreference` casts.
+pub fn php_float(value: &Value) -> f64 {
     match value {
         Value::Number(number) => number.as_f64().unwrap_or_default(),
         Value::String(text) => php_float_prefix(text).unwrap_or_default(),
@@ -172,6 +183,117 @@ fn one_of<'a>(key: &str, value: &'a Value, allowed: &[&str]) -> laravel::Result<
         .as_str()
         .filter(|value| allowed.contains(value))
         .ok_or_else(|| invalid(key, value))
+}
+
+/// A preference an extension adds: PHP's `Preference` subclass that `UserPreferences::register`
+/// takes. Register its type with [`register`].
+pub trait Preference: Send + Sync + 'static {
+    /// The key it has in the column and the user's JSON (`getKey`).
+    fn key(&self) -> &str;
+
+    /// What it reads as when the column has no value for it, or `null` (`getDefaultValue`).
+    fn default_value(&self) -> Value {
+        Value::Null
+    }
+
+    /// Casts and checks a value that isn't `null` (`cast`, then `assert`); an error refuses the
+    /// value, as PHP's `assert()` throws. [`php_bool`], [`php_int`], [`php_float`] and
+    /// [`php_string`] are the casts the built-in preferences use.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the value isn't valid for the preference.
+    fn cast(&self, value: Value) -> laravel::Result<Value> {
+        Ok(value)
+    }
+
+    /// Whether `PATCH api/me/preferences` may set it (`isCustomizable`).
+    fn is_customizable(&self) -> bool {
+        true
+    }
+
+    /// Whether the column keeps it Crypt-encrypted (`isEncrypted`).
+    fn is_encrypted(&self) -> bool {
+        false
+    }
+}
+
+type Registered = Vec<(TypeId, Arc<dyn Preference>)>;
+
+/// The preferences registered on one application, in the order they came. It is a config section
+/// only so the synchronous casts can read it: each application loads its own configuration, so
+/// each has its own registry, empty until something registers.
+#[derive(Clone, Section)]
+pub struct PreferenceRegistry {
+    preferences: Arc<RwLock<Registered>>,
+}
+
+impl std::fmt::Debug for PreferenceRegistry {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let preferences = self.preferences.read().unwrap_or_else(PoisonError::into_inner);
+
+        formatter
+            .debug_list()
+            .entries(preferences.iter().map(|(_, preference)| preference.key()))
+            .finish()
+    }
+}
+
+/// The application's registry. Outside an application there is none.
+fn registry() -> Option<Arc<RwLock<Registered>>> {
+    laravel::context::Context::current()?;
+
+    Some(Arc::clone(
+        &laravel::config().section::<PreferenceRegistry>().preferences,
+    ))
+}
+
+/// The registered preferences, in the order they came.
+fn registered() -> Vec<Arc<dyn Preference>> {
+    registry().map_or_else(Vec::new, |registry| {
+        registry
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .map(|(_, preference)| Arc::clone(preference))
+            .collect()
+    })
+}
+
+fn registered_by_key(key: &str) -> Option<Arc<dyn Preference>> {
+    registered().into_iter().find(|preference| preference.key() == key)
+}
+
+/// `UserPreferences::register`: adds the preference `P` to this application's preferences.
+/// Registering `P` again does nothing.
+///
+/// # Errors
+///
+/// Fails outside an application, and when a built-in or another registered preference already has
+/// its key.
+pub fn register<P: Preference + Default>() -> laravel::Result<()> {
+    let registry = registry().ok_or_else(|| laravel::Error::msg("preferences are registered inside an application"))?;
+    let built_in = UserPreferences::built_in_keys();
+    let mut preferences = registry.write().unwrap_or_else(PoisonError::into_inner);
+    if preferences.iter().any(|(id, _)| *id == TypeId::of::<P>()) {
+        return Ok(());
+    }
+
+    let preference = P::default();
+    let key = preference.key();
+    if built_in.iter().any(|known| known == key) || preferences.iter().any(|(_, other)| other.key() == key) {
+        return Err(laravel::Error::msg(format!("Preference key already in use: {key}")));
+    }
+    preferences.push((TypeId::of::<P>(), Arc::new(preference)));
+
+    Ok(())
+}
+
+/// `UserPreferences::forgetRegisteredPreferences`.
+pub fn forget_registered_preferences() {
+    if let Some(registry) = registry() {
+        registry.write().unwrap_or_else(PoisonError::into_inner).clear();
+    }
 }
 
 const VIEW_MODES: [&str; 2] = ["grid", "table"];
@@ -226,6 +348,10 @@ pub struct UserPreferences {
     pub transcode_quality: i64,
     pub visualizer: String,
     pub volume: f64,
+    /// The values of the [registered](register) preferences, by key, in the order they were
+    /// registered; written after the built-ins, as PHP merges registered classes after its own.
+    #[serde(flatten)]
+    pub registered: Map<String, Value>,
 }
 
 impl Default for UserPreferences {
@@ -235,7 +361,8 @@ impl Default for UserPreferences {
 }
 
 impl UserPreferences {
-    /// The keys PHP keeps encrypted in the column.
+    /// The built-in keys PHP keeps encrypted in the column; [`Self::encrypted_keys`] adds the
+    /// registered ones.
     pub const ENCRYPTED_KEYS: [&str; 2] = ["lastfm_session_key", "listenbrainz_token"];
 
     /// The keys a user can't set through the generic preferences endpoint.
@@ -247,10 +374,10 @@ impl UserPreferences {
             Some(Ok(Value::Object(data))) => data,
             _ => Map::new(),
         };
-        for key in Self::ENCRYPTED_KEYS {
-            if let Some(Value::String(ciphertext)) = data.get(key) {
+        for key in Self::encrypted_keys() {
+            if let Some(Value::String(ciphertext)) = data.get(&key) {
                 let plain = crypt::decrypt_string(ciphertext).map_or(Value::Null, Value::String);
-                data.insert(key.into(), plain);
+                data.insert(key, plain);
             }
         }
 
@@ -259,11 +386,19 @@ impl UserPreferences {
 
     /// `UserPreferencesCast::set`: the `users.preferences` value PHP writes for these preferences.
     pub fn to_column(&self) -> laravel::Result<String> {
+        let registered = registered();
         let mut data = serde_json::to_value(self)?;
-        for key in Self::ENCRYPTED_KEYS {
-            if let Some(Value::String(plain)) = data.get(key) {
+        if let Value::Object(data) = &mut data {
+            for key in self.registered.keys() {
+                if !registered.iter().any(|preference| preference.key() == key) {
+                    data.remove(key);
+                }
+            }
+        }
+        for key in Self::encrypted_keys() {
+            if let Some(Value::String(plain)) = data.get(&key) {
                 let ciphertext = crypt::encrypt_string(plain)?;
-                data[key] = Value::String(ciphertext);
+                data[&key] = Value::String(ciphertext);
             }
         }
 
@@ -277,7 +412,7 @@ impl UserPreferences {
             Value::Object(data) => data,
             _ => unreachable!("preferences serialize to an object"),
         };
-        if !data.contains_key(key) {
+        if !Self::built_in_keys().iter().any(|known| known == key) && registered_by_key(key).is_none() {
             return Err(laravel::Error::msg(format!("Unknown preference key: {key}")));
         }
         data.insert(key.into(), value);
@@ -287,17 +422,43 @@ impl UserPreferences {
 
     /// Whether the generic preferences endpoint may set `key`.
     pub fn customizable(key: &str) -> bool {
-        Self::default_keys().any(|known| known == key) && !Self::NOT_CUSTOMIZABLE_KEYS.contains(&key)
+        if Self::built_in_keys().iter().any(|known| known == key) {
+            return !Self::NOT_CUSTOMIZABLE_KEYS.contains(&key);
+        }
+
+        registered_by_key(key).is_some_and(|preference| preference.is_customizable())
     }
 
-    fn default_keys() -> impl Iterator<Item = String> {
-        match serde_json::to_value(Self::default()) {
-            Ok(Value::Object(data)) => data.into_iter().map(|(key, _)| key),
+    /// The keys kept encrypted in the column: the built-ins', then the registered ones'
+    /// (`UserPreferences::encryptedKeys`).
+    pub fn encrypted_keys() -> Vec<String> {
+        Self::ENCRYPTED_KEYS
+            .iter()
+            .map(|key| (*key).to_owned())
+            .chain(
+                registered()
+                    .iter()
+                    .filter(|preference| preference.is_encrypted())
+                    .map(|preference| preference.key().to_owned()),
+            )
+            .collect()
+    }
+
+    /// The keys of the built-in preferences, in PHP's order.
+    fn built_in_keys() -> Vec<String> {
+        let built_in = Self::from_map_with(&Map::new(), &[]).expect("every default is valid");
+
+        match serde_json::to_value(built_in) {
+            Ok(Value::Object(data)) => data.into_iter().map(|(key, _)| key).collect(),
             _ => unreachable!("preferences serialize to an object"),
         }
     }
 
     fn from_map(data: &Map<String, Value>) -> laravel::Result<Self> {
+        Self::from_map_with(data, &registered())
+    }
+
+    fn from_map_with(data: &Map<String, Value>, registered: &[Arc<dyn Preference>]) -> laravel::Result<Self> {
         // `null` and a missing key both read as the default...
         let get = |key: &str| data.get(key).filter(|value| !value.is_null());
         let boolean = |key: &str, default: bool| get(key).map_or(default, php_bool);
@@ -377,6 +538,18 @@ impl UserPreferences {
                 .filter(|quality| TRANSCODE_QUALITIES.contains(quality))
                 .unwrap_or(128),
         };
+        let registered = registered
+            .iter()
+            .map(|preference| {
+                let key = preference.key();
+                let value = match get(key) {
+                    None => preference.default_value(),
+                    Some(value) => preference.cast(value.clone())?,
+                };
+
+                Ok((key.to_owned(), value))
+            })
+            .collect::<laravel::Result<Map<String, Value>>>()?;
 
         Ok(Self {
             active_extra_panel_tab,
@@ -447,6 +620,7 @@ impl UserPreferences {
             transcode_quality,
             visualizer: text("visualizer", "default"),
             volume: get("volume").map_or(7.0, php_float),
+            registered,
         })
     }
 }
