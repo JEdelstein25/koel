@@ -231,6 +231,26 @@ cargo_within_budget() {
   return "$status"
 }
 
+# One Reverb server for both apps: the `reverb` service runs the Rust app's `reverb:start` on 8080, and each app's
+# broadcaster publishes to it and signs subscriptions with the same fixed dev keys (not secrets).
+share_reverb() {
+  local file key
+  local keys=(BROADCAST_CONNECTION=reverb REVERB_APP_ID=koel REVERB_APP_KEY=koel-reverb-key
+    REVERB_APP_SECRET=koel-reverb-secret REVERB_HOST=127.0.0.1 REVERB_PORT=8080 REVERB_SCHEME=http)
+  [[ -f "$repo_root/rust/.env" ]] || cp "$repo_root/rust/.env.example" "$repo_root/rust/.env"
+  for file in "$legacy_dir/.env" "$repo_root/rust/.env"; do
+    for key in "${keys[@]}"; do
+      if grep -q "^${key%%=*}=" "$file"; then
+        sed -i "s|^${key%%=*}=.*|$key|" "$file"
+      else
+        echo "$key" >>"$file"
+      fi
+    done
+  done
+  # Rust queues broadcasts by default; publish them in the request, as the legacy app's sync queue does.
+  grep -q '^BROADCAST_QUEUE_CONNECTION=' "$repo_root/rust/.env" || echo BROADCAST_QUEUE_CONNECTION=sync >>"$repo_root/rust/.env"
+}
+
 build_rust() {
   cd "$repo_root/rust"
   [[ -f .env ]] || cp .env.example .env
@@ -260,6 +280,7 @@ step "MariaDB" configure_mariadb
 step "PostgreSQL" configure_postgres
 step "Legacy worktree at $legacy_commit" checkout_legacy
 step "Legacy .env" write_legacy_env
+step "Broadcasting on the shared Reverb server" share_reverb
 step "Legacy dependencies" install_legacy_dependencies
 step "Legacy database" initialize_legacy
 step "Frontend build (shared by both systems)" build_frontend

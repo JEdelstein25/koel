@@ -14,9 +14,23 @@ fn broadcasting(env: &Env) -> Broadcasting {
     broadcasting
         .add_connection("reverb", reverb(env))
         .add_connection("pusher", pusher(env, pusher_key.unwrap_or_default()))
-        .add_connection("null", ConnectionConfig::Discard);
+        .add_connection("null", ConnectionConfig::Discard)
+        // PHP lists Ably but koel doesn't ship its SDK; Rust has no Ably publisher either, so it
+        // logs the broadcasts (see `log_unsupported`) instead of refusing to start.
+        .add_connection("ably", ConnectionConfig::Log);
 
     broadcasting
+}
+
+/// Logs once at boot when `BROADCAST_CONNECTION` names Ably, which koel's Rust backend can't
+/// publish to.
+pub fn log_unsupported(broadcasting: &Broadcasting) {
+    if broadcasting.default == "ably" {
+        tracing::error!(
+            "BROADCAST_CONNECTION=ably isn't supported by koel's Rust backend: broadcasts are logged, not delivered, \
+             and channel subscriptions aren't signed. Use reverb or pusher instead"
+        );
+    }
 }
 
 fn reverb(env: &Env) -> Reverb {

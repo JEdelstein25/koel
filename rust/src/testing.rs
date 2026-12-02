@@ -30,6 +30,8 @@ fn base() -> ApplicationBuilder {
         ("APP_ENV", "testing"),
         ("APP_DEBUG", "true"),
         ("CACHE_DRIVER", "array"),
+        // koel's default when no broadcaster is set up, whatever .env says...
+        ("BROADCAST_CONNECTION", "null"),
     ])
 }
 
@@ -472,6 +474,8 @@ impl SharedDatabase {
                 ("APP_KEY", app_key.as_str()),
                 ("CACHE_STORE", "array"),
                 ("CACHE_DRIVER", "array"),
+                // koel's default when no broadcaster is set up, whatever .env says...
+                ("BROADCAST_CONNECTION", "null"),
                 ("SCOUT_DRIVER", "null"),
                 ("QUEUE_CONNECTION", "sync"),
             ])

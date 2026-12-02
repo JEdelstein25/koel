@@ -2,12 +2,13 @@ use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
 use crate::http::auth::ApiToken;
-use crate::http::handlers::lastfm;
+use crate::http::handlers::{broadcasting, lastfm};
 
 /// The API routes Rust serves. Every other `/api` request goes to PHP through the front door
 /// (`app::http::proxy`), so register a route here only once it answers like PHP's.
 pub fn routes(route: &mut Router) {
     route.middleware(Authenticate::via::<ApiToken>()).group(|route| {
+        route.post("/broadcasting/auth", broadcasting::auth);
         route.get("/lastfm/authorization-url", lastfm::authorization_url);
         route.post("/lastfm/session-key", lastfm::set_session_key);
         route.delete("/lastfm/disconnect", lastfm::disconnect);

@@ -16,6 +16,12 @@ services:
     portal:
       title: Koel (Laravel Rust)
       description: The new Laravel Rust app in rust/, on the shared MariaDB database.
+  reverb:
+    # The one Reverb server both apps broadcast to (BROADCAST_CONNECTION=reverb, REVERB_* in both .env files).
+    command: exec cargo run -q -- reverb:start --port "$PORT"
+    cwd: rust
+    port: 8080
+    health: /up
   s3:
     command: >-
       exec versitygw --access koel --secret koel-secret --region us-east-1 --port ":$PORT" --health /health

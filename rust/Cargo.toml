@@ -20,7 +20,7 @@ hyper-util = { version = "=0.1.21", default-features = false, features = ["clien
 image = { version = "=0.25.10", default-features = false, features = ["avif", "avif-native", "bmp", "gif", "jpeg", "png", "webp"] }
 imagesize = "=0.15.0"
 indexmap = "=2.14.2"
-laravel-rust = { version = "=0.1.4", default-features = false, features = ["database-sqlite", "database-mysql", "database-postgres", "minijinja", "redis", "s3", "search", "sqs"] }
+laravel-rust = { version = "=0.1.4", default-features = false, features = ["database-sqlite", "database-mysql", "database-postgres", "minijinja", "redis", "reverb", "s3", "search", "sqs"] }
 axum = { version = "=0.8.9", default-features = false }
 lettre = { version = "=0.11.24", default-features = false, features = ["smtp-transport", "tokio1", "tokio1-rustls", "ring", "rustls-platform-verifier", "hostname"] }
 futures-util = "=0.3.34"
@@ -42,6 +42,7 @@ xxhash-rust = { version = "=0.8.21", features = ["xxh3"] }
 [dev-dependencies]
 hmac = "=0.13.0"
 tempfile = "=3.27.0"
+tokio-tungstenite = "=0.29.0"
 
 [profile.dev]
 debug = "line-tables-only"

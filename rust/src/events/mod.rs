@@ -1,1 +1,81 @@
 //! Events, including the ones broadcast to the browser.
+//!
+//! The broadcast events carry the dotted names PHP gives them in `broadcastAs`, which
+//! resources/assets/js/services/broadcastSubscriber.ts listens for, and PHP's `broadcastWith`
+//! payloads. Like PHP's `ShouldBroadcast`, they're delivered by a queued job (on
+//! [`RUST_QUEUE`](crate::config::queue::RUST_QUEUE)) after the transaction commits;
+//! [`NewVersionDeployed`] is `ShouldBroadcastNow` and publishes at once.
+
+use laravel::event::Event;
+use serde_json::Value;
+
+/// app/Events/NewVersionDeployed.php: a new frontend build is live, announced on the public
+/// `koel` channel by `koel:announce-update`.
+#[derive(Event)]
+#[event(broadcast(name = "app.updated", public = "koel", immediately))]
+pub struct NewVersionDeployed {
+    pub build: String,
+}
+
+/// app/Responses/SongUploadResponse.php, broadcast to the song's owner when a queued upload is
+/// done. `song` and `album` are the `SongResource` and `AlbumResource` the upload route returns.
+#[derive(Event)]
+#[event(broadcast(name = "song.uploaded", private = "user.{owner}"))]
+pub struct SongUploaded {
+    /// The owner's `public_id`.
+    owner: String,
+    pub song: Value,
+    pub album: Value,
+    pub upload_key: Option<String>,
+}
+
+impl SongUploaded {
+    pub fn new(owner: impl Into<String>, song: Value, album: Value, upload_key: Option<String>) -> Self {
+        Self {
+            owner: owner.into(),
+            song,
+            album,
+            upload_key,
+        }
+    }
+}
+
+/// app/Responses/SongUploadFailedResponse.php.
+#[derive(Event)]
+#[event(broadcast(name = "song.upload_failed", private = "user.{uploader}"))]
+pub struct SongUploadFailed {
+    /// The uploader's `public_id`.
+    uploader: String,
+    pub upload_key: String,
+    pub message: String,
+}
+
+impl SongUploadFailed {
+    pub fn new(uploader: impl Into<String>, upload_key: impl Into<String>, message: impl Into<String>) -> Self {
+        Self {
+            uploader: uploader.into(),
+            upload_key: upload_key.into(),
+            message: message.into(),
+        }
+    }
+}
+
+/// app/Responses/SongUploadDuplicatedResponse.php. `duplicate` is the `DuplicateUploadResource`.
+#[derive(Event)]
+#[event(broadcast(name = "song.upload_duplicated", private = "user.{uploader}"))]
+pub struct SongUploadDuplicated {
+    /// The uploader's `public_id`.
+    uploader: String,
+    pub upload_key: String,
+    pub duplicate: Value,
+}
+
+impl SongUploadDuplicated {
+    pub fn new(uploader: impl Into<String>, upload_key: impl Into<String>, duplicate: Value) -> Self {
+        Self {
+            uploader: uploader.into(),
+            upload_key: upload_key.into(),
+            duplicate,
+        }
+    }
+}

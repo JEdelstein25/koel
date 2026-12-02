@@ -1,4 +1,5 @@
 //! The handlers of the routes Rust serves, one module per PHP controller group.
 
+pub mod broadcasting;
 pub mod itunes;
 pub mod lastfm;

@@ -68,7 +68,8 @@ CORE_HEADERS = ["content-type", "location", "content-disposition", "content-rang
                 "content-encoding", "www-authenticate", "allow", "cache-control"]
 BYTE_HEADERS = CORE_HEADERS + ["content-length", "etag", "last-modified"]
 # Settings both sides get. The media browser is off by default and needs Plus too (MediaBrowser::used).
-SHARED_ENV = {"MEDIA_BROWSER_ENABLED": "true"}
+# The dev .env files broadcast to the `reverb` service; parity runs without it, on the log broadcaster.
+SHARED_ENV = {"MEDIA_BROWSER_ENABLED": "true", "BROADCAST_CONNECTION": "log"}
 # Columns masked (only null vs set is compared) in row diffs unless a case says otherwise.
 VOLATILE_COLUMNS = {"created_at", "updated_at", "last_used_at"}
 

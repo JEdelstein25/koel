@@ -39,7 +39,10 @@ pub fn configure() -> ApplicationBuilder {
                     ))
                 });
         })
-        .booted(async |app| config::search::log_driver(app.config().section::<config::search::Scout>()))
+        .booted(async |app| {
+            config::search::log_driver(app.config().section::<config::search::Scout>());
+            config::broadcasting::log_unsupported(&app.config().broadcasting);
+        })
 }
 
 pub fn create() -> Application {
