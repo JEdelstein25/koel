@@ -4,6 +4,7 @@
 //! Handlers return resources unwrapped, as `Json(resource)`, the way koel's PHP resources render
 //! without a `data` key.
 
+pub mod auth;
 pub mod errors;
 pub mod integrations;
 pub mod middleware;

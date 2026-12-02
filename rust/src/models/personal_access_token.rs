@@ -37,11 +37,16 @@ impl PersonalAccessToken {
     }
 
     /// Sanctum's `findToken`: the row of a plain-text token, `{id}|{secret}` or a bare secret.
+    ///
+    /// PHP hands the ID to the database as a string, so what matches depends on the engine. Every
+    /// engine matches `" 7 "`, `"07"` and `"+7"` to row 7, and so does this. Only some match
+    /// `"7abc"` or `"7.0"` (MySQL casts them, SQLite matches `"7.0"`, PostgreSQL fails the query);
+    /// those find nothing here.
     pub async fn find_token(token: &str) -> laravel::Result<Option<PersonalAccessToken>> {
         let Some((id, secret)) = token.split_once('|') else {
             return PersonalAccessToken::first_where(PersonalAccessToken::token.eq(sha256(token))).await;
         };
-        let Ok(id) = id.parse::<i64>() else {
+        let Ok(id) = id.trim_matches(' ').parse::<i64>() else {
             return Ok(None);
         };
 

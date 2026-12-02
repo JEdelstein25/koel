@@ -3,50 +3,16 @@
 
 use std::path::{Path, PathBuf};
 
-use laravel::auth::{Authenticatable, Authenticate, RequestGuard};
+use app::http::auth::ApiToken;
+use app::models::User;
+use app::services::token_manager;
+use laravel::auth::Authenticate;
 use laravel::config::Env;
-use laravel::hash::PasswordHash;
 use laravel::queue::{Queueable, job};
 use laravel::testing::prelude::*;
 use regex::Regex;
 use tracing::subscriber::DefaultGuard;
 use tracing_subscriber::layer::SubscriberExt;
-
-#[derive(Clone)]
-struct Listener(u64);
-
-impl Authenticatable for Listener {
-    type Id = u64;
-
-    fn auth_id(&self) -> u64 {
-        self.0
-    }
-
-    fn auth_password(&self) -> Option<&PasswordHash> {
-        None
-    }
-
-    fn remember_token(&self) -> Option<&str> {
-        None
-    }
-}
-
-/// Finds user 7 by the token `seven`, and records the user in the context the way koel's token
-/// guard does.
-struct Tokens;
-
-impl RequestGuard for Tokens {
-    type User = Listener;
-
-    async fn user(&self, request: &Request) -> laravel::Result<Option<Listener>> {
-        if request.bearer_token() != Some("seven") {
-            return Ok(None);
-        }
-        laravel::context::add("user_id", 7);
-
-        Ok(Some(Listener(7)))
-    }
-}
 
 #[derive(Queueable)]
 pub struct Scrobble;
@@ -65,13 +31,13 @@ fn test_routes(route: &mut Router) {
                 Scrobble.dispatch().await?;
                 Ok(StatusCode::NO_CONTENT)
             })
-            .middleware(Authenticate::via::<Tokens>());
+            .middleware(Authenticate::via::<ApiToken>());
         route
             .get("/played", async || {
                 tracing::info!(song = "Sigur Rós/Hoppípolla", "Played");
                 StatusCode::NO_CONTENT
             })
-            .middleware(Authenticate::via::<Tokens>());
+            .middleware(Authenticate::via::<ApiToken>());
         route.get("/browsed", async || {
             tracing::error!("Browsed");
             StatusCode::NO_CONTENT
@@ -96,9 +62,6 @@ fn app_in(root: &Path, env: &[(&str, &str)]) -> Application {
         .with_envs(env.iter().copied())
         // As `main` does...
         .with_envs(app::logging::php_channel_env(&Env::from_iter(env.iter().copied())))
-        .with_services(|app| {
-            app.instance(Tokens);
-        })
         .with_routing(|routing, _| {
             routing.api(test_routes);
         })
@@ -107,22 +70,36 @@ fn app_in(root: &Path, env: &[(&str, &str)]) -> Application {
 
 /// An app on the database queue, which the PHP app's tables back, logging to `logs`.
 fn on_database_queue(logs: &Path) -> Application {
+    with_database(logs, &[("QUEUE_CONNECTION", "database")])
+}
+
+/// An app with a database, logging `info` and up to `logs/laravel.log`.
+fn with_database(logs: &Path, env: &[(&str, &str)]) -> Application {
     let logs = logs.to_owned();
 
     app::testing::configure()
-        .with_envs([("QUEUE_CONNECTION", "database"), ("LOG_LEVEL", "info")])
+        .with_envs([("LOG_LEVEL", "info")])
+        .with_envs(env.iter().copied())
         .with_envs(app::logging::php_channel_env(&Env::from_iter([(
             "LOG_CHANNEL",
             "single",
         )])))
         .with_config(move |config, _| config.logging.path = logs)
-        .with_services(|app| {
-            app.instance(Tokens);
-        })
         .with_routing(|routing, _| {
             routing.api(test_routes);
         })
         .create()
+}
+
+/// A new user's ID and API token.
+async fn signed_in(app: &Application) -> (i64, String) {
+    app.scope(async || {
+        let user = User::factory().create().await.unwrap();
+        let token = token_manager::create_token(&user, &["*"]).await.unwrap();
+
+        (user.id, token.plain_text_token)
+    })
+    .await
 }
 
 /// Sends the thread's log lines to the app's file channel until the guard drops.
@@ -143,15 +120,16 @@ fn lines(path: PathBuf) -> Vec<String> {
 #[laravel::test]
 async fn request_lines_carry_the_request_id_and_the_users_id() {
     let root = tempfile::tempdir().unwrap();
-    let app = app_in(root.path(), &[]);
+    let app = with_database(root.path(), &[]);
     let _logging = log_to_file(&app);
 
-    let response = app.get("/api/test/played").token("seven").await;
+    let token = signed_in(&app).await;
+
+    let response = app.get("/api/test/played").token(&token.1).await;
     response.assert_no_content();
     let request_id = response.header("x-request-id").unwrap().to_owned();
 
-    // `stack`, the default channel, is `single`: PHP's storage/logs/laravel.log...
-    let lines = lines(root.path().join("storage/logs/laravel.log"));
+    let lines = lines(root.path().join("laravel.log"));
     assert_eq!(lines.len(), 1, "{lines:?}");
     let line = Regex::new(r"^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\] (.*)$")
         .unwrap()
@@ -161,7 +139,8 @@ async fn request_lines_carry_the_request_id_and_the_users_id() {
     assert_eq!(
         line,
         format!(
-            r#"testing.INFO: Played {{"song":"Sigur Rós/Hoppípolla"}} {{"request_id":"{request_id}","user_id":7}}"#
+            r#"testing.INFO: Played {{"song":"Sigur Rós/Hoppípolla"}} {{"request_id":"{request_id}","user_id":{}}}"#,
+            token.0
         )
     );
 }
@@ -276,7 +255,9 @@ async fn a_queued_job_logs_with_the_context_of_the_request_that_dispatched_it() 
     let app = on_database_queue(root.path());
     let _logging = log_to_file(&app);
 
-    let response = app.get("/api/test/scrobble").token("seven").await;
+    let (user_id, token) = signed_in(&app).await;
+
+    let response = app.get("/api/test/scrobble").token(&token).await;
     response.assert_no_content();
     let request_id = response.header("x-request-id").unwrap().to_owned();
     app.command("queue:work database --stop-when-empty")
@@ -289,7 +270,7 @@ async fn a_queued_job_logs_with_the_context_of_the_request_that_dispatched_it() 
         .collect();
     assert_eq!(scrobbled.len(), 1, "{scrobbled:?}");
     assert!(
-        scrobbled[0].ends_with(&format!(r#"{{"request_id":"{request_id}","user_id":7}}"#)),
+        scrobbled[0].ends_with(&format!(r#"{{"request_id":"{request_id}","user_id":{user_id}}}"#)),
         "{:?}",
         scrobbled[0]
     );

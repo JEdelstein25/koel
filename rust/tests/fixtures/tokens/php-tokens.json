@@ -1,0 +1,22 @@
+{
+    "token": "1|rWOlHYcmMJ8K13rFYcBj915FxxV3miS9XU4PeHnz300a91c6",
+    "audio-token": "2|BRVDDxMxYE9x9k01oEJ7HLLKANgTqC7NImLAl1I0e3f8f25f",
+    "rows": [
+        {
+            "id": 1,
+            "tokenable_type": "App\\Models\\User",
+            "tokenable_id": 1,
+            "name": "Koel",
+            "token": "77dae89ef667bd7f285bb2820979f7ee642061316510f8ab1d348b76cf90a362",
+            "abilities": "[\"*\"]"
+        },
+        {
+            "id": 2,
+            "tokenable_type": "App\\Models\\User",
+            "tokenable_id": 1,
+            "name": "Koel",
+            "token": "8f0777cfe023992338250f78a7b39fe9de11c5335fe237bf73e54b5e260e13b9",
+            "abilities": "[\"audio\"]"
+        }
+    ]
+}

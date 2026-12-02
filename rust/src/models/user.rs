@@ -206,6 +206,23 @@ impl User {
     }
 }
 
+/// koel's users authenticate with tokens (`app::http::auth`), never through a session guard.
+impl laravel::auth::Authenticatable for User {
+    type Id = i64;
+
+    fn auth_id(&self) -> i64 {
+        self.id
+    }
+
+    fn auth_password(&self) -> Option<&PasswordHash> {
+        self.password.as_ref()
+    }
+
+    fn remember_token(&self) -> Option<&str> {
+        self.remember_token.as_deref()
+    }
+}
+
 /// database/factories/UserFactory.php. The password is `secret`, and the user belongs to the
 /// default organization.
 #[factory(User)]

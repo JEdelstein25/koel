@@ -8,7 +8,7 @@ use laravel::config::Config;
 use laravel::http::middleware::{HandleCors, SecurityHeaders, Throttle, TrustHosts};
 use laravel::http::{MiddlewareConfig, Next, Request, RequestId, Response, header, middleware};
 
-use super::errors;
+use super::{auth, errors};
 use crate::config::koel::Koel;
 use crate::models::writes::AuditedRequest;
 
@@ -176,20 +176,26 @@ fn redirect_page(response: &mut Response) {
     *response.body_mut() = page.into();
 }
 
-/// Tags everything the request logs, including the jobs it dispatches, with its request ID, as
-/// PHP's `AddRequestContextForLogging` does. `user_id` starts as `null`, as it is for PHP's
-/// guests. PHP resolves the user here, before any route's auth middleware; koel's token guard
-/// (#171) adds the user's ID with `laravel::context::add("user_id", ..)` when it finds the user.
+/// Tags everything the request logs, including the jobs it dispatches, with its request ID and its
+/// user's ID, as PHP's `AddRequestContextForLogging` does. Like PHP, it resolves the bearer token's
+/// user here, before any route's auth middleware, so routes without auth log the user too; `user_id`
+/// stays `null` for guests. The guards reuse what it found. A token in the query is read only by
+/// the routes that take one, whose guard adds `user_id` then.
 #[middleware]
-pub async fn add_request_context(request: Request, next: Next) -> Response {
+pub async fn add_request_context(mut request: Request, next: Next) -> laravel::Result<Response> {
     if let Some(id) = request.extension::<RequestId>() {
         laravel::context::add("request_id", id.as_str());
     }
     laravel::context::add("user_id", serde_json::Value::Null);
 
+    if auth::bearer_token(&request).is_some() {
+        let found = auth::token_user(&request, false).await?;
+        request.extensions_mut().insert(auth::BearerUser(found));
+    }
+
     // The request's model writes are audited with its URL, address and user agent...
     let audited = AuditedRequest::of(&request);
-    audited.scope(next.run(request)).await
+    Ok(audited.scope(next.run(request)).await)
 }
 
 /// Sends the frontend's build ID as `X-Koel-Build`, so open tabs notice a new release.
