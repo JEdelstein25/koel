@@ -124,7 +124,7 @@ pub struct MultipleSongsUnliked {
 /// library pruned when it exits.
 pub fn listen(events: &mut laravel::event::Dispatcher) {
     events.listen(async |_: laravel::event::Event<LibraryChanged>| {
-        crate::services::library_manager::prune().await?;
+        crate::services::library_manager::prune(false).await?;
         crate::services::library_summary_service::mark_library_changed().await
     });
 }
