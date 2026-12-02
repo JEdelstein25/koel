@@ -1,4 +1,4 @@
-use laravel::model::{BelongsTo, Changes, Draft, Hooks, model};
+use laravel::model::{BelongsTo, Changes, Draft, Faker, Hooks, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::civil::DateTime;
 use serde::{Deserialize, Serialize};
@@ -34,6 +34,25 @@ pub struct PlaylistUser {
 pub enum PlaylistRole {
     Owner,
     Collaborator,
+}
+
+/// A playlist's owner, a new user unless the create names one; PHP's tests attach them by hand.
+#[factory(PlaylistUser)]
+pub struct PlaylistUserFactory;
+
+impl PlaylistUserFactory {
+    fn definition(_: &mut Faker) -> impl IntoCreate<PlaylistUser> {
+        create!(PlaylistUser {
+            user: User::factory(),
+            playlist: Playlist::factory(),
+            role: PlaylistRole::Owner,
+            ..
+        })
+    }
+
+    pub fn collaborator(self) -> Self {
+        self.state(|row, _| row.role(PlaylistRole::Collaborator))
+    }
 }
 
 impl Hooks for PlaylistUser {

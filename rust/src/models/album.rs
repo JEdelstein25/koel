@@ -1,8 +1,8 @@
-use laravel::model::{BelongsTo, Changes, Draft, HasMany, Hooks, model};
+use laravel::model::{BelongsTo, Changes, Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model};
 use laravel::time::civil::DateTime;
 
-use super::{Artist, Song, UlidKey};
-use crate::helpers::{html_entity_decode, php};
+use super::{Artist, Song, UlidKey, User, fake};
+use crate::helpers::{TestableIdentifier, Ulid, html_entity_decode, php};
 
 #[model(hooks, morph = "album")]
 pub struct Album {
@@ -27,6 +27,8 @@ pub struct Album {
     #[serde(rename = "updated_at")]
     pub updated: Option<DateTime>,
 
+    #[belongs_to]
+    pub user: BelongsTo<Option<User>>,
     #[belongs_to]
     pub artist: BelongsTo<Option<Artist>>,
     #[has_many]
@@ -63,9 +65,35 @@ impl Album {
     }
 }
 
+/// database/factories/AlbumFactory.php. `artist_name` is the artist's name unless the create sets
+/// it; the `creating` hook fills it.
+#[factory(Album)]
+pub struct AlbumFactory;
+
+impl AlbumFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Album> {
+        create!(Album {
+            user: User::factory(),
+            artist: Artist::factory(),
+            raw_name: fake::color_name(fake),
+            cover: format!("{}.jpg", Ulid::generate()),
+            year: fake::year(fake),
+            ..
+        })
+    }
+}
+
 impl Hooks for Album {
     async fn creating(album: &mut Draft<Self>) -> laravel::Result<()> {
         super::stamp_new(album, Self::created, Self::updated);
+
+        // The artist's name, for a create that names the artist but not its name, as factories do.
+        if album.get(Self::artist_name).is_none()
+            && let Some(Some(artist_id)) = album.get(Self::artist_id).cloned()
+            && let Some(artist) = Artist::find(artist_id).await?
+        {
+            album.set(Self::artist_name, Some(artist.name()));
+        }
 
         Ok(())
     }

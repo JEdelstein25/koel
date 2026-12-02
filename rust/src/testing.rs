@@ -440,14 +440,16 @@ impl SharedDatabase {
         })
     }
 
-    /// A Rust application on this database.
+    /// A Rust application on this database, with the `APP_KEY` [`php`](Self::php) gives PHP.
     pub fn app(&self) -> Application {
         self.configure().create()
     }
 
     /// The builder of [`SharedDatabase::app`], for a test that adds to it, such as its own routes.
     pub fn configure(&self) -> ApplicationBuilder {
-        base().with_envs(self.rust_keys.clone())
+        base()
+            .with_env("APP_KEY", php_fixture_app_key())
+            .with_envs(self.rust_keys.clone())
     }
 
     /// Runs the PHP script `script` in the legacy checkout on this database, with `stdin` as its

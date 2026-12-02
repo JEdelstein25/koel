@@ -1,6 +1,6 @@
-use laravel::model::{BelongsTo, Changes, Draft, Hooks, model};
+use laravel::model::{BelongsTo, Changes, Draft, Faker, Hooks, IntoCreate, create, factory, model};
 use laravel::time::civil::DateTime;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::models::{User, now};
 
@@ -22,6 +22,23 @@ pub struct Passkey {
 
     #[belongs_to]
     pub user: BelongsTo<User>,
+}
+
+/// database/factories/PasskeyFactory.php. The credential ID is 43 base64url characters, the length
+/// of 32 random bytes encoded unpadded.
+#[factory(Passkey)]
+pub struct PasskeyFactory;
+
+impl PasskeyFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Passkey> {
+        create!(Passkey {
+            name: fake.words(2),
+            credential_id: fake.alphanumeric(43),
+            credential: json!({ "aaguid": "00000000-0000-0000-0000-000000000000" }),
+            user: User::factory(),
+            ..
+        })
+    }
 }
 
 impl Hooks for Passkey {

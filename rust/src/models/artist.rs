@@ -1,8 +1,8 @@
-use laravel::model::{Changes, Draft, HasMany, Hooks, model};
+use laravel::model::{BelongsTo, Changes, Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model};
 use laravel::time::civil::DateTime;
 
-use super::{Album, Song, UlidKey};
-use crate::helpers::{html_entity_decode, php};
+use super::{Album, Song, UlidKey, User};
+use crate::helpers::{TestableIdentifier, Ulid, html_entity_decode, php};
 
 #[model(hooks, morph = "artist")]
 pub struct Artist {
@@ -22,6 +22,8 @@ pub struct Artist {
     #[serde(rename = "updated_at")]
     pub updated: Option<DateTime>,
 
+    #[belongs_to]
+    pub user: BelongsTo<Option<User>>,
     #[has_many]
     pub albums: HasMany<Album>,
     #[has_many]
@@ -58,6 +60,21 @@ impl Artist {
 
     pub fn belongs_to_user(&self, user_id: i64) -> bool {
         self.user_id == Some(user_id)
+    }
+}
+
+/// database/factories/ArtistFactory.php.
+#[factory(Artist)]
+pub struct ArtistFactory;
+
+impl ArtistFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Artist> {
+        create!(Artist {
+            user: User::factory(),
+            raw_name: fake.name(),
+            image: format!("{}.jpg", Ulid::generate()),
+            ..
+        })
     }
 }
 

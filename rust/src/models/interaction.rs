@@ -1,4 +1,4 @@
-use laravel::model::{BelongsTo, Changes, Draft, Hooks, model};
+use laravel::model::{BelongsTo, Changes, Draft, Faker, Hooks, IntoCreate, create, factory, model};
 use laravel::time::civil::DateTime;
 
 use super::{Song, User, UuidKey};
@@ -23,6 +23,22 @@ pub struct Interaction {
     pub user: BelongsTo<User>,
     #[belongs_to]
     pub song: BelongsTo<Song>,
+}
+
+/// database/factories/InteractionFactory.php.
+#[factory(Interaction)]
+pub struct InteractionFactory;
+
+impl InteractionFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Interaction> {
+        create!(Interaction {
+            song: Song::factory(),
+            user: User::factory(),
+            play_count: fake.number(1..=1_000_000),
+            last_played_at: super::now(),
+            ..
+        })
+    }
 }
 
 impl Hooks for Interaction {

@@ -1,4 +1,4 @@
-use laravel::model::{BelongsToMany, Changes, Draft, Hooks, model};
+use laravel::model::{BelongsToMany, Changes, Draft, Faker, Hooks, IntoCreate, create, factory, model};
 
 use super::Song;
 use crate::helpers::{TestableIdentifier, Ulid};
@@ -18,6 +18,19 @@ impl Genre {
     /// The route key of songs without a genre.
     pub const NO_GENRE_PUBLIC_ID: &str = "no-genre";
     pub const NO_GENRE_NAME: &str = "";
+}
+
+/// database/factories/GenreFactory.php.
+#[factory(Genre)]
+pub struct GenreFactory;
+
+impl GenreFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Genre> {
+        create!(Genre {
+            name: fake.unique().name(),
+            ..
+        })
+    }
 }
 
 impl Hooks for Genre {

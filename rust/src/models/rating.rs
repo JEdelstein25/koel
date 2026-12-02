@@ -1,9 +1,9 @@
-use laravel::model::{BelongsTo, Changes, Draft, Hooks, model};
+use laravel::model::{BelongsTo, Changes, Draft, Faker, Hooks, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::civil::DateTime;
 use serde::{Deserialize, Serialize};
 
-use super::User;
+use super::{Later, Song, User};
 
 /// A user's rating of a song, album, artist or podcast.
 #[model(hooks)]
@@ -33,6 +33,22 @@ pub enum RateableType {
     Album,
     Artist,
     Podcast,
+}
+
+/// database/factories/RatingFactory.php: a new song, rated 1 to 5.
+#[factory(Rating)]
+pub struct RatingFactory;
+
+impl RatingFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Rating> {
+        create!(Rating {
+            user: User::factory(),
+            rateable_id: Later::new(async { Ok(Song::factory().create().await?.id.to_string()) }),
+            rateable_type: RateableType::Playable,
+            rating: fake.number(1..=5),
+            ..
+        })
+    }
 }
 
 impl Hooks for Rating {

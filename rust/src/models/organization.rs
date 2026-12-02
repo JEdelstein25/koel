@@ -1,4 +1,4 @@
-use laravel::model::{BelongsTo, Changes, Draft, HasMany, Hooks, create, model, update};
+use laravel::model::{BelongsTo, Changes, Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model, update};
 use laravel::time::civil::DateTime;
 
 use crate::helpers::{TestableIdentifier, Ulid};
@@ -51,6 +51,21 @@ impl Organization {
         }
 
         update!(self { owner_id: user.id }).await
+    }
+}
+
+/// database/factories/OrganizationFactory.php.
+#[factory(Organization)]
+pub struct OrganizationFactory;
+
+impl OrganizationFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Organization> {
+        create!(Organization {
+            id: Ulid::generate(),
+            name: fake.company(),
+            slug: Ulid::generate(),
+            ..
+        })
     }
 }
 

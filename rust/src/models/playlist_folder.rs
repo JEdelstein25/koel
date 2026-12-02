@@ -1,4 +1,6 @@
-use laravel::model::{BelongsTo, BelongsToMany, Changes, Draft, HasMany, Hooks, model};
+use laravel::model::{
+    BelongsTo, BelongsToMany, Changes, Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model,
+};
 use laravel::time::civil::DateTime;
 
 use super::{Playlist, User, UuidKey};
@@ -29,6 +31,20 @@ pub struct PlaylistFolder {
     pub playlists: BelongsToMany<Playlist>,
     #[belongs_to]
     pub user: BelongsTo<User>,
+}
+
+/// database/factories/PlaylistFolderFactory.php.
+#[factory(PlaylistFolder)]
+pub struct PlaylistFolderFactory;
+
+impl PlaylistFolderFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<PlaylistFolder> {
+        create!(PlaylistFolder {
+            user: User::factory(),
+            name: fake.name(),
+            ..
+        })
+    }
 }
 
 impl Hooks for PlaylistFolder {

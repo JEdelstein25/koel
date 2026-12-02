@@ -1,9 +1,11 @@
-use laravel::model::{BelongsToMany, Changes, Draft, HasMany, Hooks, model};
+use laravel::model::{BelongsToMany, Changes, Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model};
 use laravel::time::civil::DateTime;
 
 use super::{
-    JsonText, PlaylistCollaborationToken, PlaylistFolder, PlaylistSong, PlaylistUser, SmartPlaylistRuleGroup, UuidKey,
+    JsonText, PlaylistCollaborationToken, PlaylistFolder, PlaylistSong, PlaylistUser, SmartPlaylistModel,
+    SmartPlaylistOperator, SmartPlaylistRule, SmartPlaylistRuleGroup, User, UuidKey,
 };
+use crate::helpers::{TestableIdentifier, Ulid};
 
 /// A playlist, or a smart playlist when it has rules. Its owner and collaborators are its
 /// [`PlaylistUser`] rows, and its songs its [`PlaylistSong`] rows.
@@ -43,6 +45,45 @@ impl Playlist {
     /// Whether it's a smart playlist: it has at least one rule group.
     pub fn is_smart(&self) -> bool {
         self.rules.as_ref().is_some_and(|groups| !groups.is_empty())
+    }
+}
+
+/// database/factories/PlaylistFactory.php: each playlist gets a new user as its owner, or the user
+/// [`owned_by`](Self::owned_by) names.
+#[factory(Playlist)]
+pub struct PlaylistFactory;
+
+impl PlaylistFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Playlist> {
+        create!(Playlist {
+            name: fake.name(),
+            rules: JsonText(None),
+            description: fake.paragraph(),
+            cover: format!("{}.webp", Ulid::generate()),
+            ..
+        })
+        .has(Playlist::users, PlaylistUser::factory())
+    }
+
+    /// A smart playlist of the songs by the artist "foo".
+    pub fn smart(self) -> Self {
+        self.state(|playlist, fake| {
+            playlist.rules(JsonText(Some(vec![SmartPlaylistRuleGroup {
+                id: fake.uuid().to_string(),
+                rules: vec![SmartPlaylistRule {
+                    id: fake.uuid().to_string(),
+                    model: SmartPlaylistModel::ArtistName,
+                    operator: SmartPlaylistOperator::Is,
+                    value: vec!["foo".into()],
+                }],
+            }])))
+        })
+    }
+
+    /// Owned by `owner` instead of a new user, as the tests' `$playlist->users()->attach($owner,
+    /// ['role' => 'owner'])` does.
+    pub fn owned_by(self, owner: &User) -> Self {
+        self.recycle(owner)
     }
 }
 

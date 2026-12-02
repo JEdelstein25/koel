@@ -1,7 +1,8 @@
-use laravel::model::{BelongsTo, Changes, Draft, Hooks, model};
+use laravel::model::{BelongsTo, Changes, Draft, Faker, Hooks, IntoCreate, create, factory, model};
 use laravel::time::civil::DateTime;
 
 use super::{UlidKey, User};
+use crate::helpers::{TestableIdentifier, Ulid};
 
 /// An internet radio station a user added, public or for themselves.
 #[model(hooks, morph = "radio-station")]
@@ -25,6 +26,24 @@ pub struct RadioStation {
 
     #[belongs_to]
     pub user: BelongsTo<User>,
+}
+
+/// database/factories/RadioStationFactory.php: a private station.
+#[factory(RadioStation)]
+pub struct RadioStationFactory;
+
+impl RadioStationFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<RadioStation> {
+        create!(RadioStation {
+            user: User::factory(),
+            name: fake.company(),
+            url: fake.url(),
+            logo: format!("{}.webp", Ulid::generate()),
+            description: fake.paragraph(),
+            is_public: false,
+            ..
+        })
+    }
 }
 
 impl Hooks for RadioStation {

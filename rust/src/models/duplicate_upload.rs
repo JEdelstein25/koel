@@ -1,8 +1,8 @@
-use laravel::model::{BelongsTo, Changes, Draft, Hooks, model};
+use laravel::model::{BelongsTo, Changes, Draft, Faker, Hooks, IntoCreate, create, factory, model};
 use laravel::str::Uuid;
 use laravel::time::civil::DateTime;
 
-use super::{Song, UuidKey};
+use super::{Song, User, UuidKey};
 use crate::enums::SongStorageType;
 
 /// An upload whose file a user already has, kept for them to resolve.
@@ -21,8 +21,26 @@ pub struct DuplicateUpload {
     #[serde(rename = "updated_at")]
     pub updated: Option<DateTime>,
 
+    #[belongs_to]
+    pub user: BelongsTo<User>,
     #[belongs_to(foreign_key = "existing_song_id")]
     pub existing_song: BelongsTo<Option<Song>>,
+}
+
+/// database/factories/DuplicateUploadFactory.php.
+#[factory(DuplicateUpload)]
+pub struct DuplicateUploadFactory;
+
+impl DuplicateUploadFactory {
+    fn definition(_: &mut Faker) -> impl IntoCreate<DuplicateUpload> {
+        create!(DuplicateUpload {
+            user: User::factory(),
+            existing_song: Song::factory(),
+            location: "/var/media/koel/some-file.mp3",
+            storage: SongStorageType::Local,
+            ..
+        })
+    }
 }
 
 impl Hooks for DuplicateUpload {

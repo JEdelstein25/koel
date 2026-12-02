@@ -1,4 +1,4 @@
-use laravel::model::{create, model, update};
+use laravel::model::{Faker, IntoCreate, create, factory, model, update};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -14,6 +14,20 @@ pub struct Setting {
     /// The JSON text PHP's `json` cast writes; [`Setting::get`] and [`Setting::set`] decode and
     /// encode it.
     pub value: String,
+}
+
+/// database/factories/SettingFactory.php: an install-wide setting whose value is a name.
+#[factory(Setting)]
+pub struct SettingFactory;
+
+impl SettingFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Setting> {
+        create!(Setting {
+            key: fake.slug(),
+            value: crate::helpers::json_encode(&Value::String(fake.name())),
+            organization_id: None::<String>,
+        })
+    }
 }
 
 impl Setting {

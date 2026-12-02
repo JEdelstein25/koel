@@ -1,7 +1,7 @@
-use laravel::model::{BelongsTo, Changes, Draft, Hooks, model};
+use laravel::model::{BelongsTo, Changes, Draft, Faker, Hooks, IntoCreate, create, factory, model};
 use laravel::time::civil::DateTime;
 
-use super::{Song, UuidKey};
+use super::{Song, UuidKey, fake};
 
 /// A song's loudness and waveform, keyed by the song.
 #[model(hooks, table = "song_analyses")]
@@ -22,6 +22,24 @@ pub struct SongAnalysis {
 
     #[belongs_to]
     pub song: BelongsTo<Song>,
+}
+
+/// database/factories/SongAnalysisFactory.php: an 800-point waveform.
+#[factory(SongAnalysis)]
+pub struct SongAnalysisFactory;
+
+impl SongAnalysisFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<SongAnalysis> {
+        let waveform: Vec<f64> = (0..800).map(|_| fake::float(fake, 0.0..=1.0, 3)).collect();
+
+        create!(SongAnalysis {
+            song: Song::factory(),
+            loudness: fake::float(fake, -20.0..=-6.0, 1),
+            true_peak: fake::float(fake, -3.0..=2.0, 1),
+            waveform: serde_json::Value::from(waveform),
+            ..
+        })
+    }
 }
 
 impl Hooks for SongAnalysis {

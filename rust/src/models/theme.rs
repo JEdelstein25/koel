@@ -1,9 +1,9 @@
-use laravel::model::{BelongsTo, Changes, Draft, Hooks, model};
+use laravel::model::{BelongsTo, Changes, Draft, Faker, Hooks, IntoCreate, create, factory, model};
 use laravel::time::civil::DateTime;
 use serde_json::{Map, Value};
 
 use crate::helpers::{TestableIdentifier, Ulid};
-use crate::models::{User, now};
+use crate::models::{User, fake, now};
 
 /// A row of `themes` (app/Models/Theme.php), a user's custom theme, keyed by a lowercase ULID.
 /// `properties` is JSON; read and write it with [`ThemeProperties`].
@@ -34,6 +34,31 @@ impl Theme {
     /// The properties, as `ThemePropertiesCast` reads them.
     pub fn decoded_properties(&self) -> ThemeProperties {
         ThemeProperties::from_column(Some(&self.properties))
+    }
+}
+
+/// database/factories/ThemeFactory.php.
+#[factory(Theme)]
+pub struct ThemeFactory;
+
+impl ThemeFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Theme> {
+        let properties = ThemeProperties {
+            fg_color: fake::hex_color(fake),
+            bg_color: fake::hex_color(fake),
+            bg_image: String::new(),
+            highlight_color: fake::hex_color(fake),
+            font_family: fake.word(),
+            font_size: f64::from(fake.number(13..=20)),
+        };
+
+        create!(Theme {
+            id: Theme::new_id(),
+            name: fake.words(3),
+            properties: properties.to_column(),
+            user: User::factory(),
+            ..
+        })
     }
 }
 

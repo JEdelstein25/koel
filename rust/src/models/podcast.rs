@@ -1,8 +1,8 @@
-use laravel::model::{Changes, Draft, HasMany, Hooks, model};
+use laravel::model::{Changes, Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model};
 use laravel::time::civil::DateTime;
 use serde::{Deserialize, Deserializer, Serialize};
 
-use super::{JsonText, PodcastUser, Song, UuidKey};
+use super::{JsonText, Later, PodcastUser, Song, User, UuidKey, fake};
 
 /// A podcast feed. Its subscribers are its [`PodcastUser`] rows.
 #[model(hooks, morph = "podcast")]
@@ -35,6 +35,45 @@ pub struct Podcast {
     /// The episodes, which are songs with a `podcast_id`.
     #[has_many]
     pub episodes: HasMany<Song>,
+}
+
+/// database/factories/PodcastFactory.php, added by a new user.
+#[factory(Podcast)]
+pub struct PodcastFactory;
+
+impl PodcastFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Podcast> {
+        let categories = JsonText(vec![Category {
+            text: "Technology".into(),
+            sub_category: None,
+        }]);
+        let metadata = JsonText(ChannelMetadata {
+            locked: fake.boolean(50),
+            guid: Some(fake.uuid().to_string()),
+            author: Some(fake.name()),
+            copyright: Some(fake.sentence()),
+            txts: Vec::new(),
+            fundings: Vec::new(),
+            kind: Some(PodcastType::Episodic),
+            complete: fake.boolean(50),
+        });
+
+        create!(Podcast {
+            title: fake.sentence(),
+            description: fake.paragraph(),
+            image: fake::image_url(fake),
+            link: fake.url(),
+            url: fake.unique().url(),
+            author: fake.name(),
+            categories,
+            explicit: fake.boolean(50),
+            language: (*fake.pick(&["en", "de", "fr", "es", "it", "nl", "pt", "sv"])).to_owned(),
+            metadata,
+            added_by: Later::new(async { Ok(Some(User::factory().create().await?.id)) }),
+            last_synced_at: super::now(),
+            ..
+        })
+    }
 }
 
 impl Hooks for Podcast {

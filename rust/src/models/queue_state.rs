@@ -1,7 +1,7 @@
-use laravel::model::{BelongsTo, Changes, Draft, Hooks, model};
+use laravel::model::{BelongsTo, Changes, Draft, Faker, Hooks, IntoCreate, create, factory, model};
 use laravel::time::civil::DateTime;
 
-use super::{JsonText, Song, User, UuidKey};
+use super::{JsonText, Later, Song, User, UuidKey};
 
 /// A user's play queue, kept so another device or session can pick it up.
 #[model(hooks)]
@@ -27,6 +27,27 @@ pub struct QueueState {
     pub user: BelongsTo<User>,
     #[belongs_to(foreign_key = "current_song_id")]
     pub current_song: BelongsTo<Option<Song>>,
+}
+
+/// database/factories/QueueStateFactory.php: three new songs, none playing.
+#[factory(QueueState)]
+pub struct QueueStateFactory;
+
+impl QueueStateFactory {
+    fn definition(_: &mut Faker) -> impl IntoCreate<QueueState> {
+        let song_ids = Later::new(async {
+            let songs = Song::factory().count(3).create().await?;
+            Ok(JsonText(songs.into_iter().map(|song| song.id.to_string()).collect()))
+        });
+
+        create!(QueueState {
+            user: User::factory(),
+            song_ids,
+            current_song_id: None::<UuidKey>,
+            playback_position: 0,
+            ..
+        })
+    }
 }
 
 impl Hooks for QueueState {

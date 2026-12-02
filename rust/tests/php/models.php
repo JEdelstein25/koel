@@ -9,7 +9,8 @@
  *     Writes a row of every playlist, activity, podcast and radio model through Eloquent, as the
  *     legacy app's services do, and prints {"rows": {...}, "checks": {...}}.
  *   php models.php <legacy-koel-path> export '<{"<table>": [<key>, ...]}>'
- *     Prints those rows, {"<table>": [<row>, ...]}.
+ *     Prints those rows and what PHP makes of them beyond their columns,
+ *     {"rows": {"<table>": [<row>, ...]}, "checks": {...}}.
  *
  * A row is every column of the model as PHP reads it through its casts: a cast value becomes what
  * its toArray() gives, an enum its value, and a date-time ISO 8601 in UTC without an offset, as
@@ -20,9 +21,16 @@
 
 use App\Enums\EmbeddableType;
 use App\Models\Album;
+use App\Models\Artist;
+use App\Models\DuplicateUpload;
 use App\Models\Embed;
 use App\Models\Favorite;
+use App\Models\Folder;
+use App\Models\Genre;
 use App\Models\Interaction;
+use App\Models\License;
+use App\Models\Organization;
+use App\Models\Passkey;
 use App\Models\Play;
 use App\Models\Playlist;
 use App\Models\PlaylistCollaborationToken;
@@ -32,7 +40,11 @@ use App\Models\PodcastUserPivot;
 use App\Models\QueueState;
 use App\Models\RadioStation;
 use App\Models\Rating;
+use App\Models\Setting;
 use App\Models\Song;
+use App\Models\SongAnalysis;
+use App\Models\Theme;
+use App\Models\Transcode;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Contracts\Console\Kernel;
@@ -68,6 +80,20 @@ function plain_model(string $table): Model
 function model_for(string $table): Model
 {
     return match ($table) {
+        'users' => new User(),
+        'organizations' => new Organization(),
+        'settings' => new Setting(),
+        'passkeys' => new Passkey(),
+        'licenses' => new License(),
+        'themes' => new Theme(),
+        'artists' => new Artist(),
+        'albums' => new Album(),
+        'songs' => new Song(),
+        'genres' => new Genre(),
+        'folders' => new Folder(),
+        'transcodes' => new Transcode(),
+        'song_analyses' => new SongAnalysis(),
+        'duplicate_uploads' => new DuplicateUpload(),
         'playlists' => new Playlist(),
         'playlist_folders' => new PlaylistFolder(),
         'playlist_collaboration_tokens' => new PlaylistCollaborationToken(),
@@ -338,6 +364,17 @@ function readChecks(array $keys): array
             'owner' => $playlist->owner->email,
             'folders' => $playlist->folders->pluck('id')->all(),
             'songs' => $playlist->playables->pluck('id')->all(),
+        ];
+    }
+    foreach ($keys['users'] ?? [] as $id) {
+        $checks['roles'][$id] = User::query()->findOrFail($id)->getRoleNames()->all();
+    }
+    foreach ($keys['songs'] ?? [] as $id) {
+        $song = Song::query()->findOrFail($id);
+        $checks['songs'][$id] = [
+            'album' => $song->album?->name,
+            'owner' => $song->owner?->id,
+            'podcast' => $song->podcast?->id,
         ];
     }
     foreach ($keys['playlist_collaboration_tokens'] ?? [] as $id) {

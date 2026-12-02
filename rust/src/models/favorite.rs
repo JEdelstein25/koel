@@ -1,9 +1,9 @@
-use laravel::model::{BelongsTo, Draft, Hooks, model};
+use laravel::model::{BelongsTo, Draft, Faker, Hooks, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::civil::DateTime;
 use serde::{Deserialize, Serialize};
 
-use super::User;
+use super::{Later, Song, User};
 
 /// A user's favorite song, album, artist, podcast or radio station.
 #[model(hooks)]
@@ -24,6 +24,21 @@ pub struct Favorite {
 
     #[belongs_to]
     pub user: BelongsTo<User>,
+}
+
+/// database/factories/FavoriteFactory.php: a new song.
+#[factory(Favorite)]
+pub struct FavoriteFactory;
+
+impl FavoriteFactory {
+    fn definition(_: &mut Faker) -> impl IntoCreate<Favorite> {
+        create!(Favorite {
+            user: User::factory(),
+            favoriteable_type: FavoriteableType::Playable,
+            favoriteable_id: Later::new(async { Ok(Song::factory().create().await?.id.to_string()) }),
+            ..
+        })
+    }
 }
 
 impl Hooks for Favorite {

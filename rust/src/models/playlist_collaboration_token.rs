@@ -1,8 +1,9 @@
-use laravel::model::{BelongsTo, Changes, Draft, Hooks, model};
+use laravel::model::{BelongsTo, Changes, Draft, Faker, Hooks, IntoCreate, create, factory, model};
 use laravel::time::ToSpan;
 use laravel::time::civil::DateTime;
 
 use super::{Playlist, UuidKey};
+use crate::helpers::{TestableIdentifier, Uuid};
 
 /// A token that lets whoever has it join a playlist as a collaborator, for a week.
 #[model(hooks)]
@@ -27,6 +28,21 @@ impl PlaylistCollaborationToken {
         self.created
             .and_then(|created| created.checked_add(7.days()).ok())
             .is_none_or(|expires_at| expires_at < super::now())
+    }
+}
+
+/// database/factories/PlaylistCollaborationTokenFactory.php. The token is a UUID, as
+/// PlaylistCollaborationTokenObserver sets it.
+#[factory(PlaylistCollaborationToken)]
+pub struct PlaylistCollaborationTokenFactory;
+
+impl PlaylistCollaborationTokenFactory {
+    fn definition(_: &mut Faker) -> impl IntoCreate<PlaylistCollaborationToken> {
+        create!(PlaylistCollaborationToken {
+            playlist: Playlist::factory(),
+            token: Uuid::generate(),
+            ..
+        })
     }
 }
 

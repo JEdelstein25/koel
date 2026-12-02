@@ -13,9 +13,10 @@
 
 use std::borrow::Cow;
 use std::fmt;
+use std::pin::Pin;
 
 use laravel::db::{AnyRow, Decode, Nullable, Value};
-use laravel::model::{Column, Draft, KeySource, Model, ModelKey};
+use laravel::model::{Column, Draft, FillValue, KeySource, Model, ModelKey};
 use laravel::time::civil::DateTime;
 use serde::{Deserialize, Serialize};
 
@@ -64,21 +65,21 @@ pub use acl::{
     AclPermission, AclRole, ModelHasPermission, ModelHasRole, Permission, PermissionHolder, Role, RoleHolder,
 };
 pub use agent_conversation::*;
-pub use album::Album;
-pub use artist::Artist;
+pub use album::{Album, AlbumFactory};
+pub use artist::{Artist, ArtistFactory};
 pub use audit::Audit;
-pub use duplicate_upload::DuplicateUpload;
+pub use duplicate_upload::{DuplicateUpload, DuplicateUploadFactory};
 pub use embed::*;
 pub use encyclopedia_cache::*;
 pub use favorite::*;
-pub use folder::Folder;
-pub use genre::Genre;
+pub use folder::{Folder, FolderFactory};
+pub use genre::{Genre, GenreFactory};
 pub use hidden_song::*;
 pub use interaction::*;
 pub use json_text::JsonText;
-pub use license::{License, LicenseInstance, LicenseMeta};
-pub use organization::Organization;
-pub use passkey::Passkey;
+pub use license::{License, LicenseFactory, LicenseInstance, LicenseMeta};
+pub use organization::{Organization, OrganizationFactory};
+pub use passkey::{Passkey, PasskeyFactory};
 pub use password_reset::PasswordReset;
 pub use personal_access_token::PersonalAccessToken;
 pub use play::*;
@@ -93,13 +94,13 @@ pub use queue_state::*;
 pub use radio_station::*;
 pub use rating::*;
 pub use scanned_file::ScannedFile;
-pub use setting::Setting;
+pub use setting::{Setting, SettingFactory};
 pub use smart_playlist::*;
-pub use song::Song;
-pub use song_analysis::SongAnalysis;
-pub use theme::{Theme, ThemeProperties};
-pub use transcode::Transcode;
-pub use user::User;
+pub use song::{Song, SongFactory};
+pub use song_analysis::{SongAnalysis, SongAnalysisFactory};
+pub use theme::{Theme, ThemeFactory, ThemeProperties};
+pub use transcode::{Transcode, TranscodeFactory};
+pub use user::{User, UserFactory};
 pub use user_preferences::UserPreferences;
 
 /// The current time the way PHP stores it: UTC, in whole seconds.
@@ -124,6 +125,60 @@ pub(crate) fn stamp_new<M: Model>(
     }
     if draft.get(updated).is_none_or(Option::is_none) {
         draft.set(updated, Some(now));
+    }
+}
+
+/// A column value that resolves when the row is created, such as the key of a song a factory
+/// creates first for a column that isn't a `#[belongs_to]` relation.
+pub struct Later<T>(Pin<Box<dyn Future<Output = laravel::Result<T>> + Send>>);
+
+impl<T> Later<T> {
+    pub fn new(value: impl Future<Output = laravel::Result<T>> + Send + 'static) -> Self {
+        Self(Box::pin(value))
+    }
+}
+
+impl<T: Send + 'static> FillValue<T> for Later<T> {
+    fn fill(self) -> impl Future<Output = laravel::Result<T>> + Send + 'static {
+        self.0
+    }
+}
+
+/// Fake values the factories use that `Faker` doesn't make.
+pub mod fake {
+    use laravel::model::Faker;
+
+    /// An MD5-like hash: 32 lowercase hex digits.
+    pub fn md5(fake: &mut Faker) -> String {
+        (0..32)
+            .map(|_| char::from_digit(fake.number(0..16u32), 16).expect("a hex digit"))
+            .collect()
+    }
+
+    pub fn year(fake: &mut Faker) -> i32 {
+        fake.number(1970..=2026)
+    }
+
+    /// A CSS hex color, such as `#1a2b3c`.
+    pub fn hex_color(fake: &mut Faker) -> String {
+        format!("#{:06x}", fake.number(0..=0xff_ffffu32))
+    }
+
+    pub fn color_name(fake: &mut Faker) -> String {
+        const COLORS: [&str; 12] = [
+            "Aqua", "Black", "Blue", "Fuchsia", "Gray", "Green", "Lime", "Maroon", "Navy", "Olive", "Purple", "Teal",
+        ];
+        (*fake.pick(&COLORS)).to_owned()
+    }
+
+    /// A float in `range` with `decimals` digits after the point, as Faker's `randomFloat`.
+    pub fn float(fake: &mut Faker, range: std::ops::RangeInclusive<f64>, decimals: i32) -> f64 {
+        let factor = 10f64.powi(decimals);
+        (fake.float(range) * factor).round() / factor
+    }
+
+    pub fn image_url(fake: &mut Faker) -> String {
+        format!("{}/{}.png", fake.url().trim_end_matches('/'), fake.alphanumeric(8))
     }
 }
 

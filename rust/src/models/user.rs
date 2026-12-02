@@ -1,12 +1,14 @@
 use laravel::crypt::Encrypted;
 use laravel::db::Builder;
 use laravel::hash::PasswordHash;
-use laravel::model::{BelongsTo, Changes, Draft, HasMany, Hooks, MorphToMany, model};
+use laravel::model::{
+    BelongsTo, Changes, Draft, Faker, HasMany, Hooks, IntoCreate, MorphToMany, create, factory, model,
+};
 use laravel::time::civil::DateTime;
 
 use crate::helpers::{TestableIdentifier, Uuid};
 use crate::models::{
-    AclPermission, AclRole, ModelHasPermission, ModelHasRole, Organization, Passkey, Permission, Role, Theme,
+    AclPermission, AclRole, Later, ModelHasPermission, ModelHasRole, Organization, Passkey, Permission, Role, Theme,
     UserPreferences, now,
 };
 
@@ -201,6 +203,55 @@ impl User {
 
     pub async fn should_include_public_media(&self) -> laravel::Result<bool> {
         Ok(self.is_guest().await? || self.decoded_preferences()?.include_public_media)
+    }
+}
+
+/// database/factories/UserFactory.php. The password is `secret`, and the user belongs to the
+/// default organization.
+#[factory(User)]
+pub struct UserFactory;
+
+impl UserFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<User> {
+        let preferences = UserPreferences {
+            lastfm_session_key: Some(fake.alphanumeric(16)),
+            ..UserPreferences::default()
+        };
+
+        create!(User {
+            name: fake.name(),
+            email: fake.unique().email(),
+            password: "secret",
+            preferences: preferences.to_column().expect("the preferences encrypt"),
+            remember_token: fake.alphanumeric(10),
+            organization_id: Later::new(async { Ok(Organization::default_organization().await?.id) }),
+            ..
+        })
+    }
+
+    pub fn admin(self) -> Self {
+        self.with_role(Role::Admin)
+    }
+
+    pub fn manager(self) -> Self {
+        self.with_role(Role::Manager)
+    }
+
+    pub fn guest(self) -> Self {
+        self.with_role(Role::Guest)
+    }
+
+    /// Invited by a new admin and yet to accept.
+    pub fn prospect(self) -> Self {
+        self.state(|user, fake| {
+            user.invitation_token(fake.alphanumeric(16))
+                .invited_at(now())
+                .invited_by(User::factory().admin())
+        })
+    }
+
+    fn with_role(self, role: Role) -> Self {
+        self.after_creating(move |user| async move { user.sync_role(role).await })
     }
 }
 

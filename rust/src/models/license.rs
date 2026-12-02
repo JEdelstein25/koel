@@ -1,5 +1,5 @@
 use laravel::crypt::Encrypted;
-use laravel::model::{Changes, Draft, Hooks, model};
+use laravel::model::{Changes, Draft, Faker, Hooks, IntoCreate, create, factory, model};
 use laravel::time::civil::DateTime;
 use serde_json::{Value, json};
 
@@ -40,6 +40,35 @@ impl License {
     /// When the license was activated.
     pub fn activated_at(&self) -> Option<DateTime> {
         self.decoded_instance().map(|instance| instance.created_at)
+    }
+}
+
+/// database/factories/LicenseFactory.php: an activated license that doesn't expire. The key is a
+/// UUID.
+#[factory(License)]
+pub struct LicenseFactory;
+
+impl LicenseFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<License> {
+        let instance = LicenseInstance {
+            id: fake.uuid().to_string(),
+            name: "Koel Plus".into(),
+            created_at: now(),
+        };
+        let meta = LicenseMeta {
+            customer_id: fake.uuid().to_string(),
+            customer_name: fake.name(),
+            customer_email: fake.email(),
+        };
+
+        create!(License {
+            key: SerializedString(fake.uuid().to_string()),
+            hash: fake.alphanumeric(32),
+            instance: instance.to_column(),
+            meta: meta.to_column(),
+            expires_at: None::<DateTime>,
+            ..
+        })
     }
 }
 

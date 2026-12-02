@@ -1,10 +1,12 @@
 use std::sync::LazyLock;
 
-use laravel::model::{BelongsTo, BelongsToMany, Changes, Draft, HasOne, Hooks, model};
+use laravel::model::{
+    BelongsTo, BelongsToMany, Changes, Draft, Faker, HasOne, Hooks, IntoCreate, create, factory, model,
+};
 use laravel::time::civil::DateTime;
 use regex::Regex;
 
-use super::{Album, Artist, Folder, Genre, SongAnalysis, Transcode, UlidKey, UuidKey};
+use super::{Album, Artist, Folder, Genre, Podcast, SongAnalysis, Transcode, UlidKey, User, UuidKey, fake};
 use crate::enums::{PlayableType, SongStorageType};
 use crate::helpers::{html_entity_decode, php, simple_hash, sort_title};
 use crate::values::{EpisodeMetadata, SongStorageMetadata};
@@ -64,12 +66,16 @@ pub struct Song {
     #[serde(rename = "updated_at")]
     pub updated: Option<DateTime>,
 
+    #[belongs_to(foreign_key = "owner_id")]
+    pub owner: BelongsTo<Option<User>>,
     #[belongs_to]
     pub artist: BelongsTo<Option<Artist>>,
     #[belongs_to]
     pub album: BelongsTo<Option<Album>>,
     #[belongs_to]
     pub folder: BelongsTo<Option<Folder>>,
+    #[belongs_to]
+    pub podcast: BelongsTo<Option<Podcast>>,
     #[belongs_to_many]
     pub genres: BelongsToMany<Genre>,
     #[has_one]
@@ -155,9 +161,98 @@ fn basename(path: &str) -> &str {
     path.trim_end_matches('/').rsplit('/').next().unwrap_or_default()
 }
 
+/// database/factories/SongFactory.php. `album_name`, `artist_id`, `artist_name` and `owner_id`
+/// come from the album unless the create sets them; the `creating` hook fills them.
+#[factory(Song)]
+pub struct SongFactory;
+
+impl SongFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Song> {
+        let path = format!("/tmp/{}.mp3", fake.alphanumeric(23));
+
+        create!(Song {
+            album: Album::factory(),
+            raw_title: fake.sentence(),
+            length: fake::float(fake, 10.0..=500.0, 2),
+            track: fake.number(1..=20),
+            disc: fake.number(1..=5),
+            raw_lyrics: fake.paragraph(),
+            path,
+            year: fake::year(fake),
+            is_public: true,
+            hash: fake::md5(fake),
+            mtime: laravel::now().timestamp().as_second(),
+            mime_type: "audio/mpeg",
+            file_size: fake.number(4_000_000..=10_000_000i64),
+            ..
+        })
+    }
+
+    pub fn public(self) -> Self {
+        self.state(|song, _| song.is_public(true))
+    }
+
+    pub fn private(self) -> Self {
+        self.state(|song, _| song.is_public(false))
+    }
+
+    /// An episode of a new podcast.
+    pub fn as_episode(self) -> Self {
+        self.state(|song, fake| {
+            let metadata = EpisodeMetadata {
+                link: Some(fake.url()),
+                description: Some(fake.paragraph()),
+                duration: Some(fake.number(10..=500)),
+                image: Some(fake::image_url(fake)),
+                ..EpisodeMetadata::default()
+            };
+
+            song.podcast(Podcast::factory())
+                .episode_metadata(metadata)
+                .is_public(true)
+                .artist_id(None::<UlidKey>)
+                .owner_id(None::<i64>)
+                .album_id(None::<UlidKey>)
+                .path(fake.url())
+                .raw_lyrics("")
+                .track(None::<i32>)
+                .disc(0)
+                .year(None::<i32>)
+                .mime_type(None::<String>)
+                .file_size(None::<i64>)
+        })
+    }
+}
+
 impl Hooks for Song {
     async fn creating(song: &mut Draft<Self>) -> laravel::Result<()> {
         super::stamp_new(song, Self::created, Self::updated);
+
+        // The album's names, artist and owner, for a create that names the album but not them, as
+        // factories do.
+        let unset = [
+            song.get(Self::album_name).is_none(),
+            song.get(Self::artist_id).is_none(),
+            song.get(Self::artist_name).is_none(),
+            song.get(Self::owner_id).is_none(),
+        ];
+        if unset.contains(&true)
+            && let Some(Some(album_id)) = song.get(Self::album_id).cloned()
+            && let Some(album) = Album::find(album_id).await?
+        {
+            if unset[0] {
+                song.set(Self::album_name, Some(album.name()));
+            }
+            if unset[1] {
+                song.set(Self::artist_id, album.artist_id.clone());
+            }
+            if unset[2] {
+                song.set(Self::artist_name, album.artist_name.clone());
+            }
+            if unset[3] {
+                song.set(Self::owner_id, album.user_id);
+            }
+        }
 
         if let Some(path) = song.get(Self::path).cloned() {
             song.set(Self::path_hash, Some(simple_hash(Some(&path))));
