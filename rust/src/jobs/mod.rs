@@ -6,6 +6,7 @@
 //! Jobs that fail for good land in PHP's `failed_jobs` table.
 
 mod album_covers;
+mod analyze_song_audio;
 pub mod database;
 mod delete_podcast_if_no_subscribers;
 mod delete_song_files;
@@ -14,6 +15,7 @@ mod run_command;
 mod scrobble;
 
 pub use album_covers::{GenerateAlbumSmallCover, GenerateAlbumThumbnail};
+pub use analyze_song_audio::AnalyzeSongAudio;
 pub use delete_podcast_if_no_subscribers::DeletePodcastIfNoSubscribers;
 pub use delete_song_files::DeleteSongFiles;
 pub use extract_song_folder_structure::ExtractSongFolderStructure;
