@@ -3,7 +3,7 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use app::http::auth::ApiToken;
 use app::models::User;
@@ -12,6 +12,7 @@ use laravel::auth::Authenticate;
 use laravel::config::opentelemetry::Sampler;
 use laravel::testing::prelude::*;
 use serde_json::Value;
+use tracing::Dispatch;
 use tracing::subscriber::DefaultGuard;
 use tracing_subscriber::layer::SubscriberExt;
 
@@ -116,9 +117,18 @@ fn app_with(env: &[(&str, &str)]) -> Application {
 /// Sends the thread's log lines to the app's Sentry layer until the guard drops, as `main` installs
 /// it for the whole process.
 fn report_to_sentry(app: &Application) -> DefaultGuard {
-    let layer = app::error_reporting::layer(app.config()).expect("a DSN");
+    // `tracing` caches each callsite's interest for every thread, and while only one thread has a
+    // subscriber of its own it asks that thread's alone: a test thread without one that reaches the
+    // framework's request and error lines first would turn them off here too. A second subscriber,
+    // which stays idle, makes it ask every subscriber...
+    static ASK_EVERY_SUBSCRIBER: OnceLock<Dispatch> = OnceLock::new();
+    ASK_EVERY_SUBSCRIBER.get_or_init(|| Dispatch::new(tracing_subscriber::registry()));
 
-    tracing::subscriber::set_default(tracing_subscriber::registry().with(layer))
+    let layer = app::error_reporting::layer(app.config()).expect("a DSN");
+    let guard = tracing::subscriber::set_default(tracing_subscriber::registry().with(layer));
+    tracing::callsite::rebuild_interest_cache();
+
+    guard
 }
 
 async fn signed_in(app: &Application) -> (i64, String) {
@@ -207,6 +217,42 @@ async fn without_a_dsn_nothing_is_sent() {
 
     app.get("/api/test/panics").await.assert_status(500);
     assert!(sentry.requests().is_empty(), "{:#?}", sentry.requests());
+}
+
+/// An app given `SENTRY_LARAVEL_DSN`'s raw value as `main` gives it.
+fn app_with_laravel_dsn(laravel_dsn: &str, env: &[(&str, &str)]) -> Application {
+    app::testing::configure()
+        .with_envs([("SENTRY_LARAVEL_DSN", laravel_dsn)])
+        .with_envs(env.iter().copied())
+        .with_envs(app::error_reporting::php_dsn_env(Some(laravel_dsn)))
+        .with_routing(|routing, _| {
+            routing.api(test_routes);
+        })
+        .create()
+}
+
+#[laravel::test]
+async fn a_blank_sentry_laravel_dsn_turns_reporting_off_even_with_sentry_dsn_set() {
+    let sentry = FakeSentry::start();
+    let dsn = sentry.dsn();
+
+    for blank in ["", "\"\"", "(empty)", "EMPTY"] {
+        let app = app_with_laravel_dsn(
+            blank,
+            &[("SENTRY_DSN", &dsn), ("SENTRY_TRACES_SAMPLE_RATE", "1"), ("OTEL_SDK_DISABLED", "false")],
+        );
+
+        assert!(app::error_reporting::layer(app.config()).is_none(), "{blank:?}");
+        assert_eq!(app.config().opentelemetry.endpoint, None, "{blank:?}");
+        app.get("/api/test/panics").await.assert_status(500);
+    }
+    assert!(sentry.requests().is_empty(), "{:#?}", sentry.requests());
+
+    // PHP reads `null` as no value, so `SENTRY_DSN` still counts...
+    let app = app_with_laravel_dsn("null", &[("SENTRY_DSN", &dsn)]);
+    let _reporting = report_to_sentry(&app);
+    app.get("/api/test/panics").await.assert_status(500);
+    assert_eq!(sentry.requests().len(), 1);
 }
 
 #[laravel::test]

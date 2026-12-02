@@ -21,10 +21,9 @@ pub struct Sentry {
     pub traces_sample_rate: Option<f64>,
 }
 
-/// PHP's `env('SENTRY_LARAVEL_DSN', env('SENTRY_DSN'))`, except that an empty `SENTRY_LARAVEL_DSN`,
-/// as .env.example has, falls back to `SENTRY_DSN` instead of turning reporting off.
+/// PHP's `env('SENTRY_LARAVEL_DSN', env('SENTRY_DSN'))`. `SENTRY_LARAVEL_DSN` set but blank turns
+/// reporting off, as in PHP; [`crate::error_reporting::php_dsn_env`] sees to that.
 fn dsn(env: &Env) -> Option<String> {
     env.get::<String>("SENTRY_LARAVEL_DSN")
         .or_else(|| env.get("SENTRY_DSN"))
-        .filter(|dsn| dsn != "null")
 }

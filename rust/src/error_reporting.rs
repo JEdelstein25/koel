@@ -64,6 +64,28 @@ pub fn layer(config: &Config) -> Option<Box<dyn Layer<Registry> + Send + Sync>> 
     )
 }
 
+/// Blanks `SENTRY_DSN` when `laravel_dsn`, the raw value of `SENTRY_LARAVEL_DSN`, is set but blank,
+/// for the application's `with_envs`: PHP's `env('SENTRY_LARAVEL_DSN', env('SENTRY_DSN'))` is then
+/// `''`, which turns reporting off, so blanking it stops reporting even with `SENTRY_DSN` set.
+/// Laravel Rust's `Env::get` reads a blank variable as unset, so `main` passes the raw value.
+/// `null` stays a fallback, as PHP reads it as `null`.
+#[must_use]
+pub fn php_dsn_env(laravel_dsn: Option<&str>) -> Vec<(&'static str, String)> {
+    let Some(value) = laravel_dsn else {
+        return Vec::new();
+    };
+    let value = ['"', '\'']
+        .into_iter()
+        .find_map(|quote| value.strip_prefix(quote)?.strip_suffix(quote))
+        .unwrap_or(value);
+
+    if value.is_empty() || value.eq_ignore_ascii_case("empty") || value.eq_ignore_ascii_case("(empty)") {
+        vec![("SENTRY_DSN", String::new())]
+    } else {
+        Vec::new()
+    }
+}
+
 /// Exports traces to the DSN's project through Sentry's OTLP endpoint, keeping
 /// `SENTRY_TRACES_SAMPLE_RATE` of them, unless `OTEL_*` variables name an endpoint of their own or
 /// turn exporting off.
