@@ -167,6 +167,12 @@ CASES = [
          headers={"remote-user": "proxied@parity.test", "remote-preferred-name": "Proxied Pat"},
          rows={"users": ["password", "remember_token", "public_id", "id", "subsonic_api_key", "subsonic_api_key_hash"]}),
     page("/", "index/plus/proxy-auth/no-header", plus=True, env=PROXY_AUTH),
+    # logUserIn refuses a user pending deletion: AuthenticationException, which sends a browser to /.
+    Case("/", auth=None, name="index/plus/proxy-auth/pending-deletion", plus=True, env=PROXY_AUTH, write=True,
+         headers={"remote-user": "{{user.alice.email}}"}, compare="status", expect=302,
+         sql=["UPDATE users SET deletion_requested_at = '2026-01-01 00:00:00' WHERE email = '{{user.alice.email}}'"],
+         check=lambda a, b: [] if a.header("location") == b.header("location")
+         else [f"location: A {a.header('location')}, B {b.header('location')}"]),
     page("/", "index/community/proxy-auth", plus=False, env=PROXY_AUTH, headers={"remote-user": "{{user.alice.email}}"}),
 
     # Clean URLs: the fallback renders the app for any non-API path; off, it is koel's 404 page.

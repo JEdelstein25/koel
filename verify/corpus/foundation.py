@@ -8,11 +8,17 @@ import re
 
 from parity import RUST_FRAMEWORK_HEADERS, TICKETMASTER_ENV, Case, legacy_routes, same_length
 
+# Laravel Boost (a dev dependency) injects its browser logger into PHP's HTML pages in local development.
+BOOST_LOGGER = r'(?s)<script id="browser-logger-active">.*?</script>\s*'
+# The same, for pages only PHP injects it into: the pattern matches both sides' </head>.
+BOOST_HEAD = r'(?s)(<script id="browser-logger-active">.*?</script>\s*)?</head>'
+
 CASES = [
-    Case("/", auth=None, name="index page"),
-    Case("/remote", auth=None, name="remote page"),
-    Case("/manifest.json", auth=None, name="manifest"),
-    Case("/manifest-remote.json", auth=None, name="remote manifest"),
+    # Rust serves the pages and manifests (#195): byte for byte, without the frameworks' headers.
+    Case("/", auth=None, name="index page", scrub=[BOOST_HEAD], ignore_headers=RUST_FRAMEWORK_HEADERS),
+    Case("/remote", auth=None, name="remote page", scrub=[BOOST_HEAD], ignore_headers=RUST_FRAMEWORK_HEADERS),
+    Case("/manifest.json", auth=None, name="manifest", ignore_headers=RUST_FRAMEWORK_HEADERS),
+    Case("/manifest-remote.json", auth=None, name="remote manifest", ignore_headers=RUST_FRAMEWORK_HEADERS),
     Case("/api/ping", auth=None, name="api ping"),
     Case("/up", auth=None, name="health check", known_diff="Laravel Rust's /up health route; PHP has none"),
     # Rust serves GET api/me (#174), so --strict leaves out the headers only the frameworks differ in.
@@ -46,8 +52,6 @@ CASES = [
 # answers koel's 404 (run with and without --plus). An encoded slash and the other methods go to PHP. JSON 404s
 # and the 405 run as in production, since PHP's debug mode adds the trace.
 NO_DEBUG = {"APP_DEBUG": "false"}
-# Laravel Boost (a dev dependency) injects its browser logger into some of PHP's HTML pages.
-BOOST_LOGGER = r'(?s)<script id="browser-logger-active">.*?</script>\s*'
 CASES += [
     Case(f"/dropbox/authorize/{key}", method=method, auth=auth, headers=headers, env=env, compare="exact",
          ignore_headers=RUST_FRAMEWORK_HEADERS, scrub=[BOOST_LOGGER], name=f"dropbox/authorize/{name}/{auth or 'guest'}")
@@ -243,8 +247,12 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               "POST api/me/passkeys", "GET api/me/passkeys/confirmation-options",
               "POST api/me/passkeys/registration-options", "DELETE api/me/passkeys/{passkey}",
               # #160: equalizer presets.
-              "POST api/me/equalizer-presets", "DELETE api/me/equalizer-presets/{id}"]:
+              "POST api/me/equalizer-presets", "DELETE api/me/equalizer-presets/{id}",
+              # #195: the pages that boot the Vue app and their manifests.
+              "GET /", "GET remote", "GET manifest.json", "GET manifest-remote.json"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
+for route in ["GET /", "GET remote"]:
+    OVERRIDES[route]["scrub"] = [BOOST_HEAD]
 
 
 def route_case(route: dict, auth: str | None) -> Case:

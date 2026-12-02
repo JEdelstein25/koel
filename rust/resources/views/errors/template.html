@@ -1,7 +1,8 @@
+{# resources/views/errors/template.blade.php: koel's error page, which 404.html and 503.html extend. -#}
 <!DOCTYPE html>
 <html>
 <head>
-    <title>{title}</title>
+    <title>{% block title %}{% endblock %}</title>
     <style>
         html, body {
             height: 100%;
@@ -38,9 +39,10 @@
 <body>
 <div class="container">
     <div class="content">
-        <div class="title">{title}</div>
-        <div class="details">{details}</div>
+        <div class="title">{{ self.title() }}</div>
+        <div class="details">{% block details %}{% endblock %}</div>
     </div>
 </div>
 </body>
 </html>
+

@@ -1,0 +1,41 @@
+{
+  "_shared-A1.js": {
+    "file": "assets/shared-A1.js",
+    "name": "shared",
+    "imports": ["_runtime-B2.js"],
+    "css": ["assets/shared-C3.css"]
+  },
+  "_runtime-B2.js": {
+    "file": "assets/runtime-B2.js",
+    "name": "runtime",
+    "imports": ["_shared-A1.js"]
+  },
+  "_helpers-D4.js": {
+    "file": "assets/helpers-D4.js",
+    "name": "helpers",
+    "imports": ["_runtime-B2.js"],
+    "css": ["assets/helpers-E5.css", "assets/shared-C3.css"]
+  },
+  "_lazy-F6.js": {
+    "file": "assets/lazy-F6.js",
+    "name": "lazy",
+    "css": ["assets/lazy-G7.css"]
+  },
+  "resources/assets/js/app.ts": {
+    "file": "assets/app-H8.js",
+    "name": "app",
+    "src": "resources/assets/js/app.ts",
+    "isEntry": true,
+    "imports": ["_shared-A1.js", "_helpers-D4.js"],
+    "dynamicImports": ["_lazy-F6.js"],
+    "css": ["assets/app-I9.css"]
+  },
+  "resources/assets/js/remote/app.ts": {
+    "file": "assets/remote-J1.js",
+    "name": "remote",
+    "src": "resources/assets/js/remote/app.ts",
+    "isEntry": true,
+    "imports": ["_runtime-B2.js"],
+    "css": ["assets/remote-K2.css"]
+  }
+}

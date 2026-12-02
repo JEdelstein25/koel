@@ -1,0 +1,38 @@
+{# resources/views/base.blade.php: the page that boots the Vue app (index and remote). Every value is markup
+   the handler escaped as Blade does, and the whitespace is Blade's output, byte for byte. -#}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title>{{ title }}</title>
+
+    <meta name="description" content="Music streaming solution that works.">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="mobile-web-app-capable" content="yes">
+
+    <meta name="theme-color" content="#111111">
+    <meta name="msapplication-navbutton-color" content="#111111">
+
+    <link rel="stylesheet" href="{{ layer_order_css }}">
+
+    <link rel="manifest" crossorigin="use-credentials" href="{{ manifest }}" />
+    <meta name="msapplication-config" content="{{ browserconfig }}" />
+    <link rel="icon" type="image/x-icon" href="{{ favicon }}" />
+    <link rel="icon" href="{{ icon }}">
+    <link rel="apple-touch-icon" href="{{ icon }}">
+
+    <script>
+        // Work around for "global is not defined" error with local-storage.js
+        window.global = window
+    </script>
+</head>
+<body class="text-k-fg-70">
+<div id="app"></div>
+
+<script>
+        window.KOEL = {{ koel_globals }};
+</script>
+
+{% block scripts %}{% endblock %}</body>
+</html>
+

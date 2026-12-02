@@ -50,11 +50,16 @@ pub fn static_url(name: Option<&str>) -> String {
         return format!("{cdn_url}/{}", php::trim(name.trim_start_matches('/')));
     }
 
-    php::trim(&asset(name, koel.asset_url.as_deref())).to_owned()
+    php::trim(&asset_under(name, koel.asset_url.as_deref())).to_owned()
 }
 
-/// Laravel's `asset()`: a full URL comes back unchanged, and a path joins the asset root.
-fn asset(path: &str, asset_url: Option<&str>) -> String {
+/// Laravel's `asset()`: a full URL comes back unchanged, and a path joins the asset root
+/// (`ASSET_URL`, else the URL the request came in on).
+pub fn asset(path: &str) -> String {
+    asset_under(path, laravel::config().section::<Koel>().asset_url.as_deref())
+}
+
+fn asset_under(path: &str, asset_url: Option<&str>) -> String {
     if is_valid_url(path) {
         return path.to_owned();
     }
@@ -480,6 +485,37 @@ pub fn find_ffmpeg_path() -> Option<PathBuf> {
             path.metadata()
                 .is_ok_and(|file| file.is_file() && file.permissions().mode() & 0o111 != 0)
         })
+}
+
+/// Blade's `@json`: PHP's `json_encode` with `JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP |
+/// JSON_HEX_QUOT`, so the JSON can't end the `<script>` it is written into.
+pub fn blade_json(value: &serde_json::Value) -> String {
+    let json = json_encode(value);
+    let mut out = String::with_capacity(json.len());
+    let mut in_string = false;
+    let mut characters = json.chars();
+    while let Some(character) = characters.next() {
+        match character {
+            '"' => {
+                in_string = !in_string;
+                out.push('"');
+            }
+            '\\' if in_string => match characters.next() {
+                Some('"') => out.push_str("\\u0022"),
+                Some(escaped) => {
+                    out.push('\\');
+                    out.push(escaped);
+                }
+                None => out.push('\\'),
+            },
+            '<' if in_string => out.push_str("\\u003C"),
+            '>' if in_string => out.push_str("\\u003E"),
+            '&' if in_string => out.push_str("\\u0026"),
+            '\'' if in_string => out.push_str("\\u0027"),
+            character => out.push(character),
+        }
+    }
+    out
 }
 
 /// PHP's `json_encode($value)` with its default flags, which is how Eloquent's JSON casts write a

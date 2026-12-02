@@ -484,8 +484,9 @@ async fn looking_up_and_accepting_an_invitation(app: Application) -> laravel::Re
     assert!(accepted.invitation_accepted_at.is_some());
     assert!(password_is(&accepted, "SuperSecretPassword").await?);
 
-    // The token works once.
+    // The token works once. (A browser gets koel's 404 page with the message, as from PHP.)
     app.get(format!("/api/invitations?token={token}"))
+        .header("accept", "application/json")
         .await
         .assert_not_found()
         .assert_json(json!({ "message": "The invitation token is invalid." }));

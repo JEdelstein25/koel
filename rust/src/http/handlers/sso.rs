@@ -59,36 +59,9 @@ async fn callback(provider: Provider, request: &Request) -> laravel::Result<Resp
     let user = user_service::create_or_update_user_from_sso(sso_user).await?;
     let login_response = auth::log_user_in_or_start_two_factor_challenge(&user).await?;
 
-    Ok(view("sso-callback", json!({ "login_response": blade_json(&login_response) })).into_response())
-}
-
-/// Blade's `@json`: PHP's `json_encode` with `JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP |
-/// JSON_HEX_QUOT`, so the JSON can't end the `<script>` it is written into.
-fn blade_json(value: &serde_json::Value) -> String {
-    let json = crate::helpers::json_encode(value);
-    let mut out = String::with_capacity(json.len());
-    let mut in_string = false;
-    let mut characters = json.chars();
-    while let Some(character) = characters.next() {
-        match character {
-            '"' => {
-                in_string = !in_string;
-                out.push('"');
-            }
-            '\\' if in_string => match characters.next() {
-                Some('"') => out.push_str("\\u0022"),
-                Some(escaped) => {
-                    out.push('\\');
-                    out.push(escaped);
-                }
-                None => out.push('\\'),
-            },
-            '<' if in_string => out.push_str("\\u003C"),
-            '>' if in_string => out.push_str("\\u003E"),
-            '&' if in_string => out.push_str("\\u0026"),
-            '\'' if in_string => out.push_str("\\u0027"),
-            character => out.push(character),
-        }
-    }
-    out
+    Ok(view(
+        "sso-callback",
+        json!({ "login_response": crate::helpers::blade_json(&login_response) }),
+    )
+    .into_response())
 }

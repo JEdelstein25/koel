@@ -1,0 +1,8 @@
+{# resources/views/index.blade.php, rendered by app::http::handlers::app_shell::render_index. Every value is
+   markup the handler escaped as Blade does. The whitespace is Blade's output, byte for byte. -#}
+{% extends "base" %}
+{% block scripts %}    <script>
+                Object.assign(window.KOEL, {{ extra_globals }});
+
+        {{ session_global }}    </script>
+    {{ vite }}{% endblock %}

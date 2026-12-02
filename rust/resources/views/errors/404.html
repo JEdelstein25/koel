@@ -1,0 +1,5 @@
+{# resources/views/errors/404.blade.php, with the error's message as the details (`details`, markup escaped as
+   Blade does; app::http::errors renders it). Laravel Rust's own render of this view has no details. -#}
+{% extends "errors.template" %}
+{% block title %}Not Found{% endblock %}
+{% block details %}{% if details is defined %}{{ details }}{% endif %}{% endblock %}

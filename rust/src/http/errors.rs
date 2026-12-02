@@ -69,6 +69,19 @@ fn respond(mut response: Response, error: &laravel::Error, request: &Request, de
         return not_found_page(&message);
     }
 
+    // Any other `404` or `503` a browser gets is koel's error page, as PHP renders every HTTP
+    // exception with its status's view. An `abort`'s message is the 404's details.
+    if !expects_json(request) && matches!(status, StatusCode::NOT_FOUND | StatusCode::SERVICE_UNAVAILABLE) {
+        let message = if error.type_name().ends_with("::HttpError") {
+            abort_message(error, status)
+        } else {
+            String::new()
+        };
+        if let Ok(page) = koel_error_page(status, &message) {
+            return page;
+        }
+    }
+
     if error.is::<TooManyAttempts>()
         || error
             .chain()
@@ -106,13 +119,7 @@ fn respond(mut response: Response, error: &laravel::Error, request: &Request, de
     // An `abort`'s message is its own, so it renders here. That covers errors from global middleware,
     // which Laravel Rust renders after every middleware has run...
     let message = if error.type_name().ends_with("::HttpError") {
-        let message = error.chain().last().map(ToString::to_string).unwrap_or_default();
-        // PHP's `abort(404)` has an empty message where Laravel Rust's has the status's reason...
-        Some(if Some(message.as_str()) == status.canonical_reason() {
-            String::new()
-        } else {
-            message
-        })
+        Some(abort_message(error, status))
     } else if status.is_server_error() && !debug {
         Some("Server Error".to_owned())
     } else {
@@ -132,19 +139,26 @@ fn respond(mut response: Response, error: &laravel::Error, request: &Request, de
     response
 }
 
-/// The page PHP renders for a `404` that a browser opened: koel's errors/404.blade.php, which
-/// shows the error's message. It isn't in `resources/views/errors`, where Laravel Rust would render
-/// it for every `404` with the status's reason instead of the message (#195 decides those).
+/// The page PHP renders for a `404` that a browser opened: koel's errors/404 view, which shows the
+/// error's message.
 pub fn not_found_page(message: &str) -> Response {
-    let page = include_str!("../../resources/koel-errors/404.html")
-        .replace("{title}", "Not Found")
-        .replace("{details}", &html_escape(message));
+    koel_error_page(StatusCode::NOT_FOUND, message).expect("errors.404 renders")
+}
 
-    Response::new((
-        StatusCode::NOT_FOUND,
+/// koel's error page (errors/template), which PHP renders for a `404` or `503` that a browser
+/// opened: the 404 shows the error's message, the 503 a fixed text. Laravel Rust would render the
+/// views with the status's reason as the message, so [`respond`] renders them instead.
+fn koel_error_page(status: StatusCode, message: &str) -> laravel::Result<Response> {
+    let name = format!("errors.{}", status.as_u16());
+    let page = laravel::view::view(name.as_str(), ())
+        .with_html("details", laravel::view::Html::raw(html_escape(message)))
+        .render()?;
+
+    Ok(Response::new((
+        status,
         [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
-        page,
-    ))
+        page.into_string(),
+    )))
 }
 
 /// The context that marks [`route_model_not_found`]'s error.
@@ -197,6 +211,18 @@ pub fn abort(request: &Request, code: u16) -> laravel::Result<Response> {
     Err(laravel::abort(code))
 }
 
+/// An `abort`'s message. PHP's `abort(404)` has an empty message where Laravel Rust's has the
+/// status's reason.
+fn abort_message(error: &laravel::Error, status: StatusCode) -> String {
+    let message = error.chain().last().map(ToString::to_string).unwrap_or_default();
+
+    if Some(message.as_str()) == status.canonical_reason() {
+        String::new()
+    } else {
+        message
+    }
+}
+
 /// `ModelNotFoundException::setModel`'s message.
 fn model_not_found_message(model: &str, id: &str) -> String {
     if id.is_empty() {
@@ -212,7 +238,7 @@ pub fn unauthorized_page() -> Response {
 }
 
 /// Blade's `e()`: `htmlspecialchars` with `ENT_QUOTES`.
-fn html_escape(text: &str) -> String {
+pub(crate) fn html_escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")

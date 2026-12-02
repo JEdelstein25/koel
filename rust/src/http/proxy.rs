@@ -102,6 +102,10 @@ const SERVED_BY_RUST: &[(&str, &[Method])] = &[
     ("/api/lastfm/authorization-url", &[Method::GET]),
     ("/api/lastfm/session-key", &[Method::POST]),
     ("/api/lastfm/disconnect", &[Method::DELETE]),
+    ("/", &[Method::GET]),
+    ("/remote", &[Method::GET]),
+    ("/manifest.json", &[Method::GET]),
+    ("/manifest-remote.json", &[Method::GET]),
     ("/lastfm/callback", &[Method::GET]),
     ("/auth/google/redirect", &[Method::GET]),
     ("/auth/google/callback", &[Method::GET]),
@@ -269,7 +273,7 @@ fn is_lowercase_uuid(value: &str) -> bool {
 }
 
 // The raw request, not `Request`, whose extractor would read the body into memory first...
-async fn proxy(request: axum::extract::Request) -> Response {
+pub(crate) async fn proxy(request: axum::extract::Request) -> Response {
     forward(Request::from_http(request)).await
 }
 

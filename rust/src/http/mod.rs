@@ -13,6 +13,7 @@ pub mod proxy;
 pub mod resources;
 pub mod subsonic;
 pub mod validation;
+pub mod vite;
 
 use crate::config::koel::Koel;
 

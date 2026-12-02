@@ -71,3 +71,21 @@ fn bracket_ipv6(host: String) -> String {
         host
     }
 }
+
+/// The broadcasting settings the pages hand the Vue app (base.blade.php's `window.KOEL.pusher`
+/// and `reverb`), as config/broadcasting.php reads them.
+#[derive(Clone, Debug, laravel::config::Section)]
+pub struct ClientBroadcasting {
+    #[env("PUSHER_APP_KEY")]
+    pub pusher_key: Option<String>,
+    #[env("PUSHER_APP_CLUSTER")]
+    pub pusher_cluster: Option<String>,
+    #[env("REVERB_APP_KEY")]
+    pub reverb_key: Option<String>,
+    #[env("REVERB_HOST")]
+    pub reverb_host: Option<String>,
+    #[env("REVERB_PORT", default = "443")]
+    pub reverb_port: String,
+    #[env("REVERB_SCHEME", default = "https")]
+    pub reverb_scheme: String,
+}

@@ -2,6 +2,7 @@
 
 pub mod ai_settings;
 pub mod albums;
+pub mod app_shell;
 pub mod artist_events;
 pub mod artists;
 pub mod auth;
