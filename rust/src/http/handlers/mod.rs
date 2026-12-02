@@ -1,0 +1,3 @@
+//! The handlers of the routes Rust serves, one module per PHP controller group.
+
+pub mod lastfm;

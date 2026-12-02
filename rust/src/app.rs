@@ -10,6 +10,7 @@ pub fn configure() -> ApplicationBuilder {
         .with_routing(|routing, _| {
             routing
                 .api(routes::api::routes)
+                .routes(routes::web::routes)
                 .routes(http::proxy::routes)
                 .health("/up");
         })

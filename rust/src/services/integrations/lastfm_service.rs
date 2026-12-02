@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use crate::cache::ENCYCLOPEDIA;
 use crate::config::integrations::Lastfm;
-use crate::helpers::{base_url, cache_key, php};
+use crate::helpers::{cache_key, php};
 use crate::http::integrations::lastfm::{self, LastfmConnector, LastfmRequest};
 use crate::models::{Album, Artist, Song, User};
 use crate::values::{AlbumInformation, ArtistInformation};
@@ -219,10 +219,11 @@ pub async fn set_user_session_key(user: &mut User, session_key: Option<&str>) ->
 /// Fails when the state can't be cached.
 pub async fn get_authorization_url(user: &User) -> laravel::Result<String> {
     let state = laravel::str::random(40);
-    cache::put(&cache_key(&[&"lastfm connect state", &state]), user.id, 10.minutes()).await?;
+    let state_key = cache_key(&[&"lastfm connect state", &state]);
+    cache::put(&state_key, user.id, 10.minutes()).await?;
 
     let key = laravel::config().section::<Lastfm>().key.clone().unwrap_or_default();
-    let callback = format!("{}lastfm/callback?state={state}", base_url());
+    let callback = format!("{}?state={state}", crate::http::url("/lastfm/callback"));
 
     Ok(authorization_url(&key, &callback))
 }
@@ -243,7 +244,8 @@ pub fn authorization_url(key: &str, callback: &str) -> String {
 ///
 /// Fails when the cache or database can't be read.
 pub async fn pull_user_from_connect_state(state: &str) -> laravel::Result<Option<User>> {
-    let Some(user_id) = cache::pull::<i64>(&cache_key(&[&"lastfm connect state", &state])).await? else {
+    let state_key = cache_key(&[&"lastfm connect state", &state]);
+    let Some(user_id) = cache::pull::<i64>(&state_key).await? else {
         return Ok(None);
     };
 

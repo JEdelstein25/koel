@@ -60,6 +60,10 @@ DB_NAME = "koel_parity"
 # Headers whose values change on every response. Set-Cookie keeps its name and attributes, not its value.
 VOLATILE_HEADERS = {"date", "host", "x-request-id", "set-cookie", "connection", "keep-alive"}
 # Headers compared in the default modes.
+# Headers only the frameworks differ in, which --strict leaves out on routes Rust serves (their cases' ignore_headers):
+# Rust sends Content-Length and CORS's Vary, PHP's dev server X-Powered-By, and PHP's web group its session and XSRF
+# cookies, which Rust's web routes don't set (rust/src/routes/web.rs). Bodies stay byte-exact.
+RUST_FRAMEWORK_HEADERS = ["content-length", "vary", "x-powered-by", "set-cookie"]
 CORE_HEADERS = ["content-type", "location", "content-disposition", "content-range", "accept-ranges",
                 "content-encoding", "www-authenticate", "allow", "cache-control"]
 BYTE_HEADERS = CORE_HEADERS + ["content-length", "etag", "last-modified"]
@@ -315,6 +319,8 @@ class Environment:
     def fingerprint(self) -> str:
         h = hashlib.sha256()
         h.update((ROOT / "seed.php").read_bytes())
+        for migration in sorted((RUST / "database" / "migrations").glob("*.rs")):
+            h.update(migration.name.encode() + migration.read_bytes())
         h.update(run(["git", "-C", str(LEGACY), "rev-parse", "HEAD"], capture=True).encode())
         h.update(f"{self.args.engine}-{self.mode}".encode())
         return h.hexdigest()
@@ -339,6 +345,9 @@ class Environment:
             run(["php", "artisan", "koel:scan", "--no-interaction"], env=env, cwd=LEGACY, capture=True)
             out = run(["php", str(ROOT / "seed.php")], env=env, cwd=LEGACY, capture=True)
             (self.state / "manifest.json").write_text(out.strip().splitlines()[-1])
+            # The Rust app's own tables (rust/database/migrations), such as its database cache store's, as a
+            # deployment adds them; the PHP side ignores them.
+            run(["cargo", "run", "-q", "--", "migrate", "--force"], env={**os.environ, **self.engine.rust_env()}, cwd=RUST)
             self.engine.snapshot()
             shutil.rmtree(self.state / "storage.snapshot", ignore_errors=True)
             shutil.copytree(self.storage, self.state / "storage.snapshot", symlinks=True)
@@ -744,10 +753,12 @@ def text_diff(a: list[str], b: list[str], label: str, limit: int = 60) -> str:
 
 
 def norm_headers(res: Response, names: list[str] | None, case: Case, location: str) -> list[str]:
-    skip = VOLATILE_HEADERS | {h.lower() for h in case.ignore_headers}
+    ignored = {h.lower() for h in case.ignore_headers}
+    skip = VOLATILE_HEADERS | ignored
     out = []
     for k, v in res.headers:
-        if names is None and k in skip and k != "set-cookie":
+        # Set-Cookie is volatile only in its value, unless the case ignores it outright...
+        if names is None and k in skip and (k != "set-cookie" or k in ignored):
             continue
         if names is not None and k not in names:
             continue

@@ -6,7 +6,7 @@ every legacy route (Subsonic endpoints included) as the admin and as a guest.
 
 import re
 
-from parity import Case, legacy_routes, same_length
+from parity import RUST_FRAMEWORK_HEADERS, Case, legacy_routes, same_length
 
 CASES = [
     Case("/", auth=None, name="index page"),
@@ -74,7 +74,13 @@ OVERRIDES: dict[str, dict] = {
     "GET auth/oidc/redirect": {"compare": "status"},
     "GET auth/oidc/callback": {"compare": "status"},
     "GET auth/google/callback": {"compare": "status"},
+    # Rust serves it (#129); its 501 runs as in production, since PHP's debug mode adds the trace to the JSON.
+    "GET api/lastfm/authorization-url/admin": {"env": {"APP_DEBUG": "false"}},
 }
+# Routes Rust serves aren't passed through, so --strict leaves out the headers only the frameworks differ in.
+for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key", "DELETE api/lastfm/disconnect",
+              "GET lastfm/callback"]:
+    OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 
 def route_case(route: dict, auth: str | None) -> Case:

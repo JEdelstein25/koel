@@ -55,6 +55,17 @@ fn respond(mut response: Response, error: &laravel::Error, request: &Request, de
         response.extensions_mut().insert(SkipBuildHeader);
     }
 
+    // PHP renders an `abort` as its status's error view even in debug mode, where Laravel Rust shows
+    // its debug page for a 5xx. Outside debug mode, Laravel Rust renders the same views itself...
+    if debug
+        && status.is_server_error()
+        && error.type_name().ends_with("::HttpError")
+        && !expects_json(request)
+        && let Some(page) = error_view(status)
+    {
+        return page;
+    }
+
     let is_json = response
         .headers()
         .get(header::CONTENT_TYPE)
@@ -96,6 +107,23 @@ fn respond(mut response: Response, error: &laravel::Error, request: &Request, de
     }
 
     response
+}
+
+/// The status's error view (`resources/views/errors`), as Laravel Rust renders it outside debug mode.
+fn error_view(status: StatusCode) -> Option<Response> {
+    let name = format!("errors.{}", status.as_u16());
+    if !laravel::view::exists(&name) {
+        return None;
+    }
+    let reason = status.canonical_reason().unwrap_or_default();
+    let page = laravel::view::view(
+        name.as_str(),
+        laravel::view::data! { status => status.as_u16(), message => reason },
+    )
+    .render()
+    .ok()?;
+
+    Some(Response::new((status, page)))
 }
 
 /// The Subsonic section renders errors under `rest/*` here, as PHP's `SubsonicAwareErrorRenderer`

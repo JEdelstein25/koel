@@ -6,6 +6,7 @@
 
 pub mod auth;
 pub mod errors;
+pub mod handlers;
 pub mod integrations;
 pub mod middleware;
 pub mod proxy;
@@ -28,4 +29,13 @@ pub fn force_https(url: String) -> String {
         Some(rest) if laravel::config().section::<Koel>().force_https => format!("https://{rest}"),
         _ => url,
     }
+}
+
+/// A JSON response as PHP's `response()->json()` sends it: `/` escaped as `\/` and non-ASCII
+/// characters as `\u` escapes.
+pub fn php_json(value: &serde_json::Value) -> laravel::http::Response {
+    laravel::http::Response::new((
+        [(laravel::http::header::CONTENT_TYPE, "application/json")],
+        crate::helpers::json_encode(value),
+    ))
 }
