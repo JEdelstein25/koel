@@ -169,6 +169,32 @@ build_frontend() {
   fi
 }
 
+# Real OpenSubsonic web clients for scripts/subsonic-smoke/run.sh, pinned by version and checksum. Feishin publishes
+# its web build only inside its container image, so this extracts the image layer that holds it.
+install_subsonic_clients() {
+  local clients_dir="$HOME/.cache/subsonic-clients" archive
+  local feishin_dir="$clients_dir/feishin-1.17.0" player_dir="$clients_dir/subsonic-player-65bd39f"
+  local feishin_layer="sha256:cf0e49bea4ed6736017bbbbf8b16236d311b322e2f40d26a56d648d916ab6eae"
+  local player_sha256="25b53e1744230dc951e7f539e9c761e5bc4df30e0567026a9322010d2a7737d1"
+  archive="$(mktemp)"
+  if [[ ! -f "$feishin_dir/index.html" ]]; then
+    local token
+    token="$(curl -sSf "https://ghcr.io/token?scope=repository:jeffvli/feishin:pull" | jq -r .token)"
+    curl -sSfL -H "Authorization: Bearer $token" -o "$archive" "https://ghcr.io/v2/jeffvli/feishin/blobs/$feishin_layer"
+    echo "${feishin_layer#sha256:}  $archive" | sha256sum -c --quiet
+    mkdir -p "$feishin_dir"
+    tar -xzf "$archive" -C "$feishin_dir" --strip-components=4 usr/share/nginx/html
+  fi
+  if [[ ! -f "$player_dir/index.html" ]]; then
+    curl -sSfL -o "$archive" \
+      "https://github.com/VD39/subsonic-player/releases/download/65bd39f/subsonic-player-static-65bd39f.tar.gz"
+    echo "$player_sha256  $archive" | sha256sum -c --quiet
+    mkdir -p "$player_dir"
+    tar -xzf "$archive" -C "$player_dir"
+  fi
+  rm -f "$archive"
+}
+
 build_rust() {
   cd "$repo_root/rust"
   [[ -f .env ]] || cp .env.example .env
@@ -188,4 +214,5 @@ step "Legacy .env" write_legacy_env
 step "Legacy dependencies" install_legacy_dependencies
 step "Legacy database" initialize_legacy
 step "Frontend build (shared by both systems)" build_frontend
+step "Subsonic web clients (Feishin 1.17.0, subsonic-player 65bd39f)" install_subsonic_clients
 step "Rust build" build_rust
