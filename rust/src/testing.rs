@@ -45,6 +45,24 @@ pub fn fresh_database(builder: ApplicationBuilder) -> ApplicationBuilder {
     builder.with_schema(dumps(Rows::Seed)).refresh_database()
 }
 
+/// Sends this thread's `tracing` events to `layer` until the guard drops, as the app's logger sends
+/// every thread's, for tests that read what koel logs or reports.
+///
+/// `tracing` caches whether each callsite is wanted for the whole process, and while only one
+/// subscriber of this kind exists it asks the current thread's alone: a test thread without one that
+/// reached a callsite first, such as the framework's request and error lines, would turn it off for
+/// this thread too. A second subscriber, which stays idle, makes it ask every subscriber.
+pub fn log_to(
+    layer: impl tracing_subscriber::Layer<tracing_subscriber::Registry> + Send + Sync + 'static,
+) -> tracing::subscriber::DefaultGuard {
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    static ASK_EVERY_SUBSCRIBER: OnceLock<tracing::Dispatch> = OnceLock::new();
+    ASK_EVERY_SUBSCRIBER.get_or_init(|| tracing::Dispatch::new(tracing_subscriber::registry()));
+
+    tracing::subscriber::set_default(tracing_subscriber::registry().with(layer))
+}
+
 /// An application whose database holds everything in the PHP fixture dump
 /// (`tests/fixtures/php-final`): two users with Crypt-encrypted preferences, songs, a playlist
 /// with a collaborator, favorites, a podcast and a radio station. `APP_KEY` is the key PHP

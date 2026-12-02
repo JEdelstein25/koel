@@ -1346,10 +1346,8 @@ struct Logs(std::sync::Arc<std::sync::Mutex<Vec<(tracing::Level, String)>>>);
 
 impl Logs {
     fn capture() -> (Self, tracing::subscriber::DefaultGuard) {
-        use tracing_subscriber::layer::SubscriberExt;
-
         let logs = Self::default();
-        let guard = tracing::subscriber::set_default(tracing_subscriber::registry().with(logs.clone()));
+        let guard = app::testing::log_to(logs.clone());
 
         (logs, guard)
     }

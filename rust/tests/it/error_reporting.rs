@@ -3,7 +3,7 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
 use app::http::auth::ApiToken;
 use app::models::User;
@@ -12,9 +12,7 @@ use laravel::auth::Authenticate;
 use laravel::config::opentelemetry::Sampler;
 use laravel::testing::prelude::*;
 use serde_json::Value;
-use tracing::Dispatch;
 use tracing::subscriber::DefaultGuard;
-use tracing_subscriber::layer::SubscriberExt;
 
 /// A stand-in for Sentry's ingest API that keeps every request it gets.
 #[derive(Clone)]
@@ -117,18 +115,7 @@ fn app_with(env: &[(&str, &str)]) -> Application {
 /// Sends the thread's log lines to the app's Sentry layer until the guard drops, as `main` installs
 /// it for the whole process.
 fn report_to_sentry(app: &Application) -> DefaultGuard {
-    // `tracing` caches each callsite's interest for every thread, and while only one thread has a
-    // subscriber of its own it asks that thread's alone: a test thread without one that reaches the
-    // framework's request and error lines first would turn them off here too. A second subscriber,
-    // which stays idle, makes it ask every subscriber...
-    static ASK_EVERY_SUBSCRIBER: OnceLock<Dispatch> = OnceLock::new();
-    ASK_EVERY_SUBSCRIBER.get_or_init(|| Dispatch::new(tracing_subscriber::registry()));
-
-    let layer = app::error_reporting::layer(app.config()).expect("a DSN");
-    let guard = tracing::subscriber::set_default(tracing_subscriber::registry().with(layer));
-    tracing::callsite::rebuild_interest_cache();
-
-    guard
+    app::testing::log_to(app::error_reporting::layer(app.config()).expect("a DSN"))
 }
 
 async fn signed_in(app: &Application) -> (i64, String) {

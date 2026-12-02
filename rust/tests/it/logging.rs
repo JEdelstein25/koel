@@ -12,7 +12,6 @@ use laravel::queue::{Queueable, job};
 use laravel::testing::prelude::*;
 use regex::Regex;
 use tracing::subscriber::DefaultGuard;
-use tracing_subscriber::layer::SubscriberExt;
 
 #[derive(Queueable)]
 pub struct Scrobble;
@@ -104,9 +103,7 @@ async fn signed_in(app: &Application) -> (i64, String) {
 
 /// Sends the thread's log lines to the app's file channel until the guard drops.
 fn log_to_file(app: &Application) -> DefaultGuard {
-    let layer = app::logging::file_layer(app.config()).expect("a file channel");
-
-    tracing::subscriber::set_default(tracing_subscriber::registry().with(layer))
+    app::testing::log_to(app::logging::file_layer(app.config()).expect("a file channel"))
 }
 
 fn lines(path: PathBuf) -> Vec<String> {
