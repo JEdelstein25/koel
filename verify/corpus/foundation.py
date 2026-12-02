@@ -132,7 +132,9 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
 
               # #176: password login, one-time tokens, logout and the password change.
               "POST api/me", "POST api/me/otp", "DELETE api/me", "GET api/one-time-token", "PUT api/me/password",
-              "DELETE api/me/sessions/others"]:
+              "DELETE api/me/sessions/others",
+              # #220: album and artist editing.
+              "PUT api/albums/{album}", "PUT api/artists/{artist}"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 

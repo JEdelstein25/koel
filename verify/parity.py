@@ -110,6 +110,7 @@ class Case:
     ignore_headers: list[str] = dataclasses.field(default_factory=list)
     location: str = "exact"  # or "path": compare only scheme, host and path of Location
     rows: dict[str, list[str]] | list[str] | None = None  # tables to diff after the request -> masked columns
+    images: bool = False  # diff the image files after the request: the snapshot's names, new files' codec and size
     write: bool | None = None  # restore the snapshot before each side; defaults to method not GET/HEAD
     plus: bool | None = None  # run only with (True) or without (False) --plus
     env: dict[str, str] | None = None  # extra environment for both apps; they restart with it, after other cases
@@ -401,8 +402,31 @@ class Environment:
                            (self.storage / "app" / "public" / "images", "storage.snapshot/app/public/images"),
                            (self.artifacts, "storage.snapshot/artifacts"),
                            (self.media, "media.snapshot")]:
-            shutil.rmtree(live, ignore_errors=True)
-            shutil.copytree(self.state / snap, live)
+            # Emptied in place, not replaced: a running Rust app keeps a handle on its disk's directory, and would
+            # go on writing into a replaced one.
+            live.mkdir(parents=True, exist_ok=True)
+            for child in live.iterdir():
+                if child.is_dir() and not child.is_symlink():
+                    shutil.rmtree(child)
+                else:
+                    child.unlink()
+            shutil.copytree(self.state / snap, live, dirs_exist_ok=True)
+
+    def images(self) -> list[str]:
+        """The image files: a file the snapshot has by its name, a new one (random names differ per side) by its
+        thumbnail suffix, codec and size, as the encoders' bytes differ."""
+        live, snap = self.storage / "app" / "public" / "images", self.state / "storage.snapshot/app/public/images"
+        out = []
+        for f in sorted(live.iterdir()):
+            if (snap / f.name).exists():
+                out.append(f.name)
+                continue
+            res = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                                  "stream=codec_name,width,height", "-of", "json", str(f)], capture_output=True)
+            stream = (json.loads(res.stdout or b"{}").get("streams") or [{}])[0]
+            thumb = "_thumb" if f.stem.endswith("_thumb") else ""
+            out.append(f"new{thumb}{f.suffix} {stream.get('codec_name')} {stream.get('width')}x{stream.get('height')}")
+        return sorted(out)
 
     def start(self, extra_env: dict[str, str] | None = None) -> dict[str, int]:
         self.extra_env = extra_env or {}
@@ -502,6 +526,7 @@ class Response:
     body: bytes
     ms: float
     rows: dict[str, list[dict[str, Any]]] = dataclasses.field(default_factory=dict)
+    images: list[str] = dataclasses.field(default_factory=list)
     # For checks: the seed manifest and the case's auth user, such as manifest[f"user.{auth}.public_id"].
     manifest: dict[str, Any] = dataclasses.field(default_factory=dict, repr=False)
     auth: str | None = None
@@ -1077,6 +1102,9 @@ def compare(case: Case, a: Response, b: Response, strict: bool) -> list[str]:
         if ra != rb:
             problems.append(text_diff(ra, rb, f"rows of {table}"))
 
+    if a.images != b.images:
+        problems.append(text_diff(a.images, b.images, "image files"))
+
     if case.check:
         try:
             problems.extend(case.check(a, b))
@@ -1201,6 +1229,8 @@ def run_cases(env: Environment, ports: dict[str, int], cases: list[Case], args: 
                         apply_plant(spec, res, env, after_request=True)
                 if case.rows:
                     res.rows = {t: env.engine.rows(t) for t in case.rows}
+                if case.images:
+                    res.images = env.images()
                 if side == "b":
                     for spec in args.plant:
                         apply_plant(spec, res, env, after_request=False)

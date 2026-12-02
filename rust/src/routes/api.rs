@@ -40,13 +40,17 @@ pub fn routes(route: &mut Router) {
             .middleware(disabled_in_demo(403, true));
         route.get("/one-time-token", auth::one_time_token);
 
-        // Section #3's browsing routes; editing albums and artists stays in PHP.
+        // Section #3's browsing and editing routes.
         route.get("/albums", albums::index);
         route.get("/albums/random", albums::random);
         route.get("/albums/{album}", albums::show);
+        route.put("/albums/{album}", albums::update);
+        route.patch("/albums/{album}", albums::update);
         route.get("/artists", artists::index);
         route.get("/artists/random", artists::random);
         route.get("/artists/{artist}", artists::show);
+        route.put("/artists/{artist}", artists::update);
+        route.patch("/artists/{artist}", artists::update);
         route.get("/artists/{artist}/albums", albums::of_artist);
         // `#[RequiresPlus]`, checked after binding the artist as PHP does.
         route.get("/artists/{artist}/events", artist_events::index);

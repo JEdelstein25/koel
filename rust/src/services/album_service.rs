@@ -1,17 +1,40 @@
-//! The cover functions of `App\Services\AlbumService`: storing a cover (from a scanned file or
-//! the folder it sits in) and generating the thumbnail and small cover from it.
+//! `App\Services\AlbumService`: editing an album and merging it into another, storing a cover
+//! (from a scanned file or the folder it sits in) and generating the thumbnail and small cover from
+//! it.
 
 use std::path::Path;
 use std::sync::LazyLock;
 
-use laravel::cache;
 use laravel::model::update;
 use laravel::prelude::*;
+use laravel::{cache, db};
 use regex::Regex;
 
 use crate::helpers::{cache_key, is_image};
 use crate::media::image::{ImageStorage, ImageWritingConfig};
-use crate::models::Album;
+use crate::models::{Album, Song, now};
+use crate::repositories::albums;
+use crate::services::{favorite_service, library_summary_service, rating_service, rich_text_sanitizer};
+
+/// `AlbumNameConflictException`'s message.
+pub const NAME_CONFLICT: &str = "An album with the same name already exists for this artist.";
+
+/// `App\Values\Album\AlbumUpdateData`.
+#[derive(Clone, Debug, Default)]
+pub struct AlbumUpdateData {
+    pub name: String,
+    /// Written as is: `None` clears the year.
+    pub year: Option<i32>,
+    /// `None` keeps the cover, an empty string removes it, anything else is the new image.
+    pub cover: Option<String>,
+    /// `None` keeps the description, an empty string removes it.
+    pub description: Option<String>,
+}
+
+/// Another model already has the name an update asks for (`AlbumNameConflictException`,
+/// `ArtistNameConflictException`): the one that has it.
+#[derive(Debug)]
+pub struct NameConflict<M>(pub M);
 
 /// A folder's cover file: `cover.*` or `folder.*` in an image format koel reads, in any case.
 static COVER_FILE: LazyLock<Regex> =
@@ -22,6 +45,67 @@ const THUMBNAIL_WIDTH: u32 = 48;
 const THUMBNAIL_BLUR: u32 = 10;
 /// The width of an album's small cover, for lists.
 const SMALL_COVER_WIDTH: u32 = 144;
+
+/// `updateAlbum`: renames the album and sets its year, and its cover and description when given.
+/// Another album of the same artist with the name in any case is a [`NameConflict`], and the album
+/// is left alone.
+///
+/// # Errors
+///
+/// Fails when the database fails. A cover that can't be stored keeps the current one.
+pub async fn update_album(
+    album: &mut Album,
+    data: AlbumUpdateData,
+) -> laravel::Result<Result<(), NameConflict<Album>>> {
+    let artist_id = album.artist_id.as_ref().map(ToString::to_string).unwrap_or_default();
+    let existing =
+        albums::find_one_by_artist_and_name_ignoring_case(&artist_id, &data.name, Some(album.id.as_str())).await?;
+    if let Some(existing) = existing {
+        return Ok(Err(NameConflict(existing)));
+    }
+
+    let cover = laravel::resolve::<ImageStorage>()
+        .await?
+        .store_optional_image(data.cover.as_deref())
+        .await;
+
+    let mut update = album.update().raw_name(data.name).year(data.year);
+    if let Some(cover) = cover.attribute() {
+        update = update.cover(Some(cover.to_owned()));
+    }
+    if let Some(description) = data.description {
+        update = update.description(rich_text_sanitizer::sanitize(&description));
+    }
+    update.await?;
+
+    *album = Album::find_or_fail(album.id.clone()).await?;
+
+    Ok(Ok(()))
+}
+
+/// `mergeAlbums`: the source's songs, favorites and ratings move to the target, then the source
+/// is deleted. The target keeps its own details, its cover included.
+///
+/// # Errors
+///
+/// Fails when the database fails; nothing is merged then.
+pub async fn merge_albums(source: Album, target: &Album) -> laravel::Result<Album> {
+    db::transaction(async move |_| {
+        update!(Song::query().filter(Song::album_id.eq(source.id.clone())) {
+            album_id: Some(target.id.clone()),
+            album_name: Some(target.name()),
+            updated: Some(now()),
+        })
+        .await?;
+        favorite_service::transfer_favorites(&source, target).await?;
+        rating_service::transfer_ratings(&source, target).await?;
+        source.delete().await
+    })
+    .await?;
+    library_summary_service::mark_library_changed().await?;
+
+    Album::find_or_fail(target.id.clone()).await
+}
 
 /// `storeAlbumCover`: stores the image (anything [`ImageStorage::store_image`] reads, such as a
 /// scanned file's embedded picture or a file path) as the album's cover.

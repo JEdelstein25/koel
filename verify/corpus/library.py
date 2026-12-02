@@ -186,6 +186,161 @@ def song_lists() -> list[Case]:
     return cases
 
 
+# ------------------------------------------------------------------------------------------------ album and artist edits
+
+# A 2×2 PNG, as the edit forms send a cover or an image.
+PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEUlEQVR4nGP4z8DA8B+MgBgAHfAD/dPQfSYAAAAASUVORK5CYII="
+# A stored image's random name (each side stores its own).
+IMAGE_NAME = r"[0-9a-z]{26}(_thumb)?\.avif"
+FAVORITE = ("INSERT INTO favorites (user_id, favoriteable_id, favoriteable_type, created_at, position) "
+            "VALUES ({{{{user.{user}}}}}, '{{{{{model}}}}}', '{kind}', '2026-12-01 00:00:00', 9)")
+RATING = ("INSERT INTO ratings (user_id, rateable_id, rateable_type, rating, created_at, updated_at) "
+          "VALUES ({{{{user.{user}}}}}, '{{{{{model}}}}}', '{kind}', {rating}, '2026-12-01 00:00:00', '2026-12-01 00:00:00')")
+
+
+def favorite(user: str, model: str) -> str:
+    return FAVORITE.format(user=user, model=model, kind=model.split(".")[0])
+
+
+def rating(user: str, model: str, value: int) -> str:
+    return RATING.format(user=user, model=model, kind=model.split(".")[0], rating=value)
+
+
+ALBUM_ROWS = {"albums": [], "songs": [], "favorites": [], "ratings": []}
+ARTIST_ROWS = {"artists": [], "albums": [], "songs": [], "favorites": [], "ratings": []}
+
+
+def album_edit(album: str, name: str, json: Any, method: str = "PUT", **kw: Any) -> Case:
+    kw.setdefault("rows", ALBUM_ROWS)
+    if kw.get("expect", 200) >= 400 and kw.get("expect") not in (409, 422):
+        kw.setdefault("env", NO_DEBUG)
+    return Case(f"/api/albums/{{{{album.{album}}}}}", method=method, json=json, name=f"edit/{name}", images=True,
+                scrub=[IMAGE_NAME], **kw)
+
+
+def artist_edit(artist: str, name: str, json: Any, method: str = "PUT", **kw: Any) -> Case:
+    kw.setdefault("rows", ARTIST_ROWS)
+    if kw.get("expect", 200) >= 400 and kw.get("expect") not in (409, 422):
+        kw.setdefault("env", NO_DEBUG)
+    # An artist's album_cover is picked arbitrarily among unplayed albums; only a merge renders it.
+    return Case(f"/api/artists/{{{{artist.{artist}}}}}", method=method, json=json, name=f"edit/{name}", images=True,
+                scrub=[IMAGE_NAME], ignore=["album_cover"], **kw)
+
+
+# The seeded covers and images are names without files; these give motor's album and artist a stored one.
+STORED_COVER = "UPDATE albums SET cover = '{{cover.scanned}}' WHERE id = '{{album.motor}}'"
+STORED_IMAGE = "UPDATE artists SET image = '{{cover.scanned}}' WHERE id = '{{artist.motor}}'"
+# Another album of motor's artist with motor's album's favorites and ratings, some by the same users.
+MERGE_ACTIVITY = [favorite("admin", "album.motor"), favorite("admin", "album.motor_remorse"),
+                  favorite("bob", "album.motor"), rating("admin", "album.motor_remorse", 5),
+                  rating("bob", "album.motor", 4)]
+
+ALBUM_EDITS = [
+    album_edit("motor", "an album", {"name": "Ace of Spades (Remastered)", "year": 1996}),
+    album_edit("motor", "album with PATCH", {"name": "Ace of Spades", "year": "1981"}, method="PATCH"),
+    album_edit("motor", "album without a year clears it", {"name": "Ace of Spades"}),
+    album_edit("motor", "album with year 0 clears it", {"name": "Ace of Spades", "year": 0}),
+    album_edit("motor", "album, only the case of its name", {"name": "ACE OF SPADES", "year": 1980}),
+    album_edit("sakamoto", "album with a non-ASCII name", {"name": "音楽図鑑 (2015 Remaster)", "year": 1984}),
+    album_edit("motor", "album cover upload", {"name": "Ace of Spades", "cover": PNG}),
+    album_edit("motor", "album cover replaced", {"name": "Ace of Spades", "cover": PNG}, sql=[STORED_COVER]),
+    album_edit("motor", "album cover removed", {"name": "Ace of Spades", "cover": ""}, sql=[STORED_COVER]),
+    album_edit("motor", "album cover null removes it", {"name": "Ace of Spades", "cover": None}, sql=[STORED_COVER]),
+    album_edit("motor", "album cover kept", {"name": "Ace of Spades"}, sql=[STORED_COVER]),
+    album_edit("motor", "album cover that isn't an image is kept", {"name": "Ace of Spades", "cover": "aGVsbG8="},
+               sql=[STORED_COVER]),
+    album_edit("motor", "album description", {"name": "Ace of Spades",
+               "description": '<h2>Recording</h2><p onclick="x()">Done in <b>a week</b>.</p><script>x()</script>'}),
+    album_edit("motor", "album description removed", {"name": "Ace of Spades", "description": ""},
+               sql=["UPDATE albums SET description = '<p>Mine</p>' WHERE id = '{{album.motor}}'"]),
+    album_edit("motor", "album description kept", {"name": "Ace of Spades"},
+               sql=["UPDATE albums SET description = '<p>Mine</p>' WHERE id = '{{album.motor}}'"]),
+    album_edit("motor", "album name conflict 409", {"name": "No Remorse"}, expect=409),
+    album_edit("motor", "album name conflict in another case 409", {"name": "no remorse", "merge": False},
+               expect=409),
+    album_edit("motor", "album merge", {"name": "No Remorse", "merge": True}, sql=MERGE_ACTIVITY),
+    album_edit("motor", "album merge, merge as 1", {"name": "NO REMORSE", "merge": 1}, sql=[STORED_COVER]),
+    # The namesake is an Unknown Album, which nobody may edit, so the two can't merge.
+    album_edit("noyear", "album conflict with an album that can't be merged 422",
+               {"name": "unknown album", "merge": True}, expect=422,
+               sql=["UPDATE albums SET artist_id = '{{artist.unknown}}' WHERE id = '{{album.noyear}}'"]),
+    # Plus: alice owns the album but not bob's namesake; Community: she may not edit albums.
+    album_edit("alice_private", "album conflict with another user's album", {"name": "Bob Album", "merge": True},
+               auth="alice", env=NO_DEBUG,
+               sql=["UPDATE albums SET artist_id = '{{artist.alice_private}}' WHERE id = '{{album.bob_public}}'"]),
+    album_edit("alice_private", "album of one's own", {"name": "Alice Renamed", "year": 2021}, auth="alice",
+               env=NO_DEBUG),
+    album_edit("alice_private", "album of another user as admin", {"name": "x"}, env=NO_DEBUG),
+    album_edit("compilation", "unknown album 403", {"name": "x"}, expect=403),
+    album_edit("bob_public", "album of another user 403", {"name": "x"}, auth="alice", expect=403),
+    album_edit("motor", "album as a guest 401", {"name": "x"}, auth=None, expect=401),
+    album_edit("motor", "album without a name 422", {"year": 1980}, expect=422),
+    album_edit("motor", "album with a blank name 422", {"name": "  "}, expect=422),
+    album_edit("motor", "album with a year that isn't a number 422", {"name": "x", "year": "soon"}, expect=422),
+    album_edit("motor", "album with a fractional year 422", {"name": "x", "year": 1980.5}, expect=422),
+    album_edit("motor", "album with a cover that isn't base64 422", {"name": "x", "cover": "data:nope"},
+               expect=422),
+    album_edit("motor", "album with a too long description 422", {"name": "x", "description": "x" * 16001},
+               expect=422),
+    album_edit("motor", "album with merge not a boolean 422", {"name": "x", "merge": "yes"}, expect=422),
+    album_edit("motor", "album with merge null 422", {"name": "x", "merge": None}, expect=422),
+    album_edit("motor", "album with a null name 422", {"name": None}, expect=422),
+    album_edit("motor", "album with a name in spaces and a year as text", {"name": "  Ace  ", "year": " 1981 "}),
+    album_edit("motor", "album with merge \"0\" on a conflict 409", {"name": "No Remorse", "merge": "0"}, expect=409),
+    album_edit("motor", "album, invalid as a user who may not edit 422", {"year": 1980}, auth="alice", expect=422),
+    Case(f"/api/albums/{UNKNOWN}", method="PUT", json={"name": "x"}, env=NO_DEBUG, name="edit/unknown album 404"),
+    Case(f"/api/albums/{UNKNOWN}", method="PUT", json={}, env=NO_DEBUG, name="edit/unknown album, invalid 404"),
+    Case("/api/albums/{{album.motor}}", method="PUT", form={"name": "Ace of Spades (Form)", "year": "1980"},
+         name="edit/album with a form body", rows={"albums": []}),
+    Case("/api/albums/{{album.motor}}", method="DELETE", env=NO_DEBUG, name="edit/album DELETE", rows={"albums": []}),
+]
+
+# A namesake of noyear's album among Koel's albums (Koel's Unknown Album, renamed), and activity on both
+# artists and albums.
+NAMESAKE = ["UPDATE albums SET name = 'UNDATED' WHERE id = '{{album.compilation}}'"]
+ARTIST_MERGE_ACTIVITY = [favorite("admin", "artist.noyear"), favorite("bob", "artist.noyear"),
+                         favorite("bob", "album.noyear"), rating("admin", "artist.noyear", 2),
+                         rating("admin", "album.noyear", 4)]
+
+ARTIST_EDITS = [
+    artist_edit("motor", "an artist", {"name": "Motörhead (UK)"}),
+    artist_edit("motor", "artist with PATCH", {"name": "Motorhead"}, method="PATCH"),
+    artist_edit("motor", "artist, only the case of its name", {"name": "MOTÖRHEAD"}),
+    artist_edit("motor", "artist image upload", {"name": "Motörhead", "image": PNG}),
+    artist_edit("motor", "artist image replaced", {"name": "Motörhead", "image": PNG}, sql=[STORED_IMAGE]),
+    artist_edit("motor", "artist image removed", {"name": "Motörhead", "image": ""}, sql=[STORED_IMAGE]),
+    artist_edit("motor", "artist image kept", {"name": "Motörhead"}, sql=[STORED_IMAGE]),
+    artist_edit("motor", "artist description", {"name": "Motörhead",
+                "description": "<p>Formed in <strong>1975</strong>.</p><script>alert(1)</script><img src=x>"}),
+    artist_edit("motor", "artist description of only markup clears it",
+                {"name": "Motörhead", "description": "<p> </p><img src=x>"},
+                sql=["UPDATE artists SET description = '<p>Mine</p>' WHERE id = '{{artist.motor}}'"]),
+    artist_edit("noyear", "artist name conflict 409", {"name": "Koel"}, expect=409),
+    artist_edit("noyear", "artist name conflict in another case 409", {"name": "kOEL"}, expect=409),
+    artist_edit("noyear", "artist merge", {"name": "Koel", "merge": True}, sql=ARTIST_MERGE_ACTIVITY),
+    artist_edit("noyear", "artist merge with a namesake album", {"name": "koel", "merge": True},
+                sql=NAMESAKE + ARTIST_MERGE_ACTIVITY),
+    # Plus: one of the albums to move is alice's, so admin can't merge (422); Community merges.
+    artist_edit("noyear", "artist merge moving another user's album", {"name": "Koel", "merge": True},
+                sql=["UPDATE albums SET user_id = {{user.alice}} WHERE id = '{{album.noyear}}'"]),
+    # Plus: names are per owner, so alice may take bob's; Community: she may not edit artists.
+    artist_edit("alice_private", "artist renamed to another user's artist", {"name": "Bob Duo"}, auth="alice",
+                env=NO_DEBUG),
+    # Community: a conflict; Plus: admin doesn't own alice's artist.
+    artist_edit("alice_private", "artist of another user as admin", {"name": "bob duo"}, env=NO_DEBUG),
+    artist_edit("various", "Various Artists 403", {"name": "x"}, expect=403),
+    artist_edit("unknown", "Unknown Artist 403", {"name": "x"}, expect=403),
+    artist_edit("bob_public", "artist of another user 403", {"name": "x"}, auth="alice", expect=403),
+    artist_edit("motor", "artist as a guest 401", {"name": "x"}, auth=None, expect=401),
+    artist_edit("motor", "artist without a name 422", {}, expect=422),
+    artist_edit("motor", "artist with a name that isn't text 422", {"name": 42}, expect=422),
+    artist_edit("motor", "artist with an image that isn't base64 422", {"name": "x", "image": "data:nope"},
+                expect=422),
+    Case(f"/api/artists/{UNKNOWN}", method="PUT", json={"name": "x"}, env=NO_DEBUG, name="edit/unknown artist 404"),
+    Case("/api/artists/{{artist.motor}}", method="POST", env=NO_DEBUG, name="edit/artist POST",
+         rows={"artists": []}),
+]
+
 CASES = [
     # ---- songs
     *song_lists(),
@@ -394,22 +549,8 @@ CASES = [
     Case("/api/songs", method="PUT", auth="alice", json={"songs": ["{{song.bob_public}}"], "data": {"title": "x"}},
          name="edit/song of another user 403", rows={"songs": []}),
     Case("/api/songs", method="PUT", json={"songs": ["{{song.motor}}"]}, name="edit/song without data 422"),
-    Case("/api/albums/{{album.motor}}", method="PUT", json={"name": "Ace of Spades (Remastered)", "year": 1996},
-         name="edit/an album", rows={"albums": [], "songs": []}),
-    Case("/api/albums/{{album.compilation}}", method="PUT", json={"name": "x"},
-         name="edit/unknown album 403", rows={"albums": []}),
-    Case("/api/albums/{{album.motor}}", method="PUT", json={"name": "No Remorse"},
-         name="edit/album name conflict 409", rows={"albums": []}),
-    Case("/api/albums/{{album.motor}}", method="PUT", json={"name": "No Remorse", "merge": True},
-         name="edit/album merge", rows={"albums": [], "songs": [], "favorites": [], "ratings": []}),
-    Case("/api/albums/{{album.bob_public}}", method="PUT", auth="alice", json={"name": "x"},
-         name="edit/album of another user 403", rows={"albums": []}),
-    Case("/api/artists/{{artist.motor}}", method="PUT", json={"name": "Motörhead (UK)"}, ignore=["album_cover"],
-         name="edit/an artist", rows={"artists": [], "albums": [], "songs": []}),
-    Case("/api/artists/{{artist.noyear}}", method="PUT", json={"name": "Koel"}, ignore=["album_cover"],
-         name="edit/artist name conflict 409", rows={"artists": []}),
-    Case("/api/artists/{{artist.noyear}}", method="PUT", json={"name": "Koel", "merge": True},
-         ignore=["album_cover"], name="edit/artist merge", rows={"artists": [], "albums": [], "songs": []}),
+    *ALBUM_EDITS,
+    *ARTIST_EDITS,
     Case("/api/songs/publicize", method="PUT", auth="alice", json={"songs": ["{{song.alice_private}}"]},
          name="visibility/publicize", rows={"songs": []}),
     Case("/api/songs/privatize", method="PUT", auth="bob", json={"songs": ["{{song.bob_public}}"]},
