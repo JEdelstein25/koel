@@ -215,7 +215,12 @@ build_rust() {
   [[ -f .env ]] || cp .env.example .env
   # The legacy app's key, so each app decrypts the Crypt columns and cookies the other wrote in the shared database.
   sed -i "s|^APP_KEY=.*|$(grep '^APP_KEY=' "$legacy_dir/.env")|" .env
-  cargo build -q --all-targets
+  "$repo_root/.agents/prune-rust-target"
+  local build_messages
+  build_messages="$(mktemp)"
+  cargo build -q --all-targets --message-format=json-render-diagnostics >"$build_messages"
+  "$repo_root/.agents/prune-rust-target" "$build_messages"
+  rm -f "$build_messages"
   # The Rust migrations (the database cache store's tables) on the shared database PHP migrated.
   cargo run -q -- migrate --force >/dev/null
 }

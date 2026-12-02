@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Keeps rust/target from filling the orb's disk. Cargo never deletes the build output of units it no
+# longer builds, so every change to the dependency graph or build settings leaves ~200 MB per test
+# binary behind, and snapshots carry that from orb to orb.
+#
+#   prune-rust-target             drop incremental caches unused for 2 days, and free more space if the
+#                                 disk has less than $KOEL_MIN_FREE_GB (15) left
+#   prune-rust-target <json-file> also delete koel's build units that the cargo build whose
+#                                 --message-format=json output is in <json-file> did not use
+set -euo pipefail
+
+rust_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../rust" && pwd)"
+build_dir="$rust_dir/target/debug/build"
+min_free_gb="${KOEL_MIN_FREE_GB:-15}"
+
+free_gb() {
+  df -BG --output=avail "$rust_dir" | tail -1 | tr -dc '0-9'
+}
+
+[[ -d "$rust_dir/target" ]] || exit 0
+
+if [[ $# -gt 0 && -d "$build_dir/koel" ]]; then
+  used_units="$(grep -o "$build_dir/koel/[0-9a-f]\{16\}" "$1" | sort -u || true)"
+  if [[ -n "$used_units" ]]; then
+    for unit in "$build_dir"/koel/*/; do
+      unit="${unit%/}"
+      grep -qx "$unit" <<<"$used_units" || rm -rf "$unit"
+    done
+  fi
+fi
+
+find "$rust_dir/target/debug/incremental" -mindepth 1 -maxdepth 1 -type d -mtime +2 -exec rm -rf {} + 2>/dev/null || true
+
+if (($(free_gb) < min_free_gb)); then
+  echo "prune-rust-target: $(free_gb) GB free, removing incremental caches and koel's build output" >&2
+  rm -rf "$rust_dir/target/debug/incremental" "$rust_dir/target/release" "$build_dir/koel"
+fi
+
+if (($(free_gb) < min_free_gb)); then
+  echo "prune-rust-target: still $(free_gb) GB free, removing rust/target" >&2
+  rm -rf "$rust_dir/target"
+fi
