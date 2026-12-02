@@ -78,6 +78,23 @@ async fn unrouted_requests_reach_php_unchanged_and_come_back_unchanged() {
     assert_eq!(body, "_method=PUT&id=3&id=4");
 }
 
+/// Rust serves `GET api/me`, but signing in, the profile update and signing out on the same path
+/// stay in PHP, as does PHP's answer to a method it has no route for.
+#[tokio::test]
+async fn methods_rust_does_not_serve_on_a_path_it_serves_reach_php() {
+    for method in ["POST", "PUT", "PATCH", "DELETE", "OPTIONS"] {
+        let (url, received) = legacy("HTTP/1.1 418 I'm a teapot\r\nContent-Length: 3\r\n\r\nphp").await;
+        let app = app::testing::configure().with_env("KOEL_LEGACY_URL", &url).create();
+
+        let response = app.request(method.parse().unwrap(), "/api/me").await;
+
+        response.assert_status(418);
+        assert_eq!(response.text(), "php", "{method}");
+        let request = String::from_utf8(received.await.unwrap()).unwrap();
+        assert!(request.starts_with(&format!("{method} /api/me HTTP/1.1")), "{request}");
+    }
+}
+
 #[tokio::test]
 async fn php_being_down_is_a_bad_gateway() {
     // Nothing listens on port 9 (discard) here...

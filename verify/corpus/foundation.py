@@ -15,7 +15,8 @@ CASES = [
     Case("/manifest-remote.json", auth=None, name="remote manifest"),
     Case("/api/ping", auth=None, name="api ping"),
     Case("/up", auth=None, name="health check", known_diff="Laravel Rust's /up health route; PHP has none"),
-    Case("/api/me", auth=None, name="guest gets 401"),
+    # Rust serves GET api/me (#174), so --strict leaves out the headers only the frameworks differ in.
+    Case("/api/me", auth=None, name="guest gets 401", ignore_headers=RUST_FRAMEWORK_HEADERS),
     Case("/api/does-not-exist", name="unknown api route 404"),
     Case("/does-not-exist", auth=None, name="unknown web route 404"),
     Case("/api/songs/00000000-0000-0000-0000-000000000000", name="unknown model 404"),
@@ -80,7 +81,7 @@ OVERRIDES: dict[str, dict] = {
 # Routes Rust serves aren't passed through, so --strict leaves out the headers only the frameworks differ in.
 for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key", "DELETE api/lastfm/disconnect",
               "GET lastfm/callback", "GET itunes/song/{album}", "POST api/broadcasting/auth",
-              "PUT api/settings/youtube", "GET api/youtube/search/song/{song}"]:
+              "PUT api/settings/youtube", "GET api/youtube/search/song/{song}", "GET api/me"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 

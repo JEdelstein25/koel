@@ -1,6 +1,6 @@
 //! The library's API resources (app/Http/Resources): the JSON shapes of songs, episodes, albums,
-//! artists, genres, folders, library statistics and excerpt search results, which most other
-//! features return too.
+//! artists, genres, folders, library statistics, excerpt search results and users, which most
+//! other features return too.
 //!
 //! Each resource is a function from a row to a [`serde_json::Value`] whose keys are in PHP's order,
 //! with PHP's conditional keys and value types. Send it with [`crate::helpers::json_encode`], which
@@ -20,6 +20,7 @@ mod album;
 mod artist;
 mod library;
 mod song;
+mod user;
 
 use std::sync::Arc;
 
@@ -30,6 +31,7 @@ pub use album::{album, load_album_relations};
 pub use artist::artist;
 pub use library::{excerpt_search, folder, genre, library_statistic};
 pub use song::{Collaboration, collaborative_song, load_song_relations, song, song_file};
+pub use user::{user, user_prospect};
 
 use crate::config::integrations::MusicBrainz;
 use crate::enums::Edition;

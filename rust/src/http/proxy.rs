@@ -48,11 +48,27 @@ pub struct Proxied;
 #[derive(Clone)]
 struct ClientMethod(Method);
 
+/// Paths whose `GET` Rust serves while PHP still serves their other methods, such as `api/me`
+/// (`POST` signs in, `PUT` updates the profile, `DELETE` signs out). The router answers a method a
+/// path has no route for with 405 instead of falling back, so those methods are sent to PHP here.
+const GET_SERVED_BY_RUST: [&str; 1] = ["/api/me"];
+
+const OTHER_METHODS: [Method; 5] = [
+    Method::POST,
+    Method::PUT,
+    Method::PATCH,
+    Method::DELETE,
+    Method::OPTIONS,
+];
+
 pub fn routes(route: &mut Router) {
     // PHP enforces its own body, upload and time limits; a stream may run for as long as the song...
-    route
-        .fallback(proxy)
-        .middleware((LimitBody::none(), LimitUploads::none(), Timeout::none()));
+    let limits = || (LimitBody::none(), LimitUploads::none(), Timeout::none());
+
+    for path in GET_SERVED_BY_RUST {
+        route.on(&OTHER_METHODS, path, proxy).middleware(limits());
+    }
+    route.fallback(proxy).middleware(limits());
 }
 
 #[middleware]
