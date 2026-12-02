@@ -3,7 +3,8 @@ use std::str::FromStr;
 
 use app::testing::SEED_TABLES;
 use laravel::config::database::Source;
-use laravel::db::sqlx::ConnectOptions as _;
+use laravel::db::sqlx::sqlite::SqliteConnectOptions;
+use laravel::db::sqlx::{self, ConnectOptions as _};
 use laravel::db::sqlx::mysql::MySqlConnectOptions;
 use laravel::db::sqlx::postgres::PgConnectOptions;
 use laravel::db::{self, Driver};
@@ -65,10 +66,74 @@ async fn a_fresh_database_has_koels_tables_and_only_its_seed_rows(_app: Applicat
 }
 
 /// The snapshot #75 recorded right after `php artisan migrate --seed`, compared with the test's
-/// database by the same script. The Rust migrations' tables and rows, and the table that marks the
-/// test database as built, are left out of the comparison.
+/// database, which the Rust migrations built from nothing, starting with the baseline (#81).
 #[laravel::test]
 async fn a_fresh_database_matches_the_php_migrated_snapshot(app: Application) -> laravel::Result<()> {
+    assert_matches_php_snapshot(&app, "fresh").await
+}
+
+/// The PHP fixture database after the Rust migrations ran on it: the baseline adopts it as it is,
+/// and only the tables of the later Rust migrations are added.
+#[laravel::test(app = app::testing::php_final_fixture)]
+async fn migrating_a_php_database_adds_only_the_rust_tables(app: Application) -> laravel::Result<()> {
+    assert_matches_php_snapshot(&app, "dump").await?;
+
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/php-final/koel.sqlite");
+    let mut php = SqliteConnectOptions::new().filename(fixture).read_only(true).connect().await?;
+    let tables: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+    )
+    .fetch_all(&mut php)
+    .await?;
+    // The snapshot compared the migration log, which also lists the Rust migrations.
+    for table in tables.into_iter().filter(|table| table != "migrations") {
+        let count = format!("SELECT COUNT(*) FROM {table}");
+        let expected: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(count.clone())).fetch_one(&mut php).await?;
+        let actual = db::default_connection()?.query(sqlx::AssertSqlSafe(count)).scalar::<i64>().await?;
+        assert_eq!(actual, Some(expected), "rows of `{table}`");
+    }
+
+    Ok(())
+}
+
+/// A database PHP migrated only part of the way, from an older koel release, or that has koel's
+/// tables without its migration log, is refused before anything changes.
+#[laravel::test]
+async fn the_baseline_refuses_a_database_from_an_older_release(app: Application) -> laravel::Result<()> {
+    let baseline = "2026_12_01_000000_create_koel_schema";
+    db::query!("DELETE FROM migrations WHERE migration IN ({baseline}, '2026_11_26_200441_add_title_sort_to_songs_table')")
+        .delete()
+        .await?;
+
+    let result = app.command("migrate --force").await;
+
+    result.assert_failed();
+    let message = format!("{}{}", result.output(), result.error_output());
+    assert!(message.contains("lists 133 of the 134 migrations of koel v10.0.0"), "{message}");
+    assert!(message.contains("Upgrade it with koel v10.0.0 first"), "{message}");
+    assert_eq!(
+        db::query!("SELECT COUNT(*) FROM migrations WHERE migration = {baseline}")
+            .scalar::<i64>()
+            .await?,
+        Some(0)
+    );
+
+    db::query!("DELETE FROM migrations").delete().await?;
+
+    let result = app.command("migrate --force").await;
+
+    result.assert_failed();
+    let message = format!("{}{}", result.output(), result.error_output());
+    assert!(message.contains("lists none of koel's migrations"), "{message}");
+    assert_eq!(db::query!("SELECT COUNT(*) FROM migrations").scalar::<i64>().await?, Some(0));
+
+    Ok(())
+}
+
+/// Compares the database with the snapshot #75 recorded of PHP's (`snapshot.<kind>.<engine>.json`),
+/// using the same script. The Rust migrations' tables and rows, and the table that marks a test
+/// database as built, are left out of the comparison; musicbrainz_rate_limit must hold its one row.
+async fn assert_matches_php_snapshot(app: &Application, kind: &str) -> laravel::Result<()> {
     let connection = db::default_connection()?;
     let directory = tempfile::tempdir()?;
     let (engine, url) = match connection.driver() {
@@ -82,16 +147,23 @@ async fn a_fresh_database_matches_the_php_migrated_snapshot(app: Application) ->
         }
         Driver::MySql | Driver::MariaDb => {
             let database = db::query!("SELECT DATABASE()").scalar::<String>().await?.unwrap();
-            ("mariadb", server_url(&app, &database))
+            ("mariadb", server_url(app, &database))
         }
         Driver::Postgres => {
             let database = db::query!("SELECT current_database()")
                 .scalar::<String>()
                 .await?
                 .unwrap();
-            ("postgres", server_url(&app, &database))
+            ("postgres", server_url(app, &database))
         }
     };
+
+    let rate_limit = db::query!("SELECT id, next_slot_at FROM musicbrainz_rate_limit")
+        .select()
+        .await?;
+    assert_eq!(rate_limit.len(), 1);
+    assert_eq!(rate_limit[0].try_get::<i64>("id")?, 1);
+    assert_eq!(rate_limit[0].try_get::<i64>("next_slot_at")?, 0);
 
     let mut actual = snapshot(&url);
     let rust_migrations: Vec<String> =
@@ -115,7 +187,7 @@ async fn a_fresh_database_matches_the_php_migrated_snapshot(app: Application) ->
         .retain(|row| !rust_migrations.iter().any(|name| row["migration"] == name.as_str()));
 
     let expected: Value = serde_json::from_str(&std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/php-final/snapshot.fresh.{engine}.json")),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/php-final/snapshot.{kind}.{engine}.json")),
     )?)?;
     let names = |snapshot: &Value| {
         let mut names: Vec<_> = snapshot["tables"].as_object().unwrap().keys().cloned().collect();
