@@ -40,7 +40,7 @@ async fn broadcast_the_live_build(app: Application) {
     app.command("koel:announce-update")
         .await
         .assert_successful()
-        .assert_error_output_contains("Announced build 1790000000.");
+        .assert_output_contains("Announced build 1790000000.");
 
     let records = broadcasts.broadcast_named("app.updated");
     assert_eq!(records.len(), 1);
@@ -55,7 +55,7 @@ async fn announce_nothing_without_a_build(app: Application) {
     app.command("koel:announce-update")
         .await
         .assert_successful()
-        .assert_error_output_contains("No front-end build found, nothing to announce.");
+        .assert_output_contains("No front-end build found, nothing to announce.");
 
     assert!(broadcasts.broadcast_named("app.updated").is_empty());
 }
@@ -70,7 +70,7 @@ async fn import_all_searchable_entities(app: Application) {
         .iter()
         .map(|entity| {
             result
-                .error_output()
+                .output()
                 .find(&format!("`{entity}`: the `database` search engine"))
                 .unwrap_or_else(|| panic!("{entity} missing"))
         })
@@ -147,7 +147,7 @@ async fn release_bumps_patch_minor_and_major(_app: Application) {
         app.command(&format!("koel:release {bump}"))
             .await
             .assert_successful()
-            .assert_error_output_contains(&format!("Success! The new version {version} has been tagged."));
+            .assert_output_contains(&format!("Success! The new version {version} has been tagged."));
         repository.assert_released(version);
     }
 
@@ -205,14 +205,14 @@ async fn release_refuses_a_dirty_tree_or_another_branch(_app: Application) {
     app.command("koel:release patch")
         .await
         .assert_exit_code(1)
-        .assert_error_output_contains("Your working directly is not clean.");
+        .assert_output_contains("Your working directly is not clean.");
     std::fs::remove_file(repository.root.join("notes.txt")).unwrap();
 
     git(&repository.root, &["checkout", "--quiet", "-b", "feature"]);
     app.command("koel:release patch")
         .await
         .assert_exit_code(1)
-        .assert_error_output_contains("You must be on the master branch to release a new version (Current branch: 'feature.')");
+        .assert_output_contains("You must be on the master branch to release a new version (Current branch: 'feature.')");
 
     assert_eq!(git(&repository.origin, &["rev-parse", "master"]), before);
     assert_eq!(git(&repository.origin, &["tag", "--list"]), "");

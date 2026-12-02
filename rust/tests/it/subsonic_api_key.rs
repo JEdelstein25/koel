@@ -72,7 +72,7 @@ async fn fails_when_user_not_found(app: Application) -> laravel::Result<()> {
     app.command("koel:subsonic:apikey ghost@example.com")
         .await
         .assert_failed()
-        .assert_error_output_contains("The user account cannot be found.");
+        .assert_output_contains("The user account cannot be found.");
 
     Ok(())
 }

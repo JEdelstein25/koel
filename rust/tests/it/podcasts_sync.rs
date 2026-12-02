@@ -86,9 +86,9 @@ async fn sync_podcasts(app: Application) -> laravel::Result<()> {
     app.command("koel:podcasts:sync --jobs=1")
         .await
         .assert_successful()
-        .assert_error_output_contains("Checking \"one\" for new content…")
-        .assert_error_output_contains("Checking \"two\" for new content…")
-        .assert_error_output_contains("└── Synchronizing episodes…");
+        .assert_output_contains("Checking \"one\" for new content…")
+        .assert_output_contains("Checking \"two\" for new content…")
+        .assert_output_contains("└── Synchronizing episodes…");
 
     for podcast in [&one, &two] {
         assert_eq!(title(podcast).await?, "Podcast Feed Parser");
@@ -107,8 +107,8 @@ async fn skip_non_obsolete_podcasts(app: Application) -> laravel::Result<()> {
     app.command("koel:podcasts:sync --jobs=1")
         .await
         .assert_successful()
-        .assert_error_output_contains("└── The podcast feed has not been updated recently, skipping.")
-        .assert_error_output_missing("Synchronizing");
+        .assert_output_contains("└── The podcast feed has not been updated recently, skipping.")
+        .assert_output_missing("Synchronizing");
 
     assert_eq!(title(&podcast).await?, "fresh");
     http.assert_sent_count(0);
@@ -135,7 +135,7 @@ async fn handle_empty_library(app: Application) {
     app.command("koel:podcasts:sync")
         .await
         .assert_successful()
-        .assert_error_output_contains("No podcasts to sync.");
+        .assert_output_contains("No podcasts to sync.");
 }
 
 fn podcasts_disabled() -> Application {
@@ -150,7 +150,7 @@ async fn do_nothing_when_podcasts_are_disabled(app: Application) -> laravel::Res
     app.command("koel:podcasts:sync")
         .await
         .assert_successful()
-        .assert_error_output_contains("Podcasts are disabled.");
+        .assert_output_contains("Podcasts are disabled.");
 
     assert_eq!(title(&podcast).await?, "stale");
     http.assert_sent_count(0);
@@ -168,10 +168,10 @@ async fn sync_only_stale_podcasts_in_parallel(app: Application) -> laravel::Resu
     app.command("koel:podcasts:sync --jobs=2")
         .await
         .assert_successful()
-        .assert_error_output_contains("Syncing 2 podcast(s) with 2 parallel workers.")
-        .assert_error_output_contains("Skipped \"fresh\" (feed not updated recently)")
+        .assert_output_contains("Syncing 2 podcast(s) with 2 parallel workers.")
+        .assert_output_contains("Skipped \"fresh\" (feed not updated recently)")
         // The title the feed gave it, as PHP reports it.
-        .assert_error_output_contains("Synced \"Podcast Feed Parser\"");
+        .assert_output_contains("Synced \"Podcast Feed Parser\"");
 
     assert_eq!(title(&fresh).await?, "fresh");
     assert_eq!(episode_count(&fresh).await?, 0);
@@ -191,9 +191,9 @@ async fn report_errors_in_parallel_and_keep_going(app: Application) -> laravel::
     app.command("koel:podcasts:sync --jobs=2")
         .await
         .assert_successful()
-        .assert_error_output_contains("Syncing 3 podcast(s) with 2 parallel workers.")
-        .assert_error_output_contains("Error syncing \"broken\": ")
-        .assert_error_output_contains("Synced \"Podcast Feed Parser\"");
+        .assert_output_contains("Syncing 3 podcast(s) with 2 parallel workers.")
+        .assert_output_contains("Error syncing \"broken\": ")
+        .assert_output_contains("Synced \"Podcast Feed Parser\"");
 
     for podcast in &others {
         assert_eq!(episode_count(podcast).await?, 8, "both chunks ran");
@@ -202,7 +202,7 @@ async fn report_errors_in_parallel_and_keep_going(app: Application) -> laravel::
     app.command("koel:podcasts:sync -J 9")
         .await
         .assert_successful()
-        .assert_error_output_contains("Syncing 3 podcast(s) with 3 parallel workers.");
+        .assert_output_contains("Syncing 3 podcast(s) with 3 parallel workers.");
 
     Ok(())
 }
@@ -217,8 +217,8 @@ async fn sync_with_four_jobs_by_default(app: Application) -> laravel::Result<()>
     app.command("koel:podcasts:sync")
         .await
         .assert_successful()
-        .assert_error_output_contains("Syncing 5 podcast(s) with 4 parallel workers.")
-        .assert_error_output_contains("Skipped \"e\"");
+        .assert_output_contains("Syncing 5 podcast(s) with 4 parallel workers.")
+        .assert_output_contains("Skipped \"e\"");
 
     Ok(())
 }

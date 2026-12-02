@@ -1,0 +1,11 @@
+disallowed-methods = [
+    { path = "laravel::console::Console::info", reason = "it writes to stderr; artisan prints to stdout: use console::output::ArtisanOutput (#239)" },
+    { path = "laravel::console::Console::success", reason = "it writes to stderr; artisan prints to stdout: use console::output::ArtisanOutput (#239)" },
+    { path = "laravel::console::Console::step", reason = "it writes to stderr; artisan prints to stdout: use console::output::ArtisanOutput (#239)" },
+    { path = "laravel::console::Console::warn", reason = "it writes to stderr; artisan prints to stdout: use console::output::ArtisanOutput (#239)" },
+    { path = "laravel::console::Console::error", reason = "it writes to stderr; artisan prints to stdout: use console::output::ArtisanOutput (#239)" },
+    { path = "laravel::console::Console::note", reason = "it writes to stderr; artisan prints to stdout: use console::output::ArtisanOutput (#239)" },
+    { path = "laravel::console::Console::line", reason = "it skips the newline count component blocks space themselves by: use console::output::ArtisanOutput (#239)" },
+    { path = "laravel::console::Console::markup", reason = "it skips the newline count component blocks space themselves by: use console::output::ArtisanOutput (#239)" },
+    { path = "laravel::console::Console::new_line", reason = "it skips the newline count component blocks space themselves by: use console::output::ArtisanOutput (#239)" },
+]

@@ -8,6 +8,8 @@
 
 use laravel::console::{Console, command};
 
+use super::output::ArtisanOutput;
+
 /// PHP's `SEARCHABLE_ENTITIES`, in order.
 const SEARCHABLE_ENTITIES: [&str; 5] = ["Song", "Album", "Artist", "Playlist", "Podcast"];
 
@@ -15,7 +17,7 @@ const SEARCHABLE_ENTITIES: [&str; 5] = ["Song", "Album", "Artist", "Playlist", "
 #[command("koel:search:import")]
 pub async fn search_import(console: &mut Console) -> laravel::Result<()> {
     for entity in SEARCHABLE_ENTITIES {
-        console.info(format!(
+        console.info_line(format!(
             "`{entity}`: the `database` search engine reads the table directly, so there's nothing to import."
         ));
     }

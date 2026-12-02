@@ -7,6 +7,7 @@ use laravel::console::{Console, command};
 use laravel::task;
 use laravel::time::ToSpan;
 
+use super::output::ArtisanOutput;
 use crate::config::koel::Koel;
 use crate::models::Podcast;
 use crate::services::podcast_service;
@@ -26,7 +27,7 @@ pub async fn podcasts_sync(
     console: &mut Console,
 ) -> laravel::Result<u8> {
     if !laravel::config().section::<Koel>().podcasts_enabled {
-        console.info("Podcasts are disabled.");
+        console.info_line("Podcasts are disabled.");
 
         return Ok(0);
     }
@@ -34,7 +35,7 @@ pub async fn podcasts_sync(
     let podcasts = Podcast::query().get().await?;
 
     if podcasts.is_empty() {
-        console.info("No podcasts to sync.");
+        console.info_line("No podcasts to sync.");
 
         return Ok(0);
     }
@@ -55,14 +56,14 @@ pub async fn podcasts_sync(
 
 async fn sync_sequentially(podcasts: Vec<Podcast>, console: &mut Console) {
     for podcast in podcasts {
-        console.info(format!("Checking \"{}\" for new content…", podcast.title));
+        console.info_line(format!("Checking \"{}\" for new content…", podcast.title));
 
         if !podcast_service::is_podcast_obsolete(&podcast).await {
-            console.warn("└── The podcast feed has not been updated recently, skipping.");
+            console.warn_line("└── The podcast feed has not been updated recently, skipping.");
             continue;
         }
 
-        console.info("└── Synchronizing episodes…");
+        console.info_line("└── Synchronizing episodes…");
 
         if let Err(error) = podcast_service::refresh_podcast(podcast).await {
             tracing::error!("{error:?}");
@@ -71,7 +72,7 @@ async fn sync_sequentially(podcasts: Vec<Podcast>, console: &mut Console) {
 }
 
 async fn sync_in_parallel(podcasts: Vec<Podcast>, jobs: usize, console: &mut Console) {
-    console.info(format!(
+    console.info_line(format!(
         "Syncing {} podcast(s) with {jobs} parallel workers.",
         podcasts.len()
     ));
@@ -88,9 +89,9 @@ async fn sync_in_parallel(podcasts: Vec<Podcast>, jobs: usize, console: &mut Con
     let mut results = stream::select_all(chunks);
     while let Some(result) = results.next().await {
         match result {
-            Outcome::Synced(title) => console.info(format!("Synced \"{title}\"")),
-            Outcome::Skipped(title) => console.warn(format!("Skipped \"{title}\" (feed not updated recently)")),
-            Outcome::Failed(title, error) => console.error(format!("Error syncing \"{title}\": {error}")),
+            Outcome::Synced(title) => console.info_line(format!("Synced \"{title}\"")),
+            Outcome::Skipped(title) => console.warn_line(format!("Skipped \"{title}\" (feed not updated recently)")),
+            Outcome::Failed(title, error) => console.error_line(format!("Error syncing \"{title}\": {error}")),
         }
     }
 }

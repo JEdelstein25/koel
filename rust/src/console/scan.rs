@@ -5,6 +5,7 @@ use std::path::Path;
 
 use laravel::console::{Console, Progress, PromptError, command, escape_markup};
 
+use super::output::ArtisanOutput;
 use crate::config::koel::{Koel, Scan};
 use crate::media::scanning::configuration::ScanConfiguration;
 use crate::media::scanning::directory_scanner::{self, ScanProgress};
@@ -46,7 +47,7 @@ pub async fn scan(
     console: &mut Console,
 ) -> laravel::Result<u8> {
     if laravel::config().section::<Koel>().storage_driver != "local" {
-        console.error("This command only works with the local storage driver.");
+        console.components_error("This command only works with the local storage driver.");
 
         return Ok(INVALID);
     }
@@ -54,7 +55,7 @@ pub async fn scan(
     let ignores = match ScanConfiguration::resolve_ignored_tags(&ignore, &only) {
         Ok(ignores) => ignores,
         Err(error) => {
-            console.error(error.to_string());
+            console.components_error(error.to_string());
 
             return Ok(INVALID);
         }
@@ -89,14 +90,14 @@ pub async fn scan(
         .unwrap_or(laravel::config().section::<Scan>().jobs as usize)
         .max(1);
 
-    console.info(if jobs > 1 {
+    console.components_info(if jobs > 1 {
         format!("Scanning {media_path} with {jobs} parallel workers.")
     } else {
         format!("Scanning {media_path}")
     });
 
     if !config.ignores.is_empty() {
-        console.info(format!("Ignoring tag(s): {}", config.ignores.join(", ")));
+        console.components_info(format!("Ignoring tag(s): {}", config.ignores.join(", ")));
     }
 
     let verbose = verbose_files || console.is_verbose();
@@ -116,14 +117,15 @@ pub async fn scan(
         summary?
     };
 
-    console.new_line();
-    console.info("Scanning completed!");
-    console.markup(format!(
-        "  ⇂ <fg=green>{}</> new or updated song(s)",
-        summary.success_count
-    ));
-    console.markup(format!("  ⇂ <fg=yellow>{}</> unchanged song(s)", summary.skipped_count));
-    console.markup(format!("  ⇂ <fg=red>{}</> invalid file(s)", summary.error_count));
+    // PHP's `newLine(2)`, after its progress bar, which ours draws on stderr.
+    console.blank_line();
+    console.blank_line();
+    console.components_info("Scanning completed!");
+    console.components_bullet_list([
+        format!("<fg=green>{}</> new or updated song(s)", summary.success_count),
+        format!("<fg=yellow>{}</> unchanged song(s)", summary.skipped_count),
+        format!("<fg=red>{}</> invalid file(s)", summary.error_count),
+    ]);
 
     Ok(0)
 }
@@ -140,13 +142,15 @@ async fn media_path(console: &mut Console) -> laravel::Result<Option<String>> {
         return Ok(configured);
     }
 
-    console.warn("Media path hasn't been configured. Let's set it up.");
+    console.warn_line("Media path hasn't been configured. Let's set it up.");
 
     loop {
         let path = match console.ask("Absolute path to your media directory").await {
             Ok(path) => path,
             Err(PromptError::NonInteractive(_)) => {
-                console.error("Media path hasn't been configured. Run this command interactively to set it up.");
+                console.components_error(
+                    "Media path hasn't been configured. Run this command interactively to set it up.",
+                );
 
                 return Ok(None);
             }
@@ -160,7 +164,7 @@ async fn media_path(console: &mut Console) -> laravel::Result<Option<String>> {
             return Ok(Some(path));
         }
 
-        console.error("The path does not exist or is not readable. Try again.");
+        console.error_line("The path does not exist or is not readable. Try again.");
     }
 }
 
@@ -190,7 +194,7 @@ fn canonicalize_media_path(path: &str) -> String {
 async fn owner_of_new_songs(owner: Option<&str>, console: &mut Console) -> laravel::Result<Option<User>> {
     let Some(owner) = owner else {
         let admin = users::get_or_create_first_admin().await?;
-        console.warn(format!(
+        console.components_warn(format!(
             "No song owner specified. Setting the first admin ({}, ID {}) as owner.",
             admin.name, admin.id
         ));
@@ -204,8 +208,8 @@ async fn owner_of_new_songs(owner: Option<&str>, console: &mut Console) -> larav
     };
 
     match &user {
-        Some(user) => console.info(format!("Setting owner to {} (ID {}).", user.name, user.id)),
-        None => console.error(format!("User with ID {owner} does not exist.")),
+        Some(user) => console.components_info(format!("Setting owner to {} (ID {}).", user.name, user.id)),
+        None => console.components_error(format!("User with ID {owner} does not exist.")),
     }
 
     Ok(user)
@@ -250,10 +254,10 @@ impl Reporter<'_> {
                 } else {
                     "<fg=red>ERROR</>"
                 };
-                console.markup(format!("  {} {status}", escape_markup(&path)));
+                console.markup_line(format!("  {} {status}", escape_markup(&path)));
 
                 if let Some(error) = result.error.as_deref().filter(|_| result.is_error()) {
-                    console.markup(format!("<fg=red>{}</>", escape_markup(error)));
+                    console.markup_line(format!("<fg=red>{}</>", escape_markup(error)));
                 }
             }
         }

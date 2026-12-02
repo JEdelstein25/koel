@@ -2,6 +2,7 @@
 
 use laravel::console::{Console, command};
 
+use super::output::ArtisanOutput;
 use crate::repositories::users;
 use crate::services::{authentication_service, token_manager};
 
@@ -17,12 +18,12 @@ pub async fn change_password(
         None => Some(users::get_or_create_first_admin().await?),
     };
     let Some(mut user) = user else {
-        console.error("The user account cannot be found.");
+        console.error_line("The user account cannot be found.");
 
         return Ok(1);
     };
 
-    console.line(format!(
+    console.comment_line(format!(
         "Changing the user's password (ID: {}, email: {})",
         user.id, user.email
     ));
@@ -31,7 +32,7 @@ pub async fn change_password(
     authentication_service::change_password(&mut user, &password).await?;
     token_manager::destroy_tokens(&user).await?;
 
-    console.line("Alrighty, the new password has been saved. Enjoy! 👌");
+    console.comment_line("Alrighty, the new password has been saved. Enjoy! 👌");
 
     Ok(0)
 }
@@ -42,7 +43,7 @@ async fn ask_for_password(console: &mut Console) -> laravel::Result<String> {
     loop {
         let password = console.password("Your desired password").await?;
         if password.is_empty() {
-            console.error("Passwords cannot be empty. You know that.");
+            console.error_line("Passwords cannot be empty. You know that.");
             continue;
         }
 
@@ -51,7 +52,7 @@ async fn ask_for_password(console: &mut Console) -> laravel::Result<String> {
             continue;
         }
         if password != confirmed {
-            console.error("The passwords do not match. Try again maybe?");
+            console.error_line("The passwords do not match. Try again maybe?");
             continue;
         }
 

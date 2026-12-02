@@ -2,6 +2,7 @@
 
 use laravel::console::{Console, command};
 
+use super::output::ArtisanOutput;
 use crate::repositories::users;
 
 /// Symfony's `Command::FAILURE`.
@@ -15,12 +16,12 @@ pub async fn show_subsonic_api_key(
     console: &mut Console,
 ) -> laravel::Result<u8> {
     let Some(user) = users::find_one_by_email(&email).await? else {
-        console.error("The user account cannot be found.");
+        console.error_line("The user account cannot be found.");
 
         return Ok(FAILURE);
     };
 
-    console.line(user.subsonic_api_key.as_deref().map(String::as_str).unwrap_or_default());
+    console.plain_line(user.subsonic_api_key.as_deref().map(String::as_str).unwrap_or_default());
 
     Ok(0)
 }

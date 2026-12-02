@@ -1791,7 +1791,7 @@ async fn ignore_comma_separated_tags(app: Application) -> laravel::Result<()> {
     app.command_args(["koel:scan", "--ignore", "title, album", "--ignore", "genre"])
         .await
         .assert_successful()
-        .assert_error_output_contains("Ignoring tag(s): album, genre, title");
+        .assert_output_contains("Ignoring tag(s): album, genre, title");
 
     Ok(())
 }
@@ -1805,7 +1805,7 @@ async fn scan_only_the_given_tags(app: Application) -> laravel::Result<()> {
     app.command_args(["koel:scan", "--only", "track, year"])
         .await
         .assert_successful()
-        .assert_error_output_contains(
+        .assert_output_contains(
             "Ignoring tag(s): album, albumartist, artist, cover, disc, genre, lyrics, title, title_sort",
         );
 
@@ -1838,8 +1838,8 @@ async fn scan_with_parallel_workers_for_the_given_owner(app: Application) -> lar
     app.command(&format!("koel:scan --jobs 2 --owner {} --private", owner.id))
         .await
         .assert_successful()
-        .assert_error_output_contains("with 2 parallel workers")
-        .assert_error_output_contains(&format!("Setting owner to {} (ID {}).", owner.name, owner.id))
+        .assert_output_contains("with 2 parallel workers")
+        .assert_output_contains(&format!("Setting owner to {} (ID {}).", owner.name, owner.id))
         .assert_output_contains("9 new or updated song(s)");
 
     let songs = Song::query().get().await?;

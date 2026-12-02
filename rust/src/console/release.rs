@@ -8,9 +8,11 @@ use std::fmt;
 use std::path::PathBuf;
 use std::sync::LazyLock;
 
-use laravel::console::{Choice, Console, command};
+use laravel::console::{Choice, Console, command, escape_markup};
 use laravel::process::Process;
 use regex::Regex;
+
+use super::output::ArtisanOutput;
 
 const MAIN_BRANCH: &str = "master";
 const RELEASE_BRANCH: &str = "release";
@@ -29,15 +31,21 @@ pub async fn release(
     let branch = branch.trim();
 
     if branch != MAIN_BRANCH {
-        console.error(format!(
-            "You must be on the {MAIN_BRANCH} branch to release a new version (Current branch: '{branch}.')"
-        ));
+        prompts_message(
+            console,
+            Some("red"),
+            format!("You must be on the {MAIN_BRANCH} branch to release a new version (Current branch: '{branch}.')"),
+        );
 
         return Ok(FAILURE);
     }
 
     if !git(["status", "--porcelain"]).await?.is_empty() {
-        console.error("Your working directly is not clean. Please commit or stash your changes before proceeding.");
+        prompts_message(
+            console,
+            Some("red"),
+            "Your working directly is not clean. Please commit or stash your changes before proceeding.",
+        );
 
         return Ok(FAILURE);
     }
@@ -46,7 +54,7 @@ pub async fn release(
 
     let current = Version::strict(&tokio::fs::read_to_string(version_file()).await?)
         .ok_or_else(|| laravel::Error::msg("Invalid semantic version string provided"))?;
-    console.info(format!("Current version: v{current}"));
+    prompts_message(console, None, format!("Current version: v{current}"));
 
     let release = match version.as_deref() {
         Some("patch") => current.increment_patch(),
@@ -60,8 +68,12 @@ pub async fn release(
     };
 
     if let Err(error) = release_version(&release, console).await {
-        console.error(error.to_string());
-        console.warn("Something went wrong. Double-check the working directory and maybe try again.");
+        prompts_message(console, Some("red"), error.to_string());
+        prompts_message(
+            console,
+            Some("yellow"),
+            "Something went wrong. Double-check the working directory and maybe try again.",
+        );
 
         return Ok(FAILURE);
     }
@@ -71,7 +83,7 @@ pub async fn release(
 
 async fn release_version(version: &Version, console: &mut Console) -> laravel::Result<()> {
     let version = format!("v{version}");
-    console.info(format!("Releasing version {version}..."));
+    prompts_message(console, Some("green"), format!("Releasing version {version}..."));
 
     tokio::fs::write(version_file(), &version).await?;
 
@@ -91,12 +103,20 @@ async fn release_version(version: &Version, console: &mut Console) -> laravel::R
     ];
 
     for args in commands {
-        console.step(format!("Executing `git {}`", display_args(args)));
+        console.plain_line(format!("  Executing `git {}`", display_args(args)));
         run_ok_or_throw(args.iter().copied()).await?;
     }
 
-    console.info(format!("Success! The new version {version} has been tagged."));
-    console.info("Now go to https://github.com/koel/koel/releases and finish the draft release notes.");
+    prompts_message(
+        console,
+        Some("green"),
+        format!("Success! The new version {version} has been tagged."),
+    );
+    prompts_message(
+        console,
+        Some("green"),
+        "Now go to https://github.com/koel/koel/releases and finish the draft release notes.",
+    );
 
     Ok(())
 }
@@ -133,6 +153,17 @@ async fn acquire_release_version_interactively(current: &Version, console: &mut 
     }
 
     Version::parse(&selected).ok_or_else(|| laravel::Error::msg("Invalid semantic version string provided"))
+}
+
+/// Laravel Prompts' `note` (no color), `info`, `error` and `warning`, which PHP's command prints
+/// with: the message after a blank line, indented one space.
+fn prompts_message(console: &mut Console, color: Option<&str>, message: impl AsRef<str>) {
+    let message = escape_markup(message);
+    console.blank_line();
+    console.markup_line(match color {
+        Some(color) => format!(" <fg={color}>{message}</>"),
+        None => format!(" {message}"),
+    });
 }
 
 /// The repository root's `.version`, PHP's `base_path('.version')`.

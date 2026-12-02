@@ -512,7 +512,7 @@ async fn change_password_asks_again_until_the_passwords_match(app: Application) 
         .expects_password("Again, just to be sure", "secret789")
         .await
         .assert_successful()
-        .assert_error_output_contains("The passwords do not match. Try again maybe?");
+        .assert_output_contains("The passwords do not match. Try again maybe?");
 
     assert!(password_is(&user, "secret789").await?);
 
@@ -524,5 +524,5 @@ async fn change_password_fails_for_non_existent_user(app: Application) {
     app.command("koel:admin:change-password nobody@example.com")
         .await
         .assert_failed()
-        .assert_error_output_contains("The user account cannot be found.");
+        .assert_output_contains("The user account cannot be found.");
 }
