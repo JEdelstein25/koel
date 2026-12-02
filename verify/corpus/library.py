@@ -75,8 +75,10 @@ def b_song_list():
 
 
 # Approved differences decided on section #3 (https://koel-rust-migration--amp.onamp.dev/issues/3).
-BAD_SORT_422 = ("Rust answers 422 for a sort column outside SongBuilder::VALID_SORT_COLUMNS, such as disc; "
-                "PHP fails Assert::oneOf and answers 500 with a trace (#3 decision)")
+BAD_SORT_422 = ("Rust answers 422 for a sort column outside SongBuilder::VALID_SORT_COLUMNS, such as disc, and on "
+                "genre song lists (whose PHP request has no rules) for an order other than asc or desc and a sort "
+                "or cursor that isn't text; PHP fails Assert::oneOf or a string type and answers 500 with a trace "
+                "(#3 decision)")
 QUEUE_SORTS_ACCEPTED = ("Rust's queue/fetch accepts every sort GET /api/songs accepts, including favorite and "
                         "comma-separated columns; PHP's FetchSongsForQueueRequest answers 422, which breaks "
                         "playing All Songs sorted by Favorite (#3 decision)")
@@ -465,6 +467,17 @@ CASES = [
            follow="meta.next_cursor" if kind == "cursor-page2" else None)
       for g in ("{{genre.rock}}", "no-genre") for s in ("title", "year") for o in ORDERS
       for kind, p in (("offset", {"page": 1}), ("cursor", {"cursor": ""}), ("cursor-page2", {"cursor": ""}))],
+    # PHP's PaginateSongsByGenreRequest has no rules: what SongBuilder refuses is a 500 there, a 422 in Rust.
+    *[Case("/api/genres/{{genre.rock}}/songs", query=q, compare="status", name=f"genre songs/{kind} (500)",
+           known_diff=BAD_SORT_422, approved=b_status(422))
+      for kind, q in (("disc", {"sort": "disc"}), ("empty column", {"sort": "title,"}),
+                      ("invalid order", {"order": "sideways"}), ("sort array", {"sort[]": "title"}),
+                      ("cursor array", {"cursor[]": "x"}))],
+    # ...while a blank or falsy sort or order reads as the default (`?:`) and the order's case doesn't matter.
+    Case("/api/genres/{{genre.rock}}/songs", query={"sort": "", "order": ""}, name="genre songs/blank sort and order"),
+    Case("/api/genres/{{genre.rock}}/songs", query={"sort": "0", "order": "0"}, name="genre songs/falsy sort and order"),
+    Case("/api/genres/{{genre.rock}}/songs", query={"sort": "title", "order": "DESC"},
+         name="genre songs/uppercase order"),
     Case("/api/genres/{{genre.jazz}}/songs/queue", query={"limit": 10}, name="genre queue/jazz"),
     Case("/api/genres/no-genre/songs/queue", query={"limit": 500}, name="genre queue/no genre"),
     Case("/api/genres/no-genre/songs/queue", query={"limit": 500, "random": 1}, unordered=["$"],

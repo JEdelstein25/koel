@@ -25,7 +25,7 @@ fn collection(rows: &[SongRow], context: &ResourceContext) -> Response {
 /// The sort columns of a comma-separated `sort`, when every one normalizes to a column
 /// `SongBuilder::sort` accepts. PHP answers 500 for any other; Rust answers 422 (section #3's
 /// decision).
-fn sort_columns(sort: &str) -> Option<Vec<&str>> {
+pub(super) fn sort_columns(sort: &str) -> Option<Vec<&str>> {
     let columns: Vec<&str> = sort.split(',').collect();
     sort_keys(&columns, "asc").is_ok().then_some(columns)
 }

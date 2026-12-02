@@ -6,13 +6,16 @@
 use laravel::db::col;
 use laravel::http::{Request, Response};
 use laravel::prelude::*;
+use laravel::validation::InvalidInput;
 use serde_json::Value;
 
+use super::songs::sort_columns;
 use super::{list_path, pagination_strategy, viewing};
 use crate::http::errors::route_model_not_found;
 use crate::http::resources::{self, load_song_relations};
-use crate::http::{php_json, query_boolean, query_input};
+use crate::http::{QueryParam, php_json, query_boolean, query_input, query_param};
 use crate::models::{Genre, User};
+use crate::queries::descending;
 use crate::repositories::{genres, songs};
 use crate::services::library_summary_service;
 
@@ -60,16 +63,41 @@ pub async fn songs(
         Ok(genre) => genre,
         Err(()) => return route_model_not_found(&request, "Genre", ""),
     };
-    let (viewer, context) = viewing(&user).await?;
-    let sort = query_input(&request, "sort");
-    let sort: Vec<&str> = sort
-        .as_deref()
-        .map_or(vec!["songs.title_sort"], |sort| sort.split(',').collect());
-    let order = query_input(&request, "order").unwrap_or_else(|| "asc".to_owned());
+    // PHP's request has no rules: a blank or falsy (`"0"`) `sort` or `order` means the default
+    // (`?:`), `order` is checked in any case, and anything SongBuilder can't sort by fails with a
+    // 500. Rust answers those with `CursorPaginatedListRequest`'s 422s (section #3's decision).
+    let mut errors = InvalidInput::new();
+    let sort = match query_param(&request, "sort") {
+        QueryParam::Array => {
+            errors.add("sort", "The sort field must be a string.");
+            None
+        }
+        QueryParam::Text(sort) if sort != "0" => Some(sort),
+        _ => Some("songs.title_sort".to_owned()),
+    };
+    let columns = sort.as_deref().and_then(sort_columns);
+    if sort.is_some() && columns.is_none() {
+        errors.add("sort", "The selected sort is invalid.");
+    }
+    let order = match query_param(&request, "order") {
+        QueryParam::Text(order) if order != "0" => order,
+        QueryParam::Array => String::new(),
+        _ => "asc".to_owned(),
+    };
+    if descending(&order).is_err() {
+        errors.add("order", "The selected order is invalid.");
+    }
+    if query_param(&request, "cursor") == QueryParam::Array {
+        errors.add("cursor", "The cursor field must be a string.");
+    }
+    let Some(columns) = columns.filter(|_| errors.is_empty()) else {
+        return Err(errors.into());
+    };
 
+    let (viewer, context) = viewing(&user).await?;
     let page = songs::paginate_by_genre(
         genre.as_ref().map(|genre| genre.id),
-        &sort,
+        &columns,
         &order,
         &pagination_strategy(&request),
         &viewer,

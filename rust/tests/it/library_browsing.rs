@@ -421,6 +421,42 @@ async fn genres(app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
+/// Section #3's decision: what PHP's rule-less request lets through to SongBuilder and fails on
+/// with a 500 is a 422; what PHP reads as the defaults (blank or `0`, through `?:`) or accepts
+/// (`DESC`) still lists the songs.
+#[laravel::test]
+async fn genre_songs_validate_sort_and_order(app: Application) -> laravel::Result<()> {
+    let user = user(Role::User).await?;
+    let b = create!(Song::factory() { raw_title: "B", title_sort: "B" }).await?;
+    let a = create!(Song::factory() { raw_title: "A", title_sort: "A" }).await?;
+
+    for (query, field, message) in [
+        ("sort=disc", "sort", "The selected sort is invalid."),
+        ("sort=title,", "sort", "The selected sort is invalid."),
+        ("sort[]=title", "sort", "The sort must be a string."),
+        ("order=sideways", "order", "The selected order is invalid."),
+        ("cursor[]=x", "cursor", "The cursor must be a string."),
+    ] {
+        get(&app, &format!("/api/genres/no-genre/songs?{query}"), &user)
+            .await?
+            .assert_status(422)
+            .assert_exact_json(json!({ "message": message, "errors": { field: [message] } }));
+    }
+
+    let (ascending, descending) = (vec![a.id.to_string(), b.id.to_string()], vec![b.id.to_string(), a.id.to_string()]);
+    for (query, expected) in [
+        ("sort=title&order=desc", &descending),
+        ("sort=title&order=DESC", &descending),
+        ("sort=&order=", &ascending),
+        ("sort=0&order=0", &ascending),
+    ] {
+        let page = get_json(&app, &format!("/api/genres/no-genre/songs?{query}"), &user).await?;
+        assert_eq!(&ids(&page), expected, "{query}");
+    }
+
+    Ok(())
+}
+
 /// Laravel reads a cursor's values through the model's casts once the page holds resources, so
 /// `year` (text in MySQL's YEAR column) goes out as a number, as in PHP's responses.
 #[laravel::test]
