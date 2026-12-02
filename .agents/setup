@@ -205,8 +205,10 @@ install_subsonic_clients() {
 
 # Amp stops setup after 20 minutes and then publishes no snapshot, so the Rust build gets what is left
 # of 17 minutes. A cold build on the 2-CPU orb takes about 16; cargo keeps every finished unit, so a build
-# cut short here is finished by the next setup or by the first cargo command in the orb. Sets
-# rust_build_cut_short when the budget ran out; any other cargo failure fails setup.
+# cut short here is finished by the next setup or by the first cargo command in the orb. A failed build (a
+# compile error on the trunk, or the kernel killing it for memory) doesn't fail setup either, so the snapshot
+# and the orb's services still come up; the agent sees the error on its first cargo command. Both set
+# rust_build_cut_short, which skips the rest of the Rust build.
 rust_build_cut_short=""
 cargo_within_budget() {
   local budget=$((17 * 60 - SECONDS)) status=0
@@ -221,7 +223,10 @@ cargo_within_budget() {
     rust_build_cut_short=1
     return 0
   fi
-  return "$status"
+  if ((status != 0)); then
+    echo "    \`cargo $*\` failed (exit $status); setup goes on, and the next cargo command shows the error" >&2
+    rust_build_cut_short=1
+  fi
 }
 
 # One Reverb server for both apps: the `reverb` service runs the Rust app's `reverb:start` on 8080, and each app's
