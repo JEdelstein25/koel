@@ -5,7 +5,7 @@ use std::net::IpAddr;
 use std::path::Path;
 
 use laravel::config::Config;
-use laravel::http::middleware::{SecurityHeaders, Throttle, TrustHosts};
+use laravel::http::middleware::{HandleCors, SecurityHeaders, Throttle, TrustHosts};
 use laravel::http::{MiddlewareConfig, Next, Request, RequestId, Response, header, middleware};
 
 use super::errors;
@@ -50,8 +50,16 @@ pub fn configure(middleware: &mut MiddlewareConfig, config: &Config) {
     middleware.remove::<SecurityHeaders>();
     middleware.prepend(php_responses);
 
+    // Requests Rust doesn't route go to PHP as they came (`super::proxy`), and PHP answers their
+    // CORS preflights and spoofs their methods itself. So CORS runs only on Rust's own API routes,
+    // and the proxy forwards the method the client sent...
+    middleware.remove::<HandleCors>();
+    middleware.prepend(super::proxy::remember_method);
+
     middleware.api(|api| {
-        api.prepend(add_request_context).append(add_build_header);
+        api.prepend(HandleCors::default())
+            .prepend(add_request_context)
+            .append(add_build_header);
     });
     middleware.web(|web| {
         web.prepend(add_request_context);
@@ -108,7 +116,12 @@ fn is_address_or_network(entry: &str) -> bool {
 /// the errors the other global middleware raise, such as an untrusted host's `400`.
 #[middleware]
 pub async fn php_responses(request: Request, next: Next) -> Response {
-    let mut response = errors::php_error_body(next.run(request).await).await;
+    let response = next.run(request).await;
+    if response.extensions().get::<super::proxy::Proxied>().is_some() {
+        return response;
+    }
+
+    let mut response = errors::php_error_body(response).await;
     redirect_page(&mut response);
     cache_control(&mut response);
 

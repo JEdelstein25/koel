@@ -73,6 +73,10 @@ pub struct Koel {
     pub trusted_proxies: String,
     #[env("FORCE_HTTPS", default = false)]
     pub force_https: bool,
+    /// The PHP app that answers every route Rust doesn't serve yet (`http::proxy`). Not a PHP
+    /// setting: it goes away with the PHP app at cutover.
+    #[env("KOEL_LEGACY_URL", default = "http://127.0.0.1:8100")]
+    pub legacy_url: String,
 }
 
 /// The `images` disk of config/filesystems.php, as far as building image URLs needs it.

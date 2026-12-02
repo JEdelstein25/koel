@@ -142,7 +142,7 @@ fn with_a_frontend_build() -> Application {
 
 #[laravel::test(app = production_with_any_host)]
 async fn any_host_is_answered_until_trusted_hosts_lists_some(app: Application) {
-    app.get("/api/ping")
+    app.get("/api/test/client")
         .header("host", "anything.example")
         .await
         .assert_ok();
@@ -150,11 +150,14 @@ async fn any_host_is_answered_until_trusted_hosts_lists_some(app: Application) {
 
 #[laravel::test(app = production_with_trusted_hosts)]
 async fn only_trusted_hosts_and_their_wildcard_subdomains_are_answered(app: Application) {
-    app.get("/api/ping")
+    app.get("/api/test/client")
         .header("host", "music.example.com")
         .await
         .assert_ok();
-    app.get("/api/ping").header("host", "a.b.example.org").await.assert_ok();
+    app.get("/api/test/client")
+        .header("host", "a.b.example.org")
+        .await
+        .assert_ok();
 
     for host in [
         "evil.example",
@@ -163,7 +166,7 @@ async fn only_trusted_hosts_and_their_wildcard_subdomains_are_answered(app: Appl
         "evil-example.org",
     ] {
         let response = app
-            .get("/api/ping")
+            .get("/api/test/client")
             .header("host", host)
             .header("accept", "application/json")
             .await;
@@ -227,7 +230,7 @@ async fn strings_are_trimmed_except_passwords(app: Application) {
 
 #[laravel::test(app = with_a_frontend_build)]
 async fn api_responses_carry_the_frontend_build_id(app: Application) {
-    app.get("/api/ping")
+    app.get("/api/test/client")
         .await
         .assert_header("x-koel-build", "61b52f5f215511f5");
     app.get("/api/test/missing")

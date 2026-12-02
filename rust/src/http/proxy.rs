@@ -1,0 +1,240 @@
+//! The front door: every request Rust has no route for goes to the PHP app (`KOEL_LEGACY_URL`),
+//! so the Vue app and Subsonic clients keep one origin while sections move routes over. A section
+//! takes a route over by registering it; nothing here changes.
+//!
+//! The request reaches PHP as the client sent it: the raw path and query string (Subsonic clients
+//! repeat keys, which PHP reads from the raw `QUERY_STRING`), the method, every header including
+//! `Host`, and the body bytes. PHP's response comes back as PHP sent it. Both bodies stream, so
+//! songs, downloads and uploads aren't held in memory. Only hop-by-hop headers are dropped, and
+//! `X-Forwarded-*` describe the client's request, which PHP trusts from private addresses
+//! (config/trustedproxy.php).
+
+use std::net::SocketAddr;
+use std::sync::LazyLock;
+
+use axum::body::Body;
+use axum::extract::ConnectInfo;
+use axum::http::Version;
+use hyper_util::client::legacy::Client;
+use hyper_util::client::legacy::connect::HttpConnector;
+use hyper_util::rt::TokioExecutor;
+use laravel::http::middleware::{LimitBody, LimitUploads, Timeout};
+use laravel::http::{Method, Next, Request, Response, StatusCode, header, middleware};
+use laravel::routing::Router;
+
+use crate::config::koel::Koel;
+
+static CLIENT: LazyLock<Client<HttpConnector, Body>> =
+    LazyLock::new(|| Client::builder(TokioExecutor::new()).build_http());
+
+/// Headers that describe one connection, not the request, so a proxy doesn't forward them.
+const HOP_BY_HOP: [&str; 8] = [
+    "connection",
+    "keep-alive",
+    "proxy-connection",
+    "proxy-authenticate",
+    "te",
+    "trailer",
+    "transfer-encoding",
+    "upgrade",
+];
+
+/// Marks a response that PHP sent, which koel's middleware must leave alone.
+#[derive(Clone, Copy)]
+pub struct Proxied;
+
+/// The method the client sent, before Laravel Rust's `SpoofMethods` turns a `POST` with `_method`
+/// into a `PUT`, `PATCH` or `DELETE`. PHP spoofs it again itself.
+#[derive(Clone)]
+struct ClientMethod(Method);
+
+pub fn routes(route: &mut Router) {
+    // PHP enforces its own body, upload and time limits; a stream may run for as long as the song...
+    route
+        .fallback(proxy)
+        .middleware((LimitBody::none(), LimitUploads::none(), Timeout::none()));
+}
+
+#[middleware]
+pub async fn remember_method(mut request: Request, next: Next) -> Response {
+    let method = request.method().clone();
+    request.extensions_mut().insert(ClientMethod(method));
+
+    next.run(request).await
+}
+
+// The raw request, not `Request`, whose extractor would read the body into memory first...
+async fn proxy(request: axum::extract::Request) -> Response {
+    let request = Request::from_http(request);
+    let legacy = laravel::config().section::<Koel>().legacy_url.clone();
+    let target = format!(
+        "{}{}",
+        legacy.trim_end_matches('/'),
+        request.uri().path_and_query().map_or("/", |path| path.as_str())
+    );
+    let method = request.extension::<ClientMethod>().map(|method| method.0.clone());
+    let peer = request
+        .extension::<ConnectInfo<SocketAddr>>()
+        .map(|info| info.0.ip().to_canonical());
+    let secure = request.is_secure();
+
+    let (mut parts, body) = request.into_http().into_parts();
+    let version = parts.version;
+    let Ok(uri) = target.parse() else {
+        return Response::new(StatusCode::BAD_GATEWAY);
+    };
+    parts.uri = uri;
+    if let Some(method) = method {
+        parts.method = method;
+    }
+    strip_hop_by_hop(&mut parts.headers);
+    forwarded_headers(&mut parts.headers, peer, secure);
+
+    match CLIENT.request(http_request(parts, body)).await {
+        Ok(response) => {
+            let (mut parts, body) = response.into_parts();
+            // PHP's server ends a body without a length by closing the connection. Answering
+            // that as HTTP/1.0 does the same, where HTTP/1.1 would add `Transfer-Encoding`...
+            let close_delimited = !parts.headers.contains_key(header::CONTENT_LENGTH)
+                && !parts.headers.contains_key(header::TRANSFER_ENCODING);
+            if close_delimited && version == Version::HTTP_11 {
+                parts.version = Version::HTTP_10;
+            } else {
+                parts.version = version;
+            }
+            strip_hop_by_hop(&mut parts.headers);
+            parts.extensions.clear();
+            parts.extensions.insert(Proxied);
+            Response::from_http(axum::http::Response::from_parts(parts, Body::new(body)))
+        }
+        Err(error) => {
+            tracing::error!(%error, target, "the PHP app didn't answer a proxied request");
+            Response::new(StatusCode::BAD_GATEWAY)
+        }
+    }
+}
+
+fn http_request(parts: axum::http::request::Parts, body: Body) -> axum::http::Request<Body> {
+    let mut request = axum::http::Request::from_parts(parts, body);
+    // Laravel Rust's extensions mean nothing to PHP...
+    request.extensions_mut().clear();
+    request
+}
+
+fn strip_hop_by_hop(headers: &mut header::HeaderMap) {
+    let named: Vec<String> = headers
+        .get_all(header::CONNECTION)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .map(|name| name.trim().to_ascii_lowercase())
+        .filter(|name| !name.is_empty())
+        .collect();
+
+    for name in HOP_BY_HOP.iter().copied().chain(named.iter().map(String::as_str)) {
+        headers.remove(name);
+    }
+}
+
+/// Appends the client to `X-Forwarded-For` and fills in the host, port and scheme it asked for,
+/// keeping those a trusted proxy in front already set (the kernel drops untrusted ones).
+fn forwarded_headers(headers: &mut header::HeaderMap, peer: Option<std::net::IpAddr>, secure: bool) {
+    if let Some(peer) = peer {
+        let chain = match headers.get("x-forwarded-for").and_then(|value| value.to_str().ok()) {
+            Some(chain) if !chain.trim().is_empty() => format!("{chain}, {peer}"),
+            _ => peer.to_string(),
+        };
+        insert(headers, "x-forwarded-for", &chain);
+    }
+
+    let proto = match headers.get("x-forwarded-proto").and_then(|value| value.to_str().ok()) {
+        Some(proto) => proto.to_owned(),
+        None => {
+            let proto = if secure { "https" } else { "http" };
+            insert(headers, "x-forwarded-proto", proto);
+            proto.to_owned()
+        }
+    };
+
+    let host = headers
+        .get("x-forwarded-host")
+        .or_else(|| headers.get(header::HOST))
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    let Some(host) = host else { return };
+    if !headers.contains_key("x-forwarded-host") {
+        insert(headers, "x-forwarded-host", &host);
+    }
+    if !headers.contains_key("x-forwarded-port") {
+        let port = host
+            .rsplit_once(':')
+            .map(|(_, port)| port)
+            .filter(|port| !port.is_empty() && port.bytes().all(|byte| byte.is_ascii_digit()))
+            .unwrap_or(if proto.eq_ignore_ascii_case("https") {
+                "443"
+            } else {
+                "80"
+            })
+            .to_owned();
+        insert(headers, "x-forwarded-port", &port);
+    }
+}
+
+fn insert(headers: &mut header::HeaderMap, name: &'static str, value: &str) {
+    if let Ok(value) = value.parse() {
+        headers.insert(name, value);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn headers(pairs: &[(&'static str, &str)]) -> header::HeaderMap {
+        let mut headers = header::HeaderMap::new();
+        for (name, value) in pairs {
+            headers.append(*name, value.parse().unwrap());
+        }
+        headers
+    }
+
+    #[test]
+    fn forwarded_headers_describe_the_clients_request() {
+        let peer = Some("10.1.2.3".parse().unwrap());
+
+        let mut plain = headers(&[("host", "koel.test:8200")]);
+        forwarded_headers(&mut plain, peer, false);
+        assert_eq!(plain["x-forwarded-for"], "10.1.2.3");
+        assert_eq!(plain["x-forwarded-proto"], "http");
+        assert_eq!(plain["x-forwarded-host"], "koel.test:8200");
+        assert_eq!(plain["x-forwarded-port"], "8200");
+
+        // A trusted proxy in front already described the request...
+        let mut behind = headers(&[
+            ("host", "127.0.0.1:8200"),
+            ("x-forwarded-for", "203.0.113.9"),
+            ("x-forwarded-proto", "https"),
+            ("x-forwarded-host", "koel.example.com"),
+        ]);
+        forwarded_headers(&mut behind, peer, false);
+        assert_eq!(behind["x-forwarded-for"], "203.0.113.9, 10.1.2.3");
+        assert_eq!(behind["x-forwarded-proto"], "https");
+        assert_eq!(behind["x-forwarded-host"], "koel.example.com");
+        assert_eq!(behind["x-forwarded-port"], "443");
+    }
+
+    #[test]
+    fn hop_by_hop_headers_stay_behind() {
+        let mut map = headers(&[
+            ("connection", "close, x-trace"),
+            ("x-trace", "1"),
+            ("transfer-encoding", "chunked"),
+            ("content-length", "3"),
+            ("host", "koel.test"),
+        ]);
+        strip_hop_by_hop(&mut map);
+        let mut names: Vec<&str> = map.keys().map(header::HeaderName::as_str).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["content-length", "host"]);
+    }
+}

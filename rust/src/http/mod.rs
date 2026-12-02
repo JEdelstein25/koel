@@ -7,6 +7,7 @@
 pub mod errors;
 pub mod integrations;
 pub mod middleware;
+pub mod proxy;
 pub mod validation;
 
 use crate::config::koel::Koel;

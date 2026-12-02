@@ -2182,6 +2182,7 @@ dependencies = [
  "base64 0.22.1",
  "encoding_rs",
  "hmac",
+ "hyper-util",
  "imagesize",
  "indexmap",
  "laravel-rust",

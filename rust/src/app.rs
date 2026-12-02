@@ -8,7 +8,10 @@ pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(laravel::db::migrations!("database/migrations"))
         .with_routing(|routing, _| {
-            routing.api(routes::api::routes).health("/up");
+            routing
+                .api(routes::api::routes)
+                .routes(http::proxy::routes)
+                .health("/up");
         })
         .with_middleware(http::middleware::configure)
         .with_errors(http::errors::configure)
