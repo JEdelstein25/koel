@@ -14,7 +14,7 @@ use app::enums::{Edition, SongStorageType};
 use app::helpers::{TestableIdentifier, Ulid};
 use app::jobs::DeleteSongFiles;
 use app::media::storage::{
-    self, CloudStorage, IssuesPresignedUploadUrls, LambdaSongEntry, LocalStorage, S3CompatibleStorage,
+    self, CloudStorage, IssuesPresignedUploadUrls, LambdaCover, LambdaSongEntry, LocalStorage, S3CompatibleStorage,
     S3LambdaStorage, S3UploadUrlSigner, SongFileInfo, SongStorage, StorageError, UploadReference,
 };
 use app::models::{Album, Artist, Setting, Song, User};
@@ -859,7 +859,7 @@ async fn assert_is_queen(song: &Song, owner: &User) {
 async fn lambda_creates_a_song_entry(_app: Application) {
     let admin = users::get_or_create_first_admin().await.unwrap();
 
-    let song = S3LambdaStorage::new().create_song_entry(queen("foo", "bar")).await.unwrap();
+    let (song, _) = S3LambdaStorage::new().create_song_entry(queen("foo", "bar")).await.unwrap();
 
     assert_is_queen(&Song::find_or_fail(song.id).await.unwrap(), &admin).await;
 }
@@ -882,11 +882,14 @@ async fn lambda_gives_the_album_its_own_artist_and_cover(_app: Application) {
     let cover = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/cover.png")).unwrap();
     let entry = LambdaSongEntry {
         album_artist_name: "Various Artists".into(),
-        cover: Some(base64::Engine::encode(&base64::engine::general_purpose::STANDARD, cover)),
+        cover: Some(LambdaCover::Data(base64::Engine::encode(
+            &base64::engine::general_purpose::STANDARD,
+            cover,
+        ))),
         ..queen("foo", "bar")
     };
 
-    let song = S3LambdaStorage::new().create_song_entry(entry).await.unwrap();
+    let (song, _) = S3LambdaStorage::new().create_song_entry(entry).await.unwrap();
 
     let album = Album::find_or_fail(song.album_id.clone().unwrap()).await.unwrap();
     assert_eq!(Artist::find_or_fail(album.artist_id.clone().unwrap()).await.unwrap().name(), "Various Artists");

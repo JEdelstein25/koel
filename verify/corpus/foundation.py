@@ -102,6 +102,9 @@ OVERRIDES: dict[str, dict] = {
     "GET api/artists/{artist}/events/admin": {"env": {"APP_DEBUG": "false", **TICKETMASTER_ENV}},
     # Rust serves it (#176); its 401 runs as in production, since PHP's debug mode adds the trace to the JSON.
     "POST api/me/otp": {"env": {"APP_DEBUG": "false"}},
+    # Rust serves them (#118); without `appKey` PHP aborts with 401, whose trace debug mode adds.
+    **{f"{route}/{auth}": {"env": {"APP_DEBUG": "false"}}
+       for route in ["POST api/os/s3/song", "DELETE api/os/s3/song"] for auth in ["admin", "guest"]},
 }
 # Routes Rust serves aren't passed through, so --strict leaves out the headers only the frameworks differ in.
 for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key", "DELETE api/lastfm/disconnect",
@@ -147,7 +150,9 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               "GET api/songs", "GET api/songs/{song}", "POST api/songs/by-ids", "GET api/queue/fetch",
               "GET api/albums/{album}/songs", "GET api/artists/{artist}/songs",
               # #37
-              "GET api/songs/{song}/play-url", "GET api/songs/{song}/download-url"]:
+              "GET api/songs/{song}/play-url", "GET api/songs/{song}/download-url",
+              # #118: the S3 Lambda song routes.
+              "POST api/os/s3/song", "DELETE api/os/s3/song"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 

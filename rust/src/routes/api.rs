@@ -6,8 +6,8 @@ use crate::config::koel::Koel;
 use crate::http::auth::ApiToken;
 use crate::http::handlers::{
     ai_settings, albums, artist_events, artists, auth, broadcasting, embed, favorites, genres, hidden_songs,
-    interactions, lastfm, library_statistics, listenbrainz, media_browser, playlist_folders, profile, ratings,
-    scrobble, song_urls, song_waveform, songs, subsonic_api_key, themes, youtube,
+    interactions, lastfm, library_statistics, listenbrainz, media_browser, object_storage, playlist_folders, profile,
+    ratings, scrobble, song_urls, song_waveform, songs, subsonic_api_key, themes, youtube,
 };
 use crate::http::middleware::{disabled_in_demo, embeds_enabled, embeds_throttle, requires_plus, strict_throttle};
 use crate::http::proxy::php_unless_song_uuid;
@@ -119,6 +119,11 @@ pub fn routes(route: &mut Router, config: &Config) {
             route.post("/embed-options", embed::encrypt_options);
         });
     });
+
+    // `os.auth` (ObjectStorageAuthenticate) runs in the handlers, before validation. Their other
+    // methods go to PHP (`app::http::proxy`).
+    route.post("/os/s3/song", object_storage::put);
+    route.delete("/os/s3/song", object_storage::remove);
 
     // PHP's `{song}` routes match only UUIDs; PHP answers the rest, before authentication.
     route.middleware(php_unless_song_uuid).group(|route| {

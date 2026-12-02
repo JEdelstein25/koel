@@ -24,7 +24,7 @@ use sha1::{Digest, Sha1};
 
 pub use local::LocalStorage;
 pub use presigner::S3UploadUrlSigner;
-pub use s3::{LambdaSongEntry, S3CompatibleStorage, S3LambdaStorage};
+pub use s3::{LambdaCover, LambdaSongEntry, S3CompatibleStorage, S3LambdaStorage};
 
 use crate::config::koel::Koel;
 use crate::enums::SongStorageType;

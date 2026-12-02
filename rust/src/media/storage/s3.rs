@@ -260,12 +260,22 @@ pub struct LambdaSongEntry {
     pub artist_name: String,
     pub album_name: String,
     pub album_artist_name: String,
-    /// The cover's base64 `data`, if the file has one.
-    pub cover: Option<String>,
+    /// The cover, when the Lambda sent a non-empty one (PHP's `if ($cover)`).
+    pub cover: Option<LambdaCover>,
     pub title: String,
     pub duration: f64,
     pub track: i32,
     pub lyrics: String,
+}
+
+/// A cover the Lambda sent.
+#[derive(Clone, Debug)]
+pub enum LambdaCover {
+    /// Its base64 `data`.
+    Data(String),
+    /// What PHP fails with when it reads the cover's `data`, after the artist and album exist,
+    /// such as a cover without one.
+    Unreadable(String),
 }
 
 impl S3LambdaStorage {
@@ -276,12 +286,13 @@ impl S3LambdaStorage {
     }
 
     /// `createSongEntry`: creates or updates the song at `s3://<bucket>/<key>`, owned by the first
-    /// admin and public, with its artist, album artist, album and cover.
+    /// admin and public, with its artist, album artist, album and cover. Returns the song, and the
+    /// row as it was before when it updated one.
     ///
     /// # Errors
     ///
-    /// Fails when the database fails or the cover can't be stored.
-    pub async fn create_song_entry(&self, entry: LambdaSongEntry) -> laravel::Result<Song> {
+    /// Fails when the database fails or the cover can't be read or stored.
+    pub async fn create_song_entry(&self, entry: LambdaSongEntry) -> laravel::Result<(Song, Option<Song>)> {
         let user = users::get_or_create_first_admin().await?;
         let path = Song::path_from_s3_bucket_and_key(&entry.bucket, &entry.key);
         let edition = license::edition().await?;
@@ -295,16 +306,21 @@ impl S3LambdaStorage {
 
         let mut album = Album::get_or_create(&album_artist, &entry.album_name).await?;
 
-        if let Some(cover) = entry.cover.as_deref().filter(|cover| !cover.is_empty()) {
-            // PHP's strict `base64_decode` gives `false`, stored as an empty image, on bad data...
-            let bytes = STANDARD.decode(cover).unwrap_or_default();
-            album_service::store_album_cover(&mut album, bytes).await?;
+        match entry.cover {
+            Some(LambdaCover::Data(cover)) => {
+                // PHP's strict `base64_decode` gives `false`, stored as an empty image, on bad data...
+                let bytes = STANDARD.decode(cover).unwrap_or_default();
+                album_service::store_album_cover(&mut album, bytes).await?;
+            }
+            Some(LambdaCover::Unreadable(error)) => return Err(laravel::Error::msg(error)),
+            None => {}
         }
 
         let mtime = laravel::now().timestamp().as_second();
 
         match songs::find_one_by_path(&path).await? {
             Some(mut song) => {
+                let previous = song.clone();
                 song.update()
                     .album_id(Some(album.id.clone()))
                     .artist_id(Some(artist.id.clone()))
@@ -318,23 +334,26 @@ impl S3LambdaStorage {
                     .storage(SongStorageType::S3Lambda)
                     .await?;
 
-                Ok(song)
+                Ok((song, Some(previous)))
             }
-            None => {
-                Song::create()
-                    .path(path)
-                    .album_id(Some(album.id.clone()))
-                    .artist_id(Some(artist.id.clone()))
-                    .raw_title(entry.title)
-                    .length(entry.duration)
-                    .track(Some(entry.track))
-                    .raw_lyrics(entry.lyrics)
-                    .mtime(mtime)
-                    .owner_id(Some(user.id))
-                    .is_public(true)
-                    .storage(SongStorageType::S3Lambda)
-                    .await
-            }
+            // PHP leaves the denormalized names NULL; naming them keeps the creating hook from
+            // filling them in from the album, as it does for factories.
+            None => Song::create()
+                .path(path)
+                .album_id(Some(album.id.clone()))
+                .album_name(None::<String>)
+                .artist_id(Some(artist.id.clone()))
+                .artist_name(None::<String>)
+                .raw_title(entry.title)
+                .length(entry.duration)
+                .track(Some(entry.track))
+                .raw_lyrics(entry.lyrics)
+                .mtime(mtime)
+                .owner_id(Some(user.id))
+                .is_public(true)
+                .storage(SongStorageType::S3Lambda)
+                .await
+                .map(|song| (song, None)),
         }
     }
 
