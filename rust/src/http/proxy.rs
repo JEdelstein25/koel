@@ -120,6 +120,11 @@ const SERVED_BY_RUST: &[(&str, &[Method])] = &[
         "/api/playlist-folders/{playlistFolder}/playlists",
         &[Method::POST, Method::DELETE],
     ),
+    ("/api/playlists", &[Method::GET, Method::POST]),
+    (
+        "/api/playlists/{playlist}",
+        &[Method::PUT, Method::PATCH, Method::DELETE],
+    ),
     ("/api/favorites/toggle", &[Method::POST]),
     ("/api/favorites/move", &[Method::POST]),
     ("/api/favorites", &[Method::POST, Method::DELETE]),

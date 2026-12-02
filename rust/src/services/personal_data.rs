@@ -2,12 +2,11 @@
 //! `PlaylistService::deletePlaylistsByUser`, and what PHP leaves to the database).
 
 use laravel::cache;
-use laravel::db::{self, col};
 
 use crate::helpers::cache_key;
-use crate::models::{Favorite, Playlist, PlaylistRole, User};
+use crate::models::{Favorite, User};
 use crate::repositories::themes;
-use crate::services::theme_service;
+use crate::services::{playlist_service, theme_service};
 
 /// `ListeningPeriod`'s values, the last part of a listening-statistics cache key.
 const LISTENING_PERIODS: [&str; 4] = ["week", "month", "year", "all"];
@@ -22,22 +21,7 @@ const LISTENING_PERIODS: [&str; 4] = ["week", "month", "year", "all"];
 /// PHP's user deletion fail, and the image files of their themes, which PHP's cascade leaves
 /// behind.
 pub async fn delete_personal_data_for_user(user: &User) -> laravel::Result<()> {
-    // One by one, so each playlist's cover goes with it (`Written::IMAGES`).
-    let owned = Playlist::query()
-        .filter(
-            col("id").is_in(
-                db::table("playlist_user")
-                    .select(["playlist_id"])
-                    .filter(col("user_id").eq(user.id))
-                    .filter(col("role").eq(PlaylistRole::Owner)),
-            ),
-        )
-        .get()
-        .await?;
-
-    for playlist in owned {
-        playlist.delete().await?;
-    }
+    playlist_service::delete_playlists_by_user(user).await?;
 
     Favorite::query().filter(Favorite::user_id.eq(user.id)).delete().await?;
 

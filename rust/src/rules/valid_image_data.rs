@@ -14,19 +14,21 @@ pub struct ValidImageData;
 
 impl ValidationRule for ValidImageData {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
-        let valid = php_string(field.value).is_some_and(|value| {
-            let payload = value.split_once("base64,").map_or(value.as_str(), |(_, after)| after);
-
-            // `base64_decode(..) ?: throw`: an empty result and "0" are falsy.
-            php::base64_decode_strict(payload).is_some_and(|bytes| !bytes.is_empty() && bytes != b"0")
-        });
-
-        if valid {
+        if php_string(field.value).is_some_and(|value| is_image_data(&value)) {
             Ok(())
         } else {
             Err(RuleError::invalid(format!("Invalid image for {}", field.name)))
         }
     }
+}
+
+/// The rule's check of a value as text: the part after the first `base64,` (all of it without the
+/// marker) is strict base64 that decodes to something PHP finds truthy.
+pub fn is_image_data(value: &str) -> bool {
+    let payload = value.split_once("base64,").map_or(value, |(_, after)| after);
+
+    // `base64_decode(..) ?: throw`: an empty result and "0" are falsy.
+    php::base64_decode_strict(payload).is_some_and(|bytes| !bytes.is_empty() && bytes != b"0")
 }
 
 /// The value as PHP's `Str::after` reads it: scalars as their string form, `null` as empty text,

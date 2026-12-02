@@ -191,7 +191,10 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               # #159: queue state and playback status.
               "GET api/queue/state", "PUT api/queue/state", "PUT api/queue/playback-status",
               # #110: Dropbox authorization.
-              "GET dropbox/authorize/{key}"]:
+              "GET dropbox/authorize/{key}",
+              # #163: playlists.
+              "GET api/playlists", "POST api/playlists", "PUT api/playlists/{playlist}",
+              "DELETE api/playlists/{playlist}"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 

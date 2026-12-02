@@ -137,5 +137,5 @@ async fn php_being_down_is_a_bad_gateway() {
         .with_env("KOEL_LEGACY_URL", "http://127.0.0.1:9")
         .create();
 
-    app.get("/api/playlists").await.assert_status(502);
+    app.get("/api/no-such-route").await.assert_status(502);
 }

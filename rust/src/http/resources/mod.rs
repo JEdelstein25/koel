@@ -19,6 +19,7 @@
 mod album;
 mod artist;
 mod library;
+mod playlist;
 mod song;
 mod theme;
 mod user;
@@ -31,6 +32,7 @@ use serde_json::{Map, Value, json};
 pub use album::{album, load_album_relations};
 pub use artist::artist;
 pub use library::{excerpt_search, folder, genre, library_statistic};
+pub use playlist::{embedded_playlist, playlist};
 pub use song::{Collaboration, collaborative_song, load_song_relations, song, song_file};
 pub use theme::theme;
 pub use user::{user, user_prospect};

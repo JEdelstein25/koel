@@ -75,6 +75,33 @@ def folder_write(path: str, method: str = "POST", *, name: str, **kwargs) -> Cas
                  ignore=["id"], scrub=[r'(?<="id":")[0-9a-f-]{36}', r'(?<=\\"id\\":\\")[0-9a-f-]{36}'], **kwargs)
 
 
+NEW_ID = [r'(?<="id":")[0-9a-f-]{36}', r'(?<=\\"id\\":\\")[0-9a-f-]{36}']
+
+
+def playlist_write(path: str, method: str = "POST", *, name: str, image: bool = False, new_folder: bool = False,
+                   **kwargs) -> Case:
+    """A playlist write (#163), which also diffs `audits`. A new playlist's or folder's generated id is masked in the
+    rows and audits and ignored in the response; with `image`, so is a newly stored cover's name."""
+    masked: dict[str, list[str]] = {"audits": ["id"]}
+    ignore: list[str] = []
+    scrub: list[str] = []
+    if path == "/api/playlists" or new_folder:
+        masked["audits"].append("auditable_id")
+        scrub += NEW_ID
+    if path == "/api/playlists":
+        masked.update({k: v for k, v in NEW_PLAYLIST.items() if k != "playlist_playlist_folder"})
+        masked["playlist_playlist_folder"] = ["playlist_id"]
+        ignore.append("id")
+    if new_folder:
+        masked["playlist_folders"] = ["id"]
+        masked["playlist_playlist_folder"] = masked.get("playlist_playlist_folder", []) + ["folder_id"]
+        ignore.append("folder_id")
+    if image:
+        masked["playlists"] = masked.get("playlists", []) + ["cover"]
+        scrub.append(IMAGE_NAME)
+    return write(path, method, name=name, masked=masked, ignore=ignore, scrub=scrub, **kwargs)
+
+
 CASES = [
     # Favorites and the deprecated likes
     Case("/api/songs/favorites", name="songs/favorites"),
@@ -691,9 +718,85 @@ CASES = [
                    "value": [1990]}]}]},
           name="playlists update rules"),
     write("/api/playlists/{{playlist.regular}}", "PUT", json={"name": "Hijacked"}, auth="alice",
-          name="playlists update as non-owner"),
+          name="playlists update as non-owner", env=NO_DEBUG),
     write("/api/playlists/{{playlist.regular}}", "DELETE", name="playlists destroy"),
-    write("/api/playlists/{{playlist.alice_shared}}", "DELETE", name="playlists destroy as collaborator"),
+    write("/api/playlists/{{playlist.alice_shared}}", "DELETE", name="playlists destroy as collaborator",
+          env=NO_DEBUG),
+    # #163: what else reaches Rust's playlist routes. Playlist writes also diff `audits`.
+    *[playlist_write("/api/playlists", name=f"playlists store {label}", **kwargs) for label, kwargs in [
+        ("with a cover", dict(json={"name": "Covered", "cover": THEME_PNG}, image=True)),
+        ("with data that isn't an image", dict(json={"name": "Not An Image", "cover": "data:image/png;base64,aGVsbG8="})),
+        ("non-ASCII", dict(json={"name": "Sigur Rós ✨", "description": "Ágætis byrjun"})),
+        ("name a number", dict(json={"name": 123})),
+        ("description null", dict(json={"name": "No Description", "description": None})),
+        ("songs null 422", dict(json={"name": "Null Songs", "songs": None})),
+        ("songs not a list 422", dict(json={"name": "Text Songs", "songs": "nope"})),
+        ("songs and rules 422", dict(json={"name": "Both", "songs": ["{{song.sigur}}"], "rules": [{
+            "id": "9b1e2c3d-0000-4000-8000-000000000905",
+            "rules": [{"id": "9b1e2c3d-0000-4000-8000-000000000906", "model": "title", "operator": "is",
+                       "value": ["x"]}]}]})),
+        ("songs with empty rules", dict(json={"name": "Empty Rules", "songs": ["{{song.sigur}}"], "rules": []})),
+        ("songs twice and an episode", dict(json={"name": "Dupes", "songs": [
+            "{{song.sigur}}", "{{song.motor}}", "{{episode.1}}", "{{song.sigur}}"]})),
+        ("rules null", dict(json={"name": "Null Rules", "rules": None})),
+        ("rules not a list 422", dict(json={"name": "Text Rules", "rules": "nope"})),
+        ("form body", dict(form={"name": "  Form Playlist  ", "songs[]": "{{song.motor}}", "description": ""})),
+        ("folder in another case", dict(json={"name": "Upper", "folder_id": OTHER_FOLDER.upper()}, sql=CHILD_FOLDERS)),
+        ("folder null and folder name null", dict(json={"name": "Top", "folder_id": None, "folder_name": None})),
+        ("folder and folder name 422", dict(json={"name": "Both Folders", "folder_id": "{{playlist_folder.admin}}",
+                                                  "folder_name": "Another"})),
+        ("unknown folder 422", dict(json={"name": "Lost", "folder_id": "9b1e2c3d-0000-4000-8000-0000000000ff"})),
+        ("another user's folder 422", dict(json={"name": "Theirs", "folder_id": ALICE_FOLDER}, sql=CHILD_FOLDERS)),
+        ("422 every message", dict(json={"name": None, "songs": ["nope"], "description": 5, "rules": [{"id": "x"}],
+                                         "folder_name": ["a"], "cover": "!"})),
+        ("422 folder name too long", dict(json={"name": "Long", "folder_name": "x" * 192})),
+        ("422 folder name a number", dict(json={"name": "Number", "folder_name": 5})),
+        ("cover base64 that isn't an image", dict(json={"name": "Odd Cover", "cover": "nope"})),
+        ("422 invalid cover", dict(json={"name": "Bad Cover", "cover": "not base64!"})),
+        ("422 cover a list", dict(json={"name": "Bad Cover", "cover": [THEME_PNG]})),
+        ("guest 401", dict(json={"name": "Guest"}, auth=None)),
+    ]],
+    *[playlist_write("/api/playlists/{{playlist.regular}}", method, name=f"playlists update {label}", **kwargs)
+      for label, method, kwargs in [
+        ("PATCH", "PATCH", dict(json={"name": "Patched", "description": "patched"})),
+        ("nothing changed", "PUT", dict(json={"name": "Parity Mix", "description": "Parity Mix description",
+                                               "folder_id": "{{playlist_folder.admin}}"})),
+        ("replacing the cover", "PUT", dict(json={"name": "Parity Mix", "cover": THEME_PNG}, image=True)),
+        ("removing the cover", "PUT", dict(json={"name": "Parity Mix", "cover": None})),
+        ("removing the cover with blank text", "PUT", dict(json={"name": "Parity Mix", "cover": ""})),
+        ("into another folder", "PUT", dict(json={"name": "Parity Mix", "folder_id": OTHER_FOLDER},
+                                             sql=CHILD_FOLDERS)),
+        ("into a new folder", "PUT", dict(json={"name": "Parity Mix", "folder_name": "Brand New"}, new_folder=True)),
+        ("422 folder and folder name", "PUT", dict(json={"name": "x", "folder_id": "{{playlist_folder.admin}}",
+                                                         "folder_name": "y"})),
+        ("422 another user's folder", "PUT", dict(json={"name": "x", "folder_id": ALICE_FOLDER}, sql=CHILD_FOLDERS)),
+        ("422 cover a number", "PUT", dict(json={"name": "x", "cover": 5})),
+        ("422 name missing", "PUT", dict(json={"description": "x"})),
+        ("422 as non-owner", "PUT", dict(json={}, auth="alice")),
+        ("as stranger", "PUT", dict(json={"name": "Stranger"}, auth="bob", env=NO_DEBUG)),
+        ("form body", "PUT", dict(form={"name": "Form Mix", "description": "form"})),
+        ("guest 401", "PUT", dict(json={"name": "Guest"}, auth=None)),
+    ]],
+    playlist_write("/api/playlists/{{playlist.smart}}", "PUT", json={"name": "No Longer Smart"},
+                   name="playlists update a smart playlist without rules"),
+    playlist_write("/api/playlists/{{playlist.alice_shared}}", "PUT", json={"name": "Shared"},
+                   name="playlists update as collaborator", env=NO_DEBUG),
+    playlist_write("/api/playlists/nope", "PUT", json={"name": "x"}, name="playlists update unknown 404",
+                   env=NO_DEBUG),
+    playlist_write("/api/playlists/9b1e2c3d-0000-4000-8000-0000000000ff", "PATCH", json={"name": "x"},
+                   name="playlists update unknown uuid 404", env=NO_DEBUG),
+    playlist_write("/api/playlists/{{playlist.smart}}", "DELETE", name="playlists destroy a smart one in a folder",
+                   sql=CHILD_FOLDERS),
+    playlist_write("/api/playlists/{{playlist.regular}}", "DELETE", name="playlists destroy as stranger", auth="bob",
+                   env=NO_DEBUG),
+    playlist_write("/api/playlists/nope", "DELETE", name="playlists destroy unknown 404", env=NO_DEBUG),
+    playlist_write("/api/playlists/{{playlist.regular}}", "DELETE", name="playlists destroy guest 401", auth=None),
+    Case("/api/playlists", auth="bob", name="playlists as bob"),
+    Case("/api/playlists", auth=None, name="playlists guest 401"),
+    # No controller method: PHP's 500, which stays in PHP.
+    Case("/api/playlists/{{playlist.regular}}", name="playlists show 500", env=NO_DEBUG),
+    write("/api/playlists", "DELETE", name="playlists other methods/DELETE 405", env=NO_DEBUG),
+    write("/api/playlists/{{playlist.regular}}", "POST", name="playlists other methods/POST 405", env=NO_DEBUG),
     write("/api/playlists/{{playlist.regular}}/songs", json={"songs": ["{{song.noyear}}", "{{song.bob_public}}"]},
           name="playlists/songs store"),
     write("/api/playlists/{{playlist.regular}}/songs", json={"songs": ["{{song.sigur}}"]},

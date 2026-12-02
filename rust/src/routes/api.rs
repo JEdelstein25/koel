@@ -7,8 +7,8 @@ use crate::http::auth::ApiToken;
 use crate::http::handlers::{
     ai_settings, albums, artist_events, artists, auth, broadcasting, email_change, embed, favorites, genres,
     hidden_songs, interactions, lastfm, library_statistics, listenbrainz, media_browser, object_storage,
-    playlist_folders, profile, queue, ratings, scrobble, song_urls, song_waveform, songs, subsonic_api_key, themes,
-    youtube,
+    playlist_folders, playlists, profile, queue, ratings, scrobble, song_urls, song_waveform, songs, subsonic_api_key,
+    themes, youtube,
 };
 use crate::http::middleware::{disabled_in_demo, embeds_enabled, embeds_throttle, requires_plus, strict_throttle};
 use crate::http::proxy::php_unless_song_uuid;
@@ -112,6 +112,11 @@ pub fn routes(route: &mut Router, config: &Config) {
             "/playlist-folders/{playlistFolder}/playlists",
             playlist_folders::remove_playlists,
         );
+        route.get("/playlists", playlists::index);
+        route.post("/playlists", playlists::store);
+        route.put("/playlists/{playlist}", playlists::update);
+        route.patch("/playlists/{playlist}", playlists::update);
+        route.delete("/playlists/{playlist}", playlists::destroy);
         route.post("/favorites/toggle", favorites::toggle);
         route.post("/favorites/move", favorites::move_songs);
         route.post("/favorites", favorites::store);

@@ -17,5 +17,5 @@ pub use safe_url::SafeUrl;
 pub use scalar::{Boolean, Integer, IsString, Numeric};
 pub use size::Size;
 pub use uncompromised::Uncompromised;
-pub use valid_image_data::ValidImageData;
+pub use valid_image_data::{ValidImageData, is_image_data};
 pub use valid_smart_playlist_rule_payload::ValidSmartPlaylistRulePayload;

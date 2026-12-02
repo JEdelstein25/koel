@@ -10,10 +10,12 @@
 //! query writes, `insert` and `upsert`, skip both, as PHP's quiet saves and query builder writes
 //! do.
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::net::IpAddr;
+use std::sync::{Arc, Mutex, OnceLock};
 
-use laravel::db::Value;
+use laravel::db::{self, Value};
 use laravel::event::{Dispatcher, Event};
 use laravel::http::Request;
 use laravel::model::{Changes, Created, Deleted, Model, Updated, create};
@@ -69,6 +71,9 @@ impl Written for Song {
 
 impl Written for Playlist {
     const AUDITED: bool = true;
+    // `Playlist::query()->create(['name' => .., 'description' => .., 'rules' => .., 'cover' => ..])`,
+    // then the UUID.
+    const CREATED_ORDER: &'static [&'static str] = &["name", "description", "rules", "cover", "id"];
     const IMAGES: &'static [ModelImage] = &[ModelImage {
         column: "cover",
         has_thumbnail: false,
@@ -226,8 +231,8 @@ impl AuditedRequest {
 async fn audit<M: Written>(
     model: &M,
     event: &str,
-    old: Vec<(&str, serde_json::Value)>,
-    new: Vec<(&str, serde_json::Value)>,
+    mut old: Vec<(&str, serde_json::Value)>,
+    mut new: Vec<(&str, serde_json::Value)>,
 ) -> laravel::Result<()> {
     if !M::AUDITED || !laravel::config().section::<Koel>().auditing_enabled {
         return Ok(());
@@ -235,6 +240,13 @@ async fn audit<M: Written>(
     let Ok(request) = REQUEST.try_with(Clone::clone) else {
         return Ok(());
     };
+    // A created audit lists the attributes in the order the create set them (`CREATED_ORDER`); the
+    // others in the order of the loaded row's columns.
+    if event != "created" {
+        let order = column_order::<M>().await?;
+        old.sort_by_key(|(column, _)| position(&order, column));
+        new.sort_by_key(|(column, _)| position(&order, column));
+    }
 
     // koel's token guard puts the user's ID in the context when it finds the user, as PHP's
     // user resolver finds them through the `web` and `api` guards.
@@ -270,6 +282,39 @@ fn attributes<M: Written>(model: &M) -> Vec<(&'static str, serde_json::Value)> {
         .filter(|field| auditable::<M>(field.name))
         .map(|field| (field.name, php_value(&(field.value)(model))))
         .collect()
+}
+
+/// The model's table's columns in the database's order. PHP's model attributes come in that order
+/// when it loads a row, and its updated and deleted audits list them so; the order differs by
+/// engine, as later migrations add columns at the end or `after` another one.
+async fn column_order<M: Written>() -> laravel::Result<Arc<Vec<String>>> {
+    type Orders = Mutex<HashMap<(String, &'static str), Arc<Vec<String>>>>;
+    static ORDERS: OnceLock<Orders> = OnceLock::new();
+
+    let connection = db::default_connection()?;
+    let key = (format!("{:?}", connection.driver()), M::META.table);
+    let orders = ORDERS.get_or_init(Orders::default);
+    if let Some(order) = orders.lock().expect("not poisoned").get(&key) {
+        return Ok(order.clone());
+    }
+
+    let order: Arc<Vec<String>> = Arc::new(
+        connection
+            .schema()
+            .columns(M::META.table)
+            .await?
+            .into_iter()
+            .map(|column| column.name)
+            .collect(),
+    );
+    orders.lock().expect("not poisoned").insert(key, order.clone());
+
+    Ok(order)
+}
+
+/// Where `column` comes in `order`; columns it doesn't list come last.
+fn position(order: &[String], column: &str) -> usize {
+    order.iter().position(|name| name == column).unwrap_or(usize::MAX)
 }
 
 /// A text column's value.
