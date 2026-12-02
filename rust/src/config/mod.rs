@@ -13,3 +13,4 @@ mod redis;
 pub mod search;
 pub mod sentry;
 pub mod services;
+mod session;

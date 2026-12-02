@@ -25,7 +25,9 @@ CASES = [
     # Rust serves GET api/data (#225), so the gzip probe asks a route PHP still serves.
     Case("/api/podcasts", name="gzip response", headers={"Accept-Encoding": "gzip"}),
     Case("/sanctum/csrf-cookie", auth=None, name="set-cookie"),
-    Case("/auth/google/redirect", auth=None, name="redirect", location="path", scrub=[r"state=\w+"]),
+    # Rust serves it (#184).
+    Case("/auth/google/redirect", auth=None, name="redirect", location="path", scrub=[r"state=\w+"],
+         ignore_headers=RUST_FRAMEWORK_HEADERS),
     Case("/api/me", method="PUT", name="validation error 422", json={"name": ""}, rows=["users"],
          ignore_headers=RUST_FRAMEWORK_HEADERS),
     # Rust streams it (#36).
@@ -203,6 +205,9 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               # #164: playlist songs.
               "GET api/playlists/{playlist}/songs", "POST api/playlists/{playlist}/songs",
               "DELETE api/playlists/{playlist}/songs", "POST api/playlists/{playlist}/songs/move",
+              # #184: Google and OpenID Connect sign-in.
+              "GET auth/google/redirect", "GET auth/google/callback", "GET auth/oidc/redirect",
+              "GET auth/oidc/callback",
               # #177: two-factor authentication.
               "POST api/me/two-factor-challenge", "POST api/me/two-factor", "POST api/me/two-factor/confirm",
               "POST api/me/two-factor/recovery-codes", "DELETE api/me/two-factor",

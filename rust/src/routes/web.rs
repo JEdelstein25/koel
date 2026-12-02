@@ -1,10 +1,12 @@
 use laravel::auth::Authenticate;
 use laravel::config::Config;
+use laravel::cookie::EncryptCookies;
 use laravel::prelude::*;
+use laravel::session::StartSession;
 
 use crate::config::integrations::ITunes;
 use crate::http::auth::{ApiTokenOrQuery, AudioRequest};
-use crate::http::handlers::{dropbox, embed, itunes, lastfm, play};
+use crate::http::handlers::{dropbox, embed, itunes, lastfm, play, sso};
 use crate::http::middleware::{add_request_context, embeds_throttle, requires_plus};
 use crate::http::proxy::php_if_encoded_slash;
 
@@ -12,11 +14,25 @@ use crate::http::proxy::php_if_encoded_slash;
 /// (`app::http::proxy`), so register a route here only once it answers like PHP's.
 ///
 /// These routes don't run Laravel Rust's `web` group: its session and CSRF cookies aren't PHP's,
-/// and would replace the session cookie PHP's pages use. A route here starts no session, so the
-/// browser keeps PHP's.
+/// and would replace the session cookie PHP's pages use. Only the SSO routes start a session, for
+/// their OAuth state, in a cookie of Rust's own (`config::session`), so the browser keeps PHP's.
 pub fn routes(route: &mut Router, config: &Config) {
     route.middleware(add_request_context).group(|route| {
         route.get("/lastfm/callback", lastfm::callback);
+        // Socialite keeps the OAuth state in the session; the callbacks are `#[RequiresPlus]`.
+        route
+            .middleware(EncryptCookies::default())
+            .middleware(StartSession)
+            .group(|route| {
+                route.get("/auth/google/redirect", sso::google_redirect);
+                route
+                    .get("/auth/google/callback", sso::google_callback)
+                    .middleware(requires_plus(404));
+                route.get("/auth/oidc/redirect", sso::oidc_redirect);
+                route
+                    .get("/auth/oidc/callback", sso::oidc_callback)
+                    .middleware(requires_plus(404));
+            });
         // `#[RequiresPlus]`.
         route
             .get("/dropbox/authorize/{key}", dropbox::authorize)

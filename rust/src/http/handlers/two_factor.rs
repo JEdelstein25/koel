@@ -1,10 +1,8 @@
 //! Two-factor authentication: the login challenge (`TwoFactorChallengeController`) and the
 //! `TwoFactor\*` controllers that enroll, confirm, regenerate recovery codes and disable it.
 //!
-//! The two-factor login token lives in the Rust cache, so password login (`auth::login`) issues
-//! it here too. Google and OpenID Connect sign-ins are still PHP's and issue theirs in PHP's cache,
-//! so a challenge whose token Rust doesn't know goes to PHP, which answers PHP's 401 for a token
-//! neither backend issued.
+//! The two-factor login token lives in the Rust cache, where password login (`auth::login`) and
+//! the Google and OpenID Connect callbacks (`sso`) issue it, so a token PHP issued is unknown here.
 
 use laravel::http::{NoContent, Request, Response};
 use laravel::prelude::*;
@@ -28,7 +26,7 @@ pub async fn challenge(request: Request) -> laravel::Result<Response> {
     let input: Challenge = request.validate().await?;
 
     let Some(mut user) = auth::two_factor_login_user(&input.login_token).await? else {
-        return Ok(crate::http::proxy::forward(request).await);
+        laravel::abort!(401, "Invalid credentials");
     };
 
     match auth::login_via_two_factor_challenge(&input.login_token, &mut user, &input.code).await? {

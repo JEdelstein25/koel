@@ -38,6 +38,9 @@ AVATAR_PNG = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIAQMAAAD+wSz
 # PHP's debug mode adds the exception and its trace to JSON errors, which Rust doesn't; cases of routes Rust serves
 # whose answer is an error run as in production.
 NO_DEBUG = {"APP_DEBUG": "false"}
+# Laravel Boost (a dev dependency) injects its browser logger before PHP's `</head>`, such as the SSO callback page's;
+# this blanks it with the `</head>` both sides have.
+BOOST_LOGGER = r'(?s)(<script id="browser-logger-active">.*?</script>\s*)?</head>'
 
 ADMIN = {"email": "{{user.admin.email}}", "password": "{{password.admin}}"}
 ERIN = {"email": "{{user.erin.email}}", "password": "{{password.others}}"}
@@ -140,15 +143,16 @@ def foreign_one_time_token_approved(a: Response, b: Response) -> list[str]:
 
 
 def foreign_two_factor_login_token_approved(a: Response, b: Response) -> list[str]:
-    """#177's approved difference: PHP answers a two-factor login token Rust issued as unknown (B), and issues no token,
-    while Rust hands a token PHP issued to PHP, which finishes the login (A), as the SSO sign-ins still need."""
+    """#177's approved difference: a two-factor login token the other backend issued is unknown, so each side answers
+    what PHP answers for an unknown login token and issues no token. Since #184 the SSO callbacks issue theirs in Rust's
+    cache too, so Rust no longer hands a token it doesn't know to PHP."""
     problems = []
-    if b.status != 401 or b.json() != {"message": "Invalid credentials"}:
-        problems.append(f"B answered {b.status} {b.body[:200]!r}, not PHP's unknown login token 401")
-    if a.status != 200 or not a.json().get("token"):
-        problems.append(f"A answered {a.status} {a.body[:200]!r}: Rust didn't finish PHP's challenge")
-    if len(b.rows["personal_access_tokens"]) != len(a.rows["personal_access_tokens"]) - 2:
-        problems.append("B issued a token, or A didn't issue its two")
+    for side, res in (("A", a), ("B", b)):
+        if res.status != 401 or res.json() != {"message": "Invalid credentials"}:
+            problems.append(f"{side} answered {res.status} {res.body[:200]!r}, not PHP's unknown login token 401")
+    ids = lambda res: sorted(r["id"] for r in res.rows["personal_access_tokens"])  # noqa: E731
+    if ids(a) != ids(b):
+        problems.append("the sides' tokens differ, so one of them issued a token")
     return problems
 
 
@@ -187,14 +191,14 @@ CASES = [
     Case("/api/me/two-factor-challenge", method="POST", auth=None, name="two-factor challenge with a wrong code", expect=401,
          steps=erin_challenge(), json={"login_token": "{{login_token}}", "code": "000000"}, env=NO_DEBUG),
     Case("/api/me/two-factor-challenge", method="POST", auth=None, name="two-factor challenge with an unknown token", expect=401,
-         json={"login_token": "unknown", "code": "000000"}),
+         json={"login_token": "unknown", "code": "000000"}, env=NO_DEBUG),
     Case("/api/me/two-factor-challenge", method="POST", auth=None, name="two-factor challenge without fields", expect=422,
          json={}),
     Case("/api/me/two-factor-challenge", method="POST", auth=None, name="two-factor login token works once", expect=401,
          steps=[*erin_challenge(),
                 Case("/api/me/two-factor-challenge", method="POST", auth=None, expect=200, json=lambda v: {
                     "login_token": v["login_token"], "code": totp(v["totp_secret.erin"])})],
-         json=lambda v: {"login_token": v["login_token"], "code": totp(v["totp_secret.erin"])}),
+         json=lambda v: {"login_token": v["login_token"], "code": totp(v["totp_secret.erin"])}, env=NO_DEBUG),
 
     # ---------------------------------------------------------------- one-time tokens
     Case("/api/one-time-token", name="one-time token", expect=200, ignore=["token"], write=True),
@@ -585,17 +589,17 @@ CASES = [
          query={"code": oidc_code({"sub": "parity-sso-1", "email": "sso@parity.test", "email_verified": True,
                                    "name": "Sso User", "picture": "https://example.com/sso.png"}),
                 "state": "{{state}}"},
-         scrub=[r'"(audio-)?token":"[^"]+"'], rows={**ROWS, "model_has_roles": []}),
+         scrub=[r'"(audio-)?token":"[^"]+"', BOOST_LOGGER], rows={**ROWS, "model_has_roles": []}),
     Case("/auth/oidc/callback", auth=None, env=OIDC_ENV, plus=True, write=True, name="OIDC callback for an existing user", expect=200,
          steps=[Case("/auth/oidc/redirect", auth=None, expect=302, save={"state": location_param("state")})],
          query={"code": oidc_code({"sub": "parity-sso-alice", "email": "alice@parity.test", "email_verified": True,
                                    "name": "Alice SSO"}), "state": "{{state}}"},
-         scrub=[r'"(audio-)?token":"[^"]+"'], rows=ROWS),
+         scrub=[r'"(audio-)?token":"[^"]+"', BOOST_LOGGER], rows=ROWS),
     Case("/auth/oidc/callback", auth=None, env=OIDC_ENV, plus=True, write=True, name="OIDC callback for a user with two-factor on", expect=200,
          steps=[Case("/auth/oidc/redirect", auth=None, expect=302, save={"state": location_param("state")})],
          query={"code": oidc_code({"sub": "parity-sso-erin", "email": "erin@parity.test", "email_verified": True,
                                    "name": "Erin"}), "state": "{{state}}"},
-         scrub=[r'"login_token":"[^"]+"'], rows=ROWS),
+         scrub=[r'"login_token":"[^"]+"', BOOST_LOGGER], rows=ROWS),
     Case("/api/me/two-factor-challenge", method="POST", auth=None, env=OIDC_ENV, plus=True,
          name="two-factor challenge after an OIDC callback", expect=200,
          steps=[Case("/auth/oidc/redirect", auth=None, expect=302, save={"state": location_param("state")}),
@@ -609,7 +613,7 @@ CASES = [
          steps=[Case("/auth/oidc/redirect", auth=None, expect=302, save={"state": location_param("state")})],
          query={"code": oidc_code({"sub": "parity-sso-pat", "email": "pat@parity.test", "email_verified": True,
                                    "name": "Pat SSO"}), "state": "{{state}}"},
-         scrub=[r'"(audio-)?token":"[^"]+"'], rows=ROWS),
+         scrub=[r'"(audio-)?token":"[^"]+"', BOOST_LOGGER], rows=ROWS),
     Case("/auth/oidc/callback", auth=None, env=OIDC_ENV, plus=True, write=True, name="OIDC callback with an unverified email",
          steps=[Case("/auth/oidc/redirect", auth=None, expect=302, save={"state": location_param("state")})],
          query={"code": oidc_code({"sub": "parity-sso-2", "email": "unverified@parity.test",
@@ -619,6 +623,10 @@ CASES = [
          steps=[Case("/auth/oidc/redirect", auth=None, expect=302)],
          query={"code": oidc_code({"sub": "parity-sso-1", "email": "sso@parity.test", "email_verified": True}),
                 "state": "wrong"}, compare="status", rows=ROWS),
+    # Rust serves only GET on the SSO paths (#184); the other methods stay PHP's.
+    *[Case(f"/auth/{provider}/{step}", method="POST", auth=None, env={**OIDC_ENV, **NO_DEBUG}, expect=405,
+           name=f"SSO {provider} {step}, other methods (PHP's 405)")
+      for provider in ("google", "oidc") for step in ("redirect", "callback")],
 
     # ---------------------------------------------------------------- cross-backend
     Case("/api/me", auth=None, name="cross/token issued by one backend works on the other", expect=200,
@@ -641,9 +649,9 @@ CASES = [
          name="cross/two-factor challenge started on one backend finishes on the other", expect=200, steps=erin_challenge(),
          json=lambda v: {"login_token": v["login_token"], "code": totp(v["totp_secret.erin"])}, on="other",
          ignore=LOGIN, rows={"personal_access_tokens": TOKENS}, env=NO_DEBUG,
-         known_diff="two-factor login tokens live in the issuing backend's cache, so PHP doesn't know Rust's; Rust "
-                    "hands a token it doesn't know to PHP, which still issues them for SSO (section #2's decision "
-                    "on #177)", approved=foreign_two_factor_login_token_approved),
+         known_diff="two-factor login tokens live in the issuing backend's cache, so the other backend doesn't know "
+                    "them (section #2's decision on #177; since #184 the SSO callbacks issue theirs in Rust)",
+         approved=foreign_two_factor_login_token_approved),
     Case("/api/me", method="POST", auth=None, name="cross/password changed on one backend logs in on the other", expect=200,
          steps=[Case("/api/me/password", method="PUT", auth="alice", expect=204,
                      json={"current_password": "{{password.others}}", "new_password": NEW_PASSWORD})],

@@ -34,6 +34,7 @@ pub mod scrobble;
 pub mod song_urls;
 pub mod song_waveform;
 pub mod songs;
+pub mod sso;
 pub mod subsonic;
 pub mod subsonic_api_key;
 pub mod themes;

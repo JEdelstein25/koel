@@ -39,6 +39,7 @@ pub mod scrobble_service;
 pub mod security_notice_service;
 pub mod setting_service;
 pub mod simple_lrc_reader;
+pub mod socialite;
 pub mod song_service;
 pub mod spotify;
 pub mod streamer;
