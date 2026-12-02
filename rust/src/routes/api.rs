@@ -19,6 +19,12 @@ pub fn routes(route: &mut Router, config: &Config) {
         route.post("/me", auth::login);
         route.post("/me/otp", auth::login_with_one_time_token);
         route.delete("/me", auth::logout);
+        route
+            .post("/forgot-password", auth::forgot_password)
+            .middleware(disabled_in_demo(403, true));
+        route
+            .post("/reset-password", auth::reset_password)
+            .middleware(disabled_in_demo(403, true));
     });
     route.middleware(Authenticate::via::<ApiToken>()).group(|route| {
         route.post("/broadcasting/auth", broadcasting::auth);

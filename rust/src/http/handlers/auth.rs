@@ -1,6 +1,7 @@
 //! Signing in and out with a password or a one-time token, and changing the password:
 //! `LoginWithCredentialsController`, `LoginWithOneTimeTokenController`, `LogoutController`,
-//! `LogOutOtherSessionsController`, `GetOneTimeTokenController` and `ChangePasswordController`.
+//! `LogOutOtherSessionsController`, `GetOneTimeTokenController`, `ChangePasswordController`,
+//! `ForgotPasswordController` and `ResetPasswordController`.
 //!
 //! The one-time token and the audio-token link these routes share live in the Rust cache, so the
 //! routes move to Rust together.
@@ -150,6 +151,51 @@ pub async fn change_password(
     Ok(StatusCode::NO_CONTENT
         .into_response()
         .with_header("authorization", new_api_token))
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct ForgotPassword {
+    #[validate(required, email)]
+    email: String,
+}
+
+/// `POST api/forgot-password`: mails a reset link when the email has an account, and answers the
+/// same when it doesn't.
+pub async fn forgot_password(request: Request) -> laravel::Result<NoContent> {
+    let input: ForgotPassword = request.validate().await?;
+    auth::try_send_reset_password_link(&input.email).await?;
+
+    Ok(NoContent)
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct ResetPassword {
+    #[validate(required)]
+    token: String,
+    #[validate(required, email)]
+    email: String,
+    // PHP's `sometimes`: a missing password isn't a validation error...
+    #[validate(password, Uncompromised)]
+    password: Option<String>,
+}
+
+/// `POST api/reset-password`: sets the password with a reset token from the mailed link.
+pub async fn reset_password(request: Request) -> laravel::Result<NoContent> {
+    let input: ResetPassword = request.validate().await?;
+    // ...but PHP then passes null to the broker's `string $password`, a `TypeError`.
+    let Some(password) = input.password else {
+        return Err(laravel::abort(500));
+    };
+
+    if auth::try_reset_password(&input.email, &password, &input.token).await? {
+        return Ok(NoContent);
+    }
+
+    let mut errors = InvalidInput::new();
+    errors.add("token", "Invalid or expired token.");
+    Err(errors.into())
 }
 
 fn composite_token_response(token: &token_manager::CompositeToken) -> Response {
