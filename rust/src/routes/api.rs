@@ -175,6 +175,7 @@ pub fn routes(route: &mut Router, config: &Config) {
         route.get("/queue/state", queue::show);
         route.put("/queue/state", queue::update);
         route.put("/queue/playback-status", queue::update_playback_status);
+        route.post("/embeds/resolve", embed::resolve).middleware(embeds_enabled);
     });
 
     // Public, as in PHP; its other methods go to PHP (`app::http::proxy`). PHP's middleware priority
@@ -183,6 +184,8 @@ pub fn routes(route: &mut Router, config: &Config) {
         route.middleware(embeds_enabled).group(|route| {
             route.post("/embed-options", embed::encrypt_options);
         });
+        // It binds the embed before checking `embeds.enabled`, as PHP's priority does.
+        route.get("/embeds/{embed}/{options}", embed::payload);
     });
 
     // `os.auth` (ObjectStorageAuthenticate) runs in the handlers, before validation. Their other

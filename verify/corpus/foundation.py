@@ -165,6 +165,9 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               "GET api/songs/hidden", "POST api/songs/hide", "POST api/songs/unhide",
               # #43: embed options.
               "POST api/embed-options",
+              # #44: embed resolve, payload and stream.
+              "POST api/embeds/resolve", "GET api/embeds/{embed}/{options}",
+              "GET embeds/{embed}/stream/{song}/{options}",
               # #154: favorites and the deprecated likes.
               "POST api/favorites/toggle", "POST api/favorites/move", "POST api/favorites", "DELETE api/favorites",
               "POST api/interaction/like", "POST api/interaction/batch/like", "POST api/interaction/batch/unlike",

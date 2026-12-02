@@ -181,6 +181,19 @@ def embed_options(name: str, **kwargs) -> Case:
                 ignore_headers=RUST_FRAMEWORK_HEADERS, name=f"embed options/{name}", **kwargs)
 
 
+EMBED_RESOLVE = "/api/embeds/resolve"
+
+
+def embed_resolve(name: str, body, **kwargs) -> Case:
+    """POST api/embeds/resolve, diffing the embeds a resolve may add (each side makes its own ULID)."""
+    if body is not None:
+        kwargs["json"] = body
+    if kwargs.get("expect", 200) != 200 and kwargs.get("expect") != 201:
+        kwargs.setdefault("env", NO_DEBUG)
+    return Case(EMBED_RESOLVE, method="POST", auth=kwargs.pop("auth", "admin"), ignore=["id"],
+                rows={"embeds": ["id"]}, name=f"embeds/resolve/{name}", **kwargs)
+
+
 SONG_PLAY_URL = "/api/songs/{{song.file.full}}/play-url"
 EMBED = "/api/embeds/{{embed.song}}/{{embed.options}}"
 EMBED_PREVIEW = "/api/embeds/{{embed.song}}/{{embed.preview_options}}"
@@ -381,6 +394,120 @@ CASES = [
          name="cross/tampered embed stream URL"),
     Case("{{url}}", auth=None, env=NO_DEBUG, expect=403, steps=issued_by_other(EMBED, expired(embed_url), auth=None),
          name="cross/expired embed stream URL"),
+
+    # ---------------------------------------------------------------- embed resolve, payload and stream (#44)
+    # resolve: firstOrCreate of the user's embed (201 when new, 200 for the one the seed made), its embeddable as
+    # each resource renders it for the user, and the embed policy's 403s.
+    *[embed_resolve(name, body, auth=auth, expect=status) for name, body, auth, status in [
+        ("song already embedded", {"embeddable_type": "playable", "embeddable_id": "{{song.file.full}}"}, "admin", 200),
+        ("song", {"embeddable_type": "playable", "embeddable_id": "{{song.sigur}}"}, "admin", 201),
+        ("album", {"embeddable_type": "album", "embeddable_id": "{{album.motor}}"}, "admin", 201),
+        ("album already embedded", {"embeddable_type": "album", "embeddable_id": "{{album.sigur}}"}, "admin", 200),
+        ("artist", {"embeddable_type": "artist", "embeddable_id": "{{artist.motor}}"}, "admin", 201),
+        ("playlist", {"embeddable_type": "playlist", "embeddable_id": "{{playlist.regular}}"}, "admin", 200),
+        ("smart playlist as its owner", {"embeddable_type": "playlist", "embeddable_id": "{{playlist.smart}}"},
+         "admin", 200),
+        ("collaborated playlist", {"embeddable_type": "playlist", "embeddable_id": "{{playlist.alice_shared}}"},
+         "admin", None),
+        ("favorites", {"embeddable_type": "favorites"}, "alice", 201),
+        ("favorites already embedded", {"embeddable_type": "favorites", "embeddable_id": None}, "admin", 200),
+        ("favorites ignore the id", {"embeddable_type": "favorites", "embeddable_id": "{{song.sigur}}"}, "alice", 201),
+        ("own private song", {"embeddable_type": "playable", "embeddable_id": "{{song.bob_private}}"}, "bob", 201),
+        ("public song of another user", {"embeddable_type": "playable", "embeddable_id": "{{song.bob_public}}"},
+         "alice", None),
+        # Community has no private songs or organization walls for access, so these answer 403 only with Plus.
+        ("another user's private song", {"embeddable_type": "playable", "embeddable_id": "{{song.bob_private}}"},
+         "alice", None),
+        ("another user's playlist", {"embeddable_type": "playlist", "embeddable_id": "{{playlist.regular}}"},
+         "alice", 403),
+        ("another organization's song", {"embeddable_type": "playable", "embeddable_id": "{{song.sigur}}"},
+         "carol", None),
+        ("song as a guest", {"embeddable_type": "playable", "embeddable_id": "{{song.sigur}}"}, "gina", 403),
+        ("favorites as a guest", {"embeddable_type": "favorites"}, "gina", 403),
+        ("an episode", {"embeddable_type": "playable", "embeddable_id": "{{episode.1}}"}, "admin", None),
+        ("unknown song", {"embeddable_type": "playable", "embeddable_id": "01a2366f-0000-7000-8000-000000000000"},
+         "admin", 404),
+        ("unknown album", {"embeddable_type": "album", "embeddable_id": "nope"}, "admin", 404),
+        ("padded type", {"embeddable_type": " album ", "embeddable_id": "{{album.motor}}"}, "admin", 201),
+        ("nothing", {}, "admin", 422),
+        ("no id", {"embeddable_type": "playable"}, "admin", 422),
+        ("blank id", {"embeddable_type": "playable", "embeddable_id": "  "}, "admin", 422),
+        ("number id", {"embeddable_type": "playable", "embeddable_id": 5}, "admin", 422),
+        ("array id", {"embeddable_type": "album", "embeddable_id": ["{{album.motor}}"]}, "admin", 422),
+        ("empty array id", {"embeddable_type": "album", "embeddable_id": []}, "admin", 422),
+        ("number id for favorites", {"embeddable_type": "favorites", "embeddable_id": 5}, "admin", 422),
+        ("empty array id for favorites", {"embeddable_type": "favorites", "embeddable_id": []}, "admin", 422),
+        ("unknown type", {"embeddable_type": "podcast", "embeddable_id": "x"}, "admin", 422),
+        ("type in another case", {"embeddable_type": "Album", "embeddable_id": "{{album.motor}}"}, "admin", 422),
+        ("array type", {"embeddable_type": ["favorites"]}, "admin", 422),
+        ("number type", {"embeddable_type": 1, "embeddable_id": "x"}, "admin", 422),
+    ]],
+    embed_resolve("form body", None, form={"embeddable_type": "album", "embeddable_id": "{{album.motor}}"}),
+    embed_resolve("guest", {"embeddable_type": "favorites"}, auth=None, expect=401),
+    embed_resolve("disabled", {"embeddable_type": "favorites"}, env={"EMBED_ENABLED": "false", **NO_DEBUG},
+                  expect=404),
+    *[Case(EMBED_RESOLVE, method=method, env=NO_DEBUG, name=f"embeds/resolve/other methods/{method}")
+      for method in ("GET", "PUT", "DELETE")],
+
+    # payload: public, the embeddable and its songs as the owner may see them, each with a signed stream URL for
+    # this embed and options (scrubbed: its expiry follows the clock), and in Plus the owner's theme.
+    *[Case(f"/api/embeds/{{{{embed.{embed}}}}}/{{{{embed.{options}}}}}", auth=auth, scrub=SIGNED,
+           name=f"embeds/payload/{name}")
+      for name, embed, options, auth in [
+          ("song", "song", "options", None),
+          ("song as a signed-in user", "song", "options", "alice"),
+          ("song with preview options", "song", "preview_options", None),
+          ("album", "album", "options", None),
+          ("artist", "artist", "options", None),
+          ("playlist", "playlist", "options", None),
+          ("smart playlist", "smart", "options", None),
+          ("collaborated playlist", "shared_playlist", "options", None),
+          ("favorites", "favorites", "options", None),
+          ("own theme", "song", "theme_options", None),
+          ("another user's theme", "song", "foreign_theme_options", None),
+      ]],
+    Case("/api/embeds/{{embed.song}}/garbage", auth=None, scrub=SIGNED, name="embeds/payload/options that don't open"),
+    # alice may see bob's private song only in Community, so her embed of it is a 404 only with Plus.
+    *[Case(f"/api/embeds/{embed}/{{{{embed.options}}}}", auth=None, env=NO_DEBUG, expect=status, headers=headers,
+           scrub=SIGNED, name=f"embeds/payload/{name}")
+      for name, embed, headers, status in [
+          ("owner lost access", "{{embed.lost}}", {}, None),
+          ("embeddable deleted", "{{embed.gone}}", {}, 404),
+          ("owner lost access as a browser", "{{embed.lost}}", {"Accept": "text/html"}, None),
+          ("unknown embed", "01kbpzzzzzzzzzzzzzzzzzzzzz", {}, 404),
+          ("unknown embed as a browser", "01kbpzzzzzzzzzzzzzzzzzzzzz", {"Accept": "text/html"}, 404),
+          ("embed id that isn't a ULID", "nope", {}, 404),
+      ]],
+    Case(EMBED, auth=None, env={"EMBED_ENABLED": "false", **NO_DEBUG}, expect=404, name="embeds/payload/disabled"),
+    Case("/api/embeds/01kbpzzzzzzzzzzzzzzzzzzzzz/x", auth=None, env={"EMBED_ENABLED": "false", **NO_DEBUG},
+         expect=404, name="embeds/payload/disabled with an unknown embed"),
+    Case(EMBED, auth=None, sql=["DELETE FROM songs WHERE id = '{{song.file.full}}'"], env=NO_DEBUG, expect=404,
+         name="embeds/payload/song deleted since"),
+    *[Case(EMBED, method=method, auth=None, env=NO_DEBUG, name=f"embeds/payload/other methods/{method}")
+      for method in ("POST", "PUT", "DELETE")],
+
+    # stream: the bindings come before embeds.enabled and the signature, as PHP's middleware priority orders them.
+    *[Case(f"/embeds/{embed}/stream/{song}/default", query=query, auth=None, env=env, expect=status,
+           compare="bytes" if status == 200 else "json", name=f"embeds/stream/{name}")
+      for name, embed, song, query, env, status in [
+          ("unknown embed", "01kbpzzzzzzzzzzzzzzzzzzzzz", "{{song.file.full}}", {"signature": "x"}, NO_DEBUG, 404),
+          ("unknown song", "{{embed.song}}", "01a2366f-0000-7000-8000-000000000000", {"signature": "x"}, NO_DEBUG,
+           404),
+          ("no signature", "{{embed.song}}", "{{song.file.full}}", {}, NO_DEBUG, 403),
+          ("wrong signature", "{{embed.song}}", "{{song.file.full}}", {"signature": "0" * 64}, NO_DEBUG, 403),
+          ("disabled", "{{embed.song}}", "{{song.file.full}}", {"signature": "{{embed.stream_signature}}"},
+           {"EMBED_ENABLED": "false", **NO_DEBUG}, 404),
+          ("disabled without a signature", "{{embed.song}}", "{{song.file.full}}", {},
+           {"EMBED_ENABLED": "false", **NO_DEBUG}, 404),
+      ]],
+    Case("/embeds/{{embed.song}}/stream/{{song.file.full}}/default", query={"signature": "{{embed.stream_signature}}"},
+         method="HEAD", auth=None, compare="bytes", name="embeds/stream/HEAD"),
+    Case("/embeds/{{embed.song}}/stream/{{song.file.full}}/default", query={"signature": "{{embed.stream_signature}}"},
+         method="POST", auth=None, env=NO_DEBUG, name="embeds/stream/other methods/POST"),
+    # A song without a preview streams whole even in preview mode.
+    Case("{{url}}", auth=None, compare="bytes", steps=issued_by_other(EMBED_PREVIEW, embed_url, auth=None),
+         sql=["DELETE FROM transcodes WHERE song_id = '{{song.file.full}}' AND is_preview = TRUE"],
+         name="cross/embed preview stream of a song without a preview"),
 
     # ---------------------------------------------------------------- waveforms (#42)
     # Plus only (#[RequiresPlus]: 404 in Community, after the song is bound). Exact: the body's bytes, ETag (PHP's

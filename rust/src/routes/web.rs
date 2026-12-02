@@ -4,8 +4,8 @@ use laravel::prelude::*;
 
 use crate::config::integrations::ITunes;
 use crate::http::auth::{ApiTokenOrQuery, AudioRequest};
-use crate::http::handlers::{dropbox, itunes, lastfm, play};
-use crate::http::middleware::{add_request_context, requires_plus};
+use crate::http::handlers::{dropbox, embed, itunes, lastfm, play};
+use crate::http::middleware::{add_request_context, embeds_throttle, requires_plus};
 use crate::http::proxy::php_if_encoded_slash;
 
 /// The web routes Rust serves. Every other request goes to PHP through the front door
@@ -33,5 +33,10 @@ pub fn routes(route: &mut Router, config: &Config) {
         route
             .get("/play/{song_id}/{transcode?}/{bit_rate?}", play::show)
             .middleware(Authenticate::via::<AudioRequest>());
+        // `signed` and `embeds.enabled` are checked in the handler, after the bindings, as PHP's
+        // middleware priority orders them.
+        route
+            .get("/embeds/{embed}/stream/{song}/{options}", embed::stream)
+            .middleware(embeds_throttle());
     });
 }

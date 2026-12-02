@@ -18,6 +18,7 @@
 
 mod album;
 mod artist;
+pub mod embed;
 mod library;
 mod playlist;
 mod song;

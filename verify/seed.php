@@ -566,6 +566,32 @@ parse_str(
 );
 $m['embed.stream_signature'] = $signed['signature'];
 
+// #44: an embed of each other kind (admin's), one alice made of bob's private song (she can't see it, so its
+// payload is a 404), one of a song deleted since, and options naming admin's theme or alice's (Plus shows only the
+// owner's own theme), without "/" so they fit in one path segment.
+foreach ([
+    'album' => [EmbeddableType::ALBUM, $m['album.sigur'], $admin],
+    'artist' => [EmbeddableType::ARTIST, $m['artist.sigur'], $admin],
+    'playlist' => [EmbeddableType::PLAYLIST, $m['playlist.regular'], $admin],
+    'smart' => [EmbeddableType::PLAYLIST, $m['playlist.smart'], $admin],
+    'shared_playlist' => [EmbeddableType::PLAYLIST, $m['playlist.alice_shared'], $admin],
+    'favorites' => [EmbeddableType::FAVORITES, null, $admin],
+    'lost' => [EmbeddableType::PLAYABLE, $m['song.bob_private'], $users['alice']],
+    'gone' => [EmbeddableType::PLAYABLE, '01a2366f-0000-7000-8000-000000000000', $admin],
+] as $key => [$type, $id, $owner]) {
+    $m["embed.$key"] = Embed::query()->create([
+        'embeddable_type' => $type,
+        'embeddable_id' => $id,
+        'user_id' => $owner->id,
+    ])->id;
+}
+$m['theme.alice'] = Theme::factory()->create(['user_id' => $users['alice']->id, 'name' => 'Alice Theme'])->id;
+foreach (['theme_options' => $m['theme.admin'], 'foreign_theme_options' => $m['theme.alice']] as $key => $theme) {
+    do {
+        $m["embed.$key"] = encrypt(['layout' => 'compact', 'theme' => $theme]);
+    } while (str_contains($m["embed.$key"], '/'));
+}
+
 QueueState::query()->create([
     'user_id' => $admin->id,
     'song_ids' => [$m['song.sigur'], $m['song.motor']],
