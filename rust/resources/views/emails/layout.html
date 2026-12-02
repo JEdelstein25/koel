@@ -1,0 +1,7 @@
+{#- resources/views/vendor/mail/{html,text}/message.blade.php: the organization's brand name in the header and the footer. -#}
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block header %}{{ mail.header(brand, app_url) }}{% endblock %}
+
+{% block footer %}{% call mail.footer() %}© {{ year() }} {{ brand }}. All rights reserved.{% endcall %}{% endblock %}

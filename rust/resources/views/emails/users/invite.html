@@ -1,0 +1,9 @@
+{% extends "emails.layout" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+<p>Hey hey,</p>
+<p>{{ inviter_name }} has invited you to join them on {{ brand }}. Click the button below to accept the invitation. The invitation expires in a week.</p>
+{{ mail.button("Accept Invitation", url) }}
+<p>Enjoy!</p>
+{% endblock %}

@@ -1,0 +1,7 @@
+{% extends "emails.layout" %}
+
+{% block content %}
+<p>Hey {{ user.name }},</p>
+<p>Two-factor authentication was turned on for your {{ brand }} account.</p>
+<p>If this wasn't expected, change your password right away.</p>
+{% endblock %}

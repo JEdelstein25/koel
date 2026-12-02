@@ -2,6 +2,7 @@ use laravel::config::mail::{Mail, MailerConfig};
 use laravel::config::{self, Env};
 use laravel::mail::Address;
 
+use crate::config::queue::RUST_QUEUE;
 use crate::mail::smtp::SmtpSettings;
 
 /// Reads koel's `MAIL_*` keys with config/mail.php's defaults. The `smtp` mailer sends through
@@ -21,6 +22,9 @@ fn mail(env: &Env) -> Mail {
         MailerConfig::custom("smtp").settings(SmtpSettings::from_env(env)),
     )
     .add_mailer("array", MailerConfig::Log);
+
+    // Queued email joins the Rust queue, never PHP's, whatever `MAIL_QUEUE` says.
+    mail.queue = Some(RUST_QUEUE.into());
 
     mail
 }

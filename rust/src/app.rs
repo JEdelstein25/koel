@@ -13,6 +13,12 @@ pub fn configure() -> ApplicationBuilder {
         .with_middleware(http::middleware::configure)
         .with_errors(http::errors::configure)
         .with_logging(logging::configure)
+        .with_views(|views, _| {
+            // The footer year of koel's emails, PHP's `date('Y')`.
+            views.minijinja(|environment| {
+                environment.add_function("year", || laravel::now().year());
+            });
+        })
         .with_services(|app| {
             app.mail().extend("smtp", async |_, mailer| {
                 SmtpTransport::new(mailer.settings::<SmtpSettings>()?)

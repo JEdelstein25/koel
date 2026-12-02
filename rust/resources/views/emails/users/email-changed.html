@@ -1,0 +1,7 @@
+{% extends "emails.layout" %}
+
+{% block content %}
+<p>Hey {{ user.name }},</p>
+<p>The email address of your {{ brand }} account was changed from {{ previous_email }} to {{ new_email }}.</p>
+<p>If this wasn't expected, change your password right away.</p>
+{% endblock %}

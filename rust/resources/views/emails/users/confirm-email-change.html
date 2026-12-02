@@ -1,0 +1,9 @@
+{% extends "emails.layout" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+<p>Hey {{ user.name }},</p>
+<p>Someone asked to change the email address of your {{ brand }} account to {{ new_email }}. If that was you, use the button below to review and confirm it. The link expires in 24 hours.</p>
+{{ mail.button("Review Change", url) }}
+<p>If you didn't ask for this, simply ignore this email.</p>
+{% endblock %}
