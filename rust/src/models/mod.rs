@@ -81,7 +81,7 @@ pub use genre::{Genre, GenreFactory};
 pub use hidden_song::*;
 pub use interaction::*;
 pub use json_text::JsonText;
-pub use license::{License, LicenseFactory, LicenseInstance, LicenseMeta};
+pub use license::{License, LicenseFactory, LicenseInstance, LicenseMeta, parse_datetime as parse_license_time};
 pub use organization::{Organization, OrganizationFactory};
 pub use passkey::{Passkey, PasskeyFactory};
 pub use password_reset::PasswordReset;

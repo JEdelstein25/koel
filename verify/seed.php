@@ -590,9 +590,18 @@ DB::table('users')->where('id', $users['alice']->id)->update(['avatar' => 'parit
 DB::table('playlists')->where('id', $regular->id)->update(['cover' => 'parity-playlist-cover.avif']);
 
 if ($plus) {
-    $license = License::factory()->create(['key' => 'parity-plus-license']);
+    // The hash is the one LicenseService gives the key, so when Rust validates the license against
+    // parity.py's fake license API (fake_license_api()), it updates this row instead of adding one.
+    $license = License::factory()->create([
+        'key' => 'parity-plus-license',
+        'hash' => sha1('parity-plus-license' . config('app.key')),
+    ]);
     Cache::forever('license_status', LicenseStatus::valid($license));
     $m['license'] = 'plus';
+    // What the fake license API answers, so the validation writes back what the row holds.
+    $m['license.instance'] = $license->instance->toArray();
+    $m['license.meta'] = $license->meta->toArray();
+    $m['license.created_at'] = $license->created_at->format('Y-m-d H:i:s');
 }
 
 $m['license'] ??= 'community';

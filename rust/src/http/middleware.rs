@@ -217,6 +217,74 @@ pub async fn add_build_header(request: Request, next: Next) -> Response {
     }
 }
 
+/// PHP's `#[RequiresPlus($code)]` (`RestrictPlusFeatures`): on Community, the route answers `code`
+/// (PHP's default is 404) instead of running.
+///
+/// Attach it after the route's auth middleware, where PHP's middleware priority puts it, so a guest
+/// still gets the 401 first:
+///
+/// ```ignore
+/// route.middleware(Authenticate::via::<ApiToken>()).group(|route| {
+///     route.put("/songs/publicize", songs::publicize).middleware(requires_plus(404));
+/// });
+/// ```
+#[middleware]
+pub async fn requires_plus(request: Request, next: Next, code: u16) -> laravel::Result<Response> {
+    if crate::services::license::is_community().await? {
+        // PHP renders `abort(404)` for a browser as koel's errors/404 page.
+        if code == 404 && !errors::expects_json(&request) {
+            return Ok(errors::not_found_page(""));
+        }
+        return Err(laravel::abort(code));
+    }
+
+    Ok(next.run(request).await)
+}
+
+/// PHP's `#[DisabledInDemo($code, $allowAdminOverride)]` (`HandleDemoMode`): in demo mode
+/// (`KOEL_DEMO`), the route answers `code` (PHP's default is 403) with "This action is disabled in
+/// demo mode.", unless `admin_override` is on (PHP's default) and the user is an admin. Attach it
+/// like [`requires_plus`], such as `.middleware(disabled_in_demo(403, true))`.
+#[middleware]
+pub async fn disabled_in_demo(
+    request: Request,
+    next: Next,
+    code: u16,
+    admin_override: bool,
+) -> laravel::Result<Response> {
+    if laravel::config().section::<Koel>().demo {
+        demo_constraint(&request, code, admin_override).await?;
+    }
+
+    Ok(next.run(request).await)
+}
+
+/// PHP's `#[RequiresDemo($code, $allowAdminOverride)]`: the reverse of [`disabled_in_demo`], for
+/// routes that exist only in demo mode.
+#[middleware]
+pub async fn requires_demo(request: Request, next: Next, code: u16, admin_override: bool) -> laravel::Result<Response> {
+    if !laravel::config().section::<Koel>().demo {
+        demo_constraint(&request, code, admin_override).await?;
+    }
+
+    Ok(next.run(request).await)
+}
+
+/// `HandleDemoMode`'s callback: an admin passes when the route allows it; everyone else gets `code`.
+async fn demo_constraint(request: &Request, code: u16, admin_override: bool) -> laravel::Result<()> {
+    if admin_override {
+        // PHP's `auth()->user()`, which is null where no guard knows the request.
+        let user = request.user::<crate::models::User>().await.ok().flatten();
+        if let Some(user) = user
+            && user.has_role(crate::models::Role::Admin).await?
+        {
+            return Ok(());
+        }
+    }
+
+    Err(laravel::abort_with(code, "This action is disabled in demo mode."))
+}
+
 /// The ID Vite writes to the frontend's `public/build/build-id`, the same one PHP's
 /// `BuildIdentifier` returns, read from the repository's `public` directory. There's no ID while
 /// Vite's dev server runs (`public/hot` exists).
@@ -295,18 +363,5 @@ mod tests {
 
         std::fs::write(public.join("hot"), "http://localhost:5173").unwrap();
         assert_eq!(build_id(&public).await, None);
-    }
-}
-
-/// `#[RequiresPlus]` (RestrictPlusFeatures): a Plus route answers 404 in the Community edition.
-/// While Rust can't tell the edition (no license service registered yet, see
-/// [`crate::services::license::known_edition`]), the request goes to PHP, which can. Attach it
-/// after `Authenticate`, as PHP checks the license after signing the user in.
-#[middleware]
-pub async fn requires_plus(request: Request, next: Next) -> laravel::Result<Response> {
-    match crate::services::license::known_edition().await? {
-        Some(edition) if edition.is_plus() => Ok(next.run(request).await),
-        Some(_) => Err(laravel::abort(404)),
-        None => Ok(super::proxy::forward(request).await),
     }
 }

@@ -9,7 +9,7 @@
 //! `tests/fixtures/<service>/` into a fake response.
 //!
 //! The MusicBrainz and Last.fm connectors, with their rate limiting and request signing, are in
-//! the submodules; Spotify's client is `crate::services::spotify`, and LemonSqueezy belongs to #10.
+//! the submodules; Spotify's client is `crate::services::spotify`.
 
 pub mod lastfm;
 pub mod listenbrainz;
@@ -146,6 +146,14 @@ impl Connector {
         let token = laravel::config().section::<IPinfo>().token.clone();
 
         Self::new("https://api.ipinfo.io", Throws::OnErrors).query_auth("token", token.as_deref())
+    }
+
+    /// `LemonSqueezyConnector`: koel's license API, which every failed response throws on.
+    pub fn lemon_squeezy() -> Self {
+        Self::new(
+            &laravel::config().section::<crate::config::koel::Koel>().license_api_url,
+            Throws::OnErrors,
+        )
     }
 
     pub fn wikidata() -> Self {

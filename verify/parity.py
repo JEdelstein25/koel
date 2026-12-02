@@ -437,8 +437,8 @@ class Environment:
                "ARTIFACTS_PATH": str(self.artifacts), "SERVER_HOST": "127.0.0.1", "SERVER_PORT": str(port),
                # The front door proxies every route it does not serve to this PHP instance (#65).
                "KOEL_LEGACY_URL": f"http://127.0.0.1:{upstream}",
-               # Rust can't resolve the license yet (#192); its debug build takes the edition PHP is primed with.
-               "KOEL_TESTING_EDITION": "plus" if self.args.plus else "community", **self.extra_env}
+               # Rust checks the seeded Plus license against fake_license_api(), never the real one.
+               "KOEL_LICENSE_API_URL": f"http://127.0.0.1:{FAKE_LICENSE_PORT}/v1/", **self.extra_env}
         self._spawn(label, [str(RUST / "target" / "debug" / "koel"), "serve"], RUST, env)
 
     def _spawn(self, label: str, cmd: list[str], cwd: Path, env: dict[str, str]) -> None:
@@ -698,6 +698,44 @@ def fake_listenbrainz() -> None:
             pass
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", FAKE_LISTENBRAINZ_PORT), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+FAKE_LICENSE_PORT = 8116
+
+
+def fake_license_api(manifest: dict[str, Any]) -> None:
+    """A local license API (LemonSqueezyConnector's `licenses/validate`) in a background thread, for --plus runs.
+    It validates the seeded license and answers with what its row already holds, so the Rust side, whose license
+    service checks the license where PHP reads its primed cache, resolves Plus and leaves the row as it was. Any
+    other key gets the API's 404."""
+    import http.server
+    import threading
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self) -> None:  # noqa: N802
+            form = urllib.parse.parse_qs(self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode())
+            key = (form.get("license_key") or [""])[0]
+            instance = manifest.get("license.instance") or {}
+            if self.path == "/v1/licenses/validate" and key == "parity-plus-license" \
+                    and (form.get("instance_id") or [""])[0] == instance.get("id"):
+                status, data = 200, {"valid": True, "error": None,
+                                     "license_key": {"key": key, "created_at": manifest["license.created_at"],
+                                                     "expires_at": None},
+                                     "instance": instance, "meta": manifest["license.meta"]}
+            else:
+                status, data = 404, {"valid": False, "error": "license_key not found"}
+            body = json.dumps(data).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", FAKE_LICENSE_PORT), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
 
@@ -1222,6 +1260,8 @@ def main() -> int:
         if any(c.name.startswith("podcasts/") for c in cases):
             raise
         log(f"warning: no podcast and radio fixture servers: {e}")
+    if args.plus:
+        fake_license_api(env.manifest)
     try:
         ports = env.start()
         if args.serve:

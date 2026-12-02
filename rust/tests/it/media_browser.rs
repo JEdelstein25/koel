@@ -12,8 +12,6 @@ use app::services::token_manager;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
 
 fn as_edition(app: &Application, edition: Edition) {
     app.swap_as(Arc::new(edition) as Arc<dyn LicenseStatus>);
@@ -345,36 +343,19 @@ async fn the_media_browser_is_used_when_enabled_in_plus(_app: Application) -> la
     Ok(())
 }
 
-/// Until section #10 registers the license service, Rust can't tell the edition, so PHP answers
-/// the Plus routes.
-#[tokio::test]
-async fn without_a_license_service_php_answers() {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let php = tokio::spawn(async move {
-        let (mut socket, _) = listener.accept().await.unwrap();
-        let mut buffer = [0; 4096];
-        let read = socket.read(&mut buffer).await.unwrap();
-        socket
-            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nphp")
-            .await
-            .unwrap();
-        socket.shutdown().await.unwrap();
-        String::from_utf8_lossy(&buffer[..read]).into_owned()
-    });
-    let app = app::testing::configure().with_env("KOEL_LEGACY_URL", &url).create();
-    let token = app
-        .scope(async || token(&User::factory().create().await.unwrap()).await.unwrap())
-        .await;
+/// With no license, the registered license service says Community, so the Plus routes answer 404
+/// as PHP's RestrictPlusFeatures does, without swapping an edition in.
+#[laravel::test]
+async fn without_a_license_the_routes_answer_404(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
 
     let response = app
         .post("/api/songs/by-folders")
-        .token(token)
+        .token(token(&user).await?)
+        .header("accept", "application/json")
         .json(json!({ "folders": ["a"] }))
         .await;
 
-    assert_eq!(response.text(), "php");
-    let request = php.await.unwrap();
-    assert!(request.starts_with("POST /api/songs/by-folders HTTP/1.1"), "{request}");
-    assert!(request.ends_with(r#"{"folders":["a"]}"#), "{request}");
+    response.assert_status(404);
+    Ok(())
 }

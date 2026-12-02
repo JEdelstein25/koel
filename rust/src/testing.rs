@@ -30,6 +30,9 @@ fn base() -> ApplicationBuilder {
         ("APP_ENV", "testing"),
         ("APP_DEBUG", "true"),
         ("CACHE_DRIVER", "array"),
+        // A license in a test's database is checked against nothing that answers (connection
+        // refused), never the real license API; tests that need an answer fake the client.
+        ("KOEL_LICENSE_API_URL", "http://127.0.0.1:9/v1/"),
         // koel's default when no broadcaster is set up, whatever .env says...
         ("BROADCAST_CONNECTION", "null"),
     ])

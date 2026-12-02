@@ -74,14 +74,16 @@ impl LicenseFactory {
 
 impl Hooks for License {
     async fn creating(license: &mut Draft<Self>) -> laravel::Result<()> {
-        let now = now();
-        license.set(License::created, Some(now));
-        license.set(License::updated, Some(now));
+        // Eloquent keeps a `created_at` the caller set, as the license service does with the
+        // license's own creation time.
+        super::stamp_new(license, License::created, License::updated);
         Ok(())
     }
 
-    async fn updating(&mut self, _: &Changes<Self>) -> laravel::Result<()> {
-        self.updated = Some(now());
+    async fn updating(&mut self, changes: &Changes<Self>) -> laravel::Result<()> {
+        if !changes.has(Self::updated) {
+            self.updated = Some(now());
+        }
         Ok(())
     }
 }
@@ -126,7 +128,7 @@ impl LicenseInstance {
 
 /// Carbon's `parse` of a Lemon Squeezy time: a plain date and time is UTC, and one with an offset
 /// moves to UTC.
-fn parse_datetime(text: &str) -> Option<DateTime> {
+pub fn parse_datetime(text: &str) -> Option<DateTime> {
     if let Ok(timestamp) = text.parse::<laravel::time::Timestamp>() {
         return Some(laravel::time::tz::Offset::UTC.to_datetime(timestamp));
     }

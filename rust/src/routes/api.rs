@@ -38,7 +38,7 @@ pub fn routes(route: &mut Router) {
         route.get("/genres/{genre}/songs/queue", genres::queue);
 
         // `#[RequiresPlus]`; their other methods go to PHP (`app::http::proxy`).
-        route.middleware(requires_plus).group(|route| {
+        route.middleware(requires_plus(404)).group(|route| {
             route.get("/browse/folders", media_browser::subfolders);
             route.get("/browse/songs", media_browser::paginate_songs);
             route.get("/songs/in-folder", media_browser::songs_in_folder);

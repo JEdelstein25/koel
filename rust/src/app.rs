@@ -1,7 +1,10 @@
+use std::sync::Arc;
+
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 
 use crate::mail::smtp::{SmtpSettings, SmtpTransport};
+use crate::services::license::{LicenseService, LicenseStatus};
 use crate::{cache, config, error_reporting, http, jobs, logging, media, models, routes};
 
 pub fn configure() -> ApplicationBuilder {
@@ -36,6 +39,8 @@ pub fn configure() -> ApplicationBuilder {
             crate::events::listen(events);
         })
         .with_services(|app| {
+            // `app::services::license::edition()` and the Plus gate read the real license.
+            app.singleton_as(async |_| Ok(Arc::new(LicenseService) as Arc<dyn LicenseStatus>));
             app.cache()
                 .extend(cache::ENCYCLOPEDIA, async |_, _| Ok(cache::EncyclopediaStore));
             app.mail().extend("smtp", async |_, mailer| {

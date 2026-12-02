@@ -302,7 +302,7 @@ pub fn simple_hash(value: Option<&str>) -> String {
     lower_hex(&Md5::digest(format!("koel-hash:{}", value.unwrap_or_default())))
 }
 
-fn lower_hex(bytes: &[u8]) -> String {
+pub(crate) fn lower_hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
