@@ -77,12 +77,17 @@ OVERRIDES: dict[str, dict] = {
     "GET auth/google/callback": {"compare": "status"},
     # Rust serves it (#129); its 501 runs as in production, since PHP's debug mode adds the trace to the JSON.
     "GET api/lastfm/authorization-url/admin": {"env": {"APP_DEBUG": "false"}},
+    # Rust serves the media browser (#216): without Plus, PHP's debug mode adds the trace to the 404.
+    **{f"{route}/admin": {"env": {"APP_DEBUG": "false"}}
+       for route in ["GET api/browse/folders", "GET api/browse/songs", "GET api/songs/in-folder",
+                     "POST api/songs/by-folders"]},
 }
 # Routes Rust serves aren't passed through, so --strict leaves out the headers only the frameworks differ in.
 for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key", "DELETE api/lastfm/disconnect",
               "GET lastfm/callback", "GET itunes/song/{album}", "POST api/broadcasting/auth",
               "PUT api/settings/youtube", "GET api/youtube/search/song/{song}", "GET api/me",
-              "GET api/me/library-statistics"]:
+              "GET api/me/library-statistics", "GET api/browse/folders", "GET api/browse/songs",
+              "GET api/songs/in-folder", "POST api/songs/by-folders"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 

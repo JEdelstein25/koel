@@ -79,19 +79,27 @@ async fn unrouted_requests_reach_php_unchanged_and_come_back_unchanged() {
 }
 
 /// Rust serves `GET api/me`, but signing in, the profile update and signing out on the same path
-/// stay in PHP, as does PHP's answer to a method it has no route for.
+/// stay in PHP, as does PHP's answer to a method it has no route for (such as the media browser's
+/// paths, which PHP serves with one method each).
 #[tokio::test]
 async fn methods_rust_does_not_serve_on_a_path_it_serves_reach_php() {
-    for method in ["POST", "PUT", "PATCH", "DELETE", "OPTIONS"] {
-        let (url, received) = legacy("HTTP/1.1 418 I'm a teapot\r\nContent-Length: 3\r\n\r\nphp").await;
-        let app = app::testing::configure().with_env("KOEL_LEGACY_URL", &url).create();
+    let cases = [
+        ("/api/me", ["POST", "PUT", "PATCH", "DELETE", "OPTIONS"]),
+        ("/api/browse/folders", ["POST", "PUT", "PATCH", "DELETE", "OPTIONS"]),
+        ("/api/songs/by-folders", ["GET", "PUT", "PATCH", "DELETE", "OPTIONS"]),
+    ];
+    for (path, methods) in cases {
+        for method in methods {
+            let (url, received) = legacy("HTTP/1.1 418 I'm a teapot\r\nContent-Length: 3\r\n\r\nphp").await;
+            let app = app::testing::configure().with_env("KOEL_LEGACY_URL", &url).create();
 
-        let response = app.request(method.parse().unwrap(), "/api/me").await;
+            let response = app.request(method.parse().unwrap(), path).await;
 
-        response.assert_status(418);
-        assert_eq!(response.text(), "php", "{method}");
-        let request = String::from_utf8(received.await.unwrap()).unwrap();
-        assert!(request.starts_with(&format!("{method} /api/me HTTP/1.1")), "{request}");
+            response.assert_status(418);
+            assert_eq!(response.text(), "php", "{method} {path}");
+            let request = String::from_utf8(received.await.unwrap()).unwrap();
+            assert!(request.starts_with(&format!("{method} {path} HTTP/1.1")), "{request}");
+        }
     }
 }
 

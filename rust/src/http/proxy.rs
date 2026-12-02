@@ -48,13 +48,21 @@ pub struct Proxied;
 #[derive(Clone)]
 struct ClientMethod(Method);
 
-/// Paths whose `GET` Rust serves while PHP still serves their other methods, such as `api/me`
-/// (`POST` signs in, `PUT` updates the profile, `DELETE` signs out). The router answers a method a
-/// path has no route for with 405 instead of falling back, so those methods are sent to PHP here,
-/// which also answers its own 405 for a path such as `api/me/library-statistics` that has only `GET`.
-const GET_SERVED_BY_RUST: [&str; 2] = ["/api/me", "/api/me/library-statistics"];
+/// Paths of which Rust serves one method while PHP answers the others, such as `GET api/me` (`POST`
+/// signs in, `PUT` updates the profile, `DELETE` signs out), or the 405 of a path PHP serves with
+/// one method only. The router answers a method a path has no route for with its own 405 instead
+/// of falling back, so the other methods are sent to PHP here. A `GET` route answers `HEAD` too.
+const SERVED_BY_RUST: [(&str, Method); 6] = [
+    ("/api/me", Method::GET),
+    ("/api/me/library-statistics", Method::GET),
+    ("/api/browse/folders", Method::GET),
+    ("/api/browse/songs", Method::GET),
+    ("/api/songs/in-folder", Method::GET),
+    ("/api/songs/by-folders", Method::POST),
+];
 
-const OTHER_METHODS: [Method; 5] = [
+const METHODS: [Method; 6] = [
+    Method::GET,
     Method::POST,
     Method::PUT,
     Method::PATCH,
@@ -66,8 +74,9 @@ pub fn routes(route: &mut Router) {
     // PHP enforces its own body, upload and time limits; a stream may run for as long as the song...
     let limits = || (LimitBody::none(), LimitUploads::none(), Timeout::none());
 
-    for path in GET_SERVED_BY_RUST {
-        route.on(&OTHER_METHODS, path, proxy).middleware(limits());
+    for (path, served) in SERVED_BY_RUST {
+        let others: Vec<Method> = METHODS.into_iter().filter(|method| *method != served).collect();
+        route.on(&others, path, proxy).middleware(limits());
     }
     route.fallback(proxy).middleware(limits());
 }
@@ -82,7 +91,12 @@ pub async fn remember_method(mut request: Request, next: Next) -> Response {
 
 // The raw request, not `Request`, whose extractor would read the body into memory first...
 async fn proxy(request: axum::extract::Request) -> Response {
-    let request = Request::from_http(request);
+    forward(Request::from_http(request)).await
+}
+
+/// Sends the request to PHP and hands back its response, for a route Rust serves only some of the
+/// time, such as a Plus route while Rust can't tell the edition. The body must not have been read.
+pub async fn forward(request: Request) -> Response {
     let legacy = laravel::config().section::<Koel>().legacy_url.clone();
     let target = format!(
         "{}{}",

@@ -271,12 +271,35 @@ for ($n = 1; $n <= 48; ++$n) {
 $m['album.filler'] = $fillerAlbum->id;
 $m['artist.filler'] = $filler->id;
 
+// A folder of 51 songs in carol's organization, so the media browser's song pages turn over for her (#216).
+// Users of the default organization see the folder but none of its songs, so the other lists don't change.
+$carolLongAlbum = $makeAlbum($artists['Carol Elsewhere'], 'Carol Long Album', 2011);
+// No cover, so the artist's album_cover stays the one of her first album (the two would tie on created_at).
+$carolLongAlbum->update(['cover' => '']);
+for ($n = 1; $n <= 51; ++$n) {
+    $song = Song::factory()->create([
+        'album_id' => $carolLongAlbum->id,
+        'owner_id' => $users['carol']->id,
+        'title' => sprintf('Carol Long %02d', $n),
+        'year' => 2011,
+        'track' => $n,
+        'disc' => 1,
+        'is_public' => true,
+        'length' => 120 + $n,
+        'lyrics' => '',
+        'path' => sprintf('%s/parity/Carol Elsewhere/Carol Long Album/long-%02d.mp3', $mediaPath, $n),
+    ]);
+    $browser->maybeCreateFolderStructureForSong($song);
+}
+
 foreach ([
     'subdir' => 'subdir',
     'parity' => 'parity',
     'sigur_artist' => 'parity/Sigur Rós',
     'sigur_album' => 'parity/Sigur Rós/Ágætis byrjun',
     'filler_album' => 'parity/Filler Ensemble/Filler Sessions',
+    'carol_long' => 'parity/Carol Elsewhere/Carol Long Album',
+    'bob_album' => 'parity/Bob Duo/Bob Album',
     'alice_uploads' => '__KOEL_UPLOADS_$' . $users['alice']->id . '__',
 ] as $key => $path) {
     $m["folder.$key"] = app(FolderRepository::class)->findByPath($path)?->id;

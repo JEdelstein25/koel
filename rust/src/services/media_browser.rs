@@ -1,12 +1,74 @@
-//! `App\Services\MediaBrowser::maybeCreateFolderStructureForSong`: the media browser's folders
-//! for a scanned song.
+//! `App\Services\MediaBrowser`: whether koel uses the media browser, what it shows of a folder,
+//! and the folders of a scanned song.
+//!
+//! PHP's `clearCache` empties the folders and media path a scan remembers (static properties of
+//! the scanning process). Nothing the browser routes read is cached: [`MediaBrowser`] lives for one
+//! scan and the routes query the database, so they see folders PHP writes at once.
 
 use std::collections::HashMap;
 
+use laravel::db::col;
 use laravel::model::{create, update};
 
+use crate::config::koel::Koel;
+use crate::enums::Edition;
 use crate::helpers::simple_hash;
-use crate::models::{Folder, Setting, Song, UuidKey, now};
+use crate::models::{Folder, Setting, Song, User, UuidKey, now};
+use crate::repositories::folders;
+
+/// `MediaBrowser::used()`: the browser is on (`MEDIA_BROWSER_ENABLED`) and koel runs as Plus.
+pub fn used(edition: Edition) -> bool {
+    laravel::config().section::<Koel>().media_browser_enabled && edition.is_plus()
+}
+
+/// `MediaBrowser::getSubfolderView`: a folder (or the media root), the folders above it and the
+/// subfolders the user may browse, with the uploaders their uploads folders are named after.
+pub struct SubfolderView {
+    pub current: Option<Folder>,
+    pub ancestors: Vec<Folder>,
+    pub subfolders: Vec<Folder>,
+    pub uploaders: HashMap<i64, User>,
+}
+
+impl SubfolderView {
+    pub async fn of(folder: Option<Folder>, user_id: i64) -> laravel::Result<Self> {
+        let ancestors = match &folder {
+            Some(folder) => folders::get_ancestors(folder).await?,
+            None => Vec::new(),
+        };
+        let subfolders = folders::get_subfolders(folder.as_ref(), user_id).await?;
+
+        let uploader_ids: Vec<i64> = ancestors
+            .iter()
+            .chain(&subfolders)
+            .chain(&folder)
+            .filter_map(Folder::uploader_id)
+            .collect();
+        let uploaders = if uploader_ids.is_empty() {
+            HashMap::new()
+        } else {
+            User::query()
+                .filter(col("id").is_in(uploader_ids))
+                .get()
+                .await?
+                .into_iter()
+                .map(|user| (user.id, user))
+                .collect()
+        };
+
+        Ok(Self {
+            current: folder,
+            ancestors,
+            subfolders,
+            uploaders,
+        })
+    }
+
+    /// The user whose uploads folder `folder` is, if they still exist.
+    pub fn uploader(&self, folder: &Folder) -> Option<&User> {
+        folder.uploader_id().and_then(|id| self.uploaders.get(&id))
+    }
+}
 
 /// Creates the folders a song's path names under the media path. The folders it found or created
 /// and the media path are remembered, so a scan doesn't look them up for every song; PHP keeps

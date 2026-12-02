@@ -25,6 +25,8 @@ SONG_SORTS = ["title", "songs.title", "track", "length", "created_at", "year", "
 ALBUM_SORTS = ["name", "year", "created_at", "artist_name", "length", "rating", "favorite"]
 ARTIST_SORTS = ["name", "created_at", "rating", "favorite"]
 ORDERS = ["asc", "desc"]
+NO_DEBUG = {"APP_DEBUG": "false"}
+UNKNOWN = "00000000-0000-0000-0000-000000000000"
 
 
 # ------------------------------------------------------------------------------------------------ checks
@@ -277,31 +279,69 @@ CASES = [
     Case("/api/genres/{{genre.rock}}/songs/queue", query={"limit": 2, "random": 1}, compare="shape",
          check=accessible(), auth="alice", name="genre queue/rock, random 2"),
 
-    # ---- media browser (Plus only; Community answers the same 404 on both sides)
-    Case("/api/browse/folders", name="browse folders/root"),
+    # ---- media browser (Plus only; Community answers the same 404 on both sides). Rust serves these routes (#216).
+    # Error cases run without PHP's debug mode, which adds the trace to JSON errors; so does every case run in both
+    # editions, for the Community 404.
+    Case("/api/browse/folders", env=NO_DEBUG, name="browse folders/root"),
     *[Case("/api/browse/folders", query={"folder": f"{{{{folder.{f}}}}}"}, plus=True, name=f"browse folders/{f}")
-      for f in ("subdir", "parity", "sigur_artist", "sigur_album")],
+      for f in ("subdir", "parity", "sigur_artist", "sigur_album", "carol_long")],
+    Case("/api/browse/folders", query={"folder": UNKNOWN}, plus=True, name="browse folders/unknown folder is the root"),
     Case("/api/browse/folders", plus=True, auth="alice", name="browse folders/root as alice, with uploads"),
     Case("/api/browse/folders", query={"folder": "{{folder.alice_uploads}}"}, plus=True, auth="alice",
          name="browse folders/own uploads"),
-    Case("/api/browse/folders", query={"folder": "{{folder.alice_uploads}}"}, plus=True,
+    Case("/api/browse/folders", query={"folder": "{{folder.alice_uploads}}"}, plus=True, env=NO_DEBUG,
          name="browse folders/uploads of another user 403"),
-    Case("/api/browse/songs", plus=True, name="browse songs/root"),
+    Case("/api/browse/folders", query={"folder": "{{folder.alice_uploads}}"}, plus=True, auth="bob", env=NO_DEBUG,
+         name="browse folders/uploads of another user 403 as bob"),
+    Case("/api/browse/folders", query={"folder": "{{folder.sigur_album}}"}, plus=True, auth="carol",
+         name="browse folders/as another organization"),
+    Case("/api/browse/songs", env=NO_DEBUG, name="browse songs/root"),
     *[Case("/api/browse/songs", query={"folder": f"{{{{folder.{f}}}}}"}, plus=True, name=f"browse songs/{f}")
-      for f in ("subdir", "sigur_album", "filler_album")],
+      for f in ("subdir", "sigur_album", "filler_album", "carol_long")],
+    Case("/api/browse/songs", query={"folder": "{{folder.carol_long}}", "cursor": ""}, plus=True, auth="carol",
+         name="browse songs/as carol, first page"),
+    Case("/api/browse/songs", query={"folder": "{{folder.carol_long}}", "cursor": ""}, plus=True, auth="carol",
+         follow="meta.next_cursor", name="browse songs/as carol, second page"),
+    Case("/api/browse/songs", query={"folder": "{{folder.carol_long}}", "cursor": "not-a-cursor"}, plus=True,
+         auth="carol", name="browse songs/unreadable cursor is the first page"),
+    Case("/api/browse/songs", query={"folder": UNKNOWN}, plus=True, name="browse songs/unknown folder is the root"),
+    Case("/api/browse/songs", query={"cursor[]": "x", "folder[]": "y"}, plus=True, env=NO_DEBUG,
+         name="browse songs/array input 422"),
     Case("/api/browse/songs", query={"folder": "{{folder.alice_uploads}}"}, plus=True, auth="alice",
          name="browse songs/own uploads"),
-    Case("/api/browse/songs", query={"folder": "{{folder.alice_uploads}}"}, plus=True,
+    Case("/api/browse/songs", query={"folder": "{{folder.alice_uploads}}"}, plus=True, env=NO_DEBUG,
          name="browse songs/uploads of another user 403"),
-    Case("/api/songs/in-folder", name="songs in folder/root"),
-    *[Case("/api/songs/in-folder", query={"folder": f"{{{{folder.{f}}}}}"}, name=f"songs in folder/{f}")
+    Case("/api/browse/songs", query={"folder": "{{folder.parity}}"}, plus=True, auth="bob",
+         name="browse songs/as bob, with private songs"),
+    Case("/api/songs/in-folder", env=NO_DEBUG, name="songs in folder/root"),
+    *[Case("/api/songs/in-folder", query={"folder": f"{{{{folder.{f}}}}}"}, env=NO_DEBUG, name=f"songs in folder/{f}")
       for f in ("subdir", "parity", "sigur_album")],
+    *[Case("/api/songs/in-folder", query={"folder": "{{folder.bob_album}}"}, plus=True, auth=user,
+           name=f"songs in folder/bob's private and public songs as {user}")
+      for user in ("bob", "alice", "admin", "carol")],
+    Case("/api/songs/in-folder", query={"folder": "{{folder.carol_long}}"}, plus=True, auth="carol",
+         name="songs in folder/as carol"),
+    Case("/api/songs/in-folder", query={"folder": UNKNOWN}, plus=True, name="songs in folder/unknown folder is the root"),
+    Case("/api/songs/in-folder", query={"folder": "{{folder.alice_uploads}}"}, plus=True, auth="alice",
+         name="songs in folder/own uploads"),
+    Case("/api/songs/in-folder", query={"folder": "{{folder.alice_uploads}}"}, plus=True, env=NO_DEBUG,
+         name="songs in folder/uploads of another user 403"),
     Case("/api/songs/by-folders", method="POST", json={"folders": ["{{folder.parity}}"]}, write=False,
-         name="songs by folders/nested"),
+         env=NO_DEBUG, name="songs by folders/nested"),
     Case("/api/songs/by-folders", method="POST", json={"folders": ["{{folder.subdir}}", "{{folder.sigur_album}}"]},
-         write=False, name="songs by folders/two folders"),
+         write=False, env=NO_DEBUG, name="songs by folders/two folders"),
     Case("/api/songs/by-folders", method="POST", json={"folders": ["{{folder.alice_uploads}}"]}, write=False,
-         name="songs by folders/uploads of another user"),
+         env=NO_DEBUG, name="songs by folders/uploads of another user"),
+    *[Case("/api/songs/by-folders", method="POST", json={"folders": ["{{folder.parity}}", "{{folder.alice_uploads}}"]},
+           write=False, plus=True, auth=user, name=f"songs by folders/parity and alice's uploads as {user}")
+      for user in ("alice", "bob", "carol")],
+    Case("/api/songs/by-folders", method="POST", json={"folders": "{{folder.sigur_album}}"}, write=False, plus=True,
+         name="songs by folders/one id, not a list"),
+    Case("/api/songs/by-folders", method="POST", form={"folders[]": "{{folder.subdir}}"}, write=False, plus=True,
+         name="songs by folders/form body"),
+    *[Case("/api/songs/by-folders", method="POST", json=body, write=False, plus=True, name=f"songs by folders/{label}")
+      for label, body in (("empty list", {"folders": []}), ("no folders", {}), ("unknown folder", {"folders": [UNKNOWN]}),
+                          ("null", {"folders": None}))],
 
     # ---- summaries
     Case("/api/data", name="data"),
@@ -378,3 +418,9 @@ CASES = [
     Case("/api/songs", method="DELETE", auth="alice", json={"songs": ["{{song.bob_public}}"]},
          name="delete/song of another user 403", rows={"songs": []}),
 ]
+
+# Routes Rust serves aren't passed through, so --strict leaves out the headers only the frameworks differ in.
+RUST_SERVED = ("browse folders/", "browse songs/", "songs in folder/", "songs by folders/")
+for _case in CASES:
+    if (_case.name or "").startswith(RUST_SERVED):
+        _case.ignore_headers = RUST_FRAMEWORK_HEADERS

@@ -323,7 +323,13 @@ class Environment:
     def image_dir(self, public: Path) -> str:
         # Both sides keep images in the snapshot's PHP storage, given relative to each app's public directory as
         # PHP's public_path() joins it; Rust's is the repository's public directory, not rust/public.
-        return os.path.relpath(self.storage / "app" / "public" / "images", public)
+        images = self.storage / "app" / "public" / "images"
+        # Image URLs carry this text, so both sides get PHP's when it reaches the same directory from Rust's public
+        # directory too (the legacy worktree and the repository are siblings).
+        legacy = os.path.relpath(images, LEGACY / "public")
+        if (public / legacy).resolve() == images.resolve():
+            return legacy
+        return os.path.relpath(images, public)
 
     def php_env(self) -> dict[str, str]:
         return {**os.environ, **self.engine.php_env(), **SHARED_ENV, "APP_URL": APP_URL, "APP_ENV": "local",
@@ -422,7 +428,9 @@ class Environment:
                "IMAGE_STORAGE_DRIVER": "local", "IMAGE_STORAGE_DIR": self.image_dir(REPO / "public"),
                "SERVER_HOST": "127.0.0.1", "SERVER_PORT": str(port),
                # The front door proxies every route it does not serve to this PHP instance (#65).
-               "KOEL_LEGACY_URL": f"http://127.0.0.1:{upstream}", **self.extra_env}
+               "KOEL_LEGACY_URL": f"http://127.0.0.1:{upstream}",
+               # Rust can't resolve the license yet (#192); its debug build takes the edition PHP is primed with.
+               "KOEL_TESTING_EDITION": "plus" if self.args.plus else "community", **self.extra_env}
         self._spawn(label, [str(RUST / "target" / "debug" / "koel"), "serve"], RUST, env)
 
     def _spawn(self, label: str, cmd: list[str], cwd: Path, env: dict[str, str]) -> None:

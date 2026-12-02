@@ -294,3 +294,16 @@ mod tests {
         assert_eq!(build_id(&public).await, None);
     }
 }
+
+/// `#[RequiresPlus]` (RestrictPlusFeatures): a Plus route answers 404 in the Community edition.
+/// While Rust can't tell the edition (no license service registered yet, see
+/// [`crate::services::license::known_edition`]), the request goes to PHP, which can. Attach it
+/// after `Authenticate`, as PHP checks the license after signing the user in.
+#[middleware]
+pub async fn requires_plus(request: Request, next: Next) -> laravel::Result<Response> {
+    match crate::services::license::known_edition().await? {
+        Some(edition) if edition.is_plus() => Ok(next.run(request).await),
+        Some(_) => Err(laravel::abort(404)),
+        None => Ok(super::proxy::forward(request).await),
+    }
+}

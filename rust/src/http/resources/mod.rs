@@ -37,6 +37,7 @@ use crate::config::integrations::MusicBrainz;
 use crate::enums::Edition;
 use crate::models::{Album, Artist, Permission, Song, User};
 use crate::queries::InUserContext;
+use crate::repositories::pagination::CursorPage;
 
 /// Who a resource renders for, which PHP reads from the request, `auth()` and the `License`
 /// facade.
@@ -224,6 +225,30 @@ impl Fields {
     pub(crate) fn into_value(self) -> Value {
         Value::Object(self.0)
     }
+}
+
+/// A resource collection of a cursor page, as Laravel's `PaginatedResourceResponse` sends it: the
+/// rendered `data`, then `links` and `meta`. `path` is the request's URL without its query
+/// (`Paginator::resolveCurrentPath()`); the page links add only the cursor, as `cursorPaginate`
+/// keeps no other query parameters.
+pub fn cursor_paginated<T>(page: &CursorPage<T>, data: Vec<Value>, path: &str) -> Value {
+    let link = |cursor: Option<String>| cursor.map_or(Value::Null, |cursor| format!("{path}?cursor={cursor}").into());
+
+    serde_json::json!({
+        "data": data,
+        "links": {
+            "first": null,
+            "last": null,
+            "prev": link(page.prev_cursor()),
+            "next": link(page.next_cursor()),
+        },
+        "meta": {
+            "path": path,
+            "per_page": page.per_page,
+            "next_cursor": page.next_cursor(),
+            "prev_cursor": page.prev_cursor(),
+        },
+    })
 }
 
 /// A date as Laravel serializes it to JSON: ISO 8601 in UTC with microseconds, such as
