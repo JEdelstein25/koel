@@ -190,13 +190,26 @@ CASES += [
     scrobble("guest", auth=None, headers=JSON),
 ]
 
-# PHP keeps answering the methods Rust doesn't serve on these paths: a GET (PHP's 404), other methods (its 405)
-# and CORS preflights.
+# PHP keeps answering the methods Rust doesn't serve on the paths Rust serves (rust/src/http/proxy.rs's
+# SERVED_BY_RUST): a GET of a path PHP has only other routes on (its 404), other methods (its 405) and CORS
+# preflights (its 204), for the routes of #128, #129, #136 and #137.
 PREFLIGHT = {"Origin": "http://elsewhere.test", "Access-Control-Request-Method": "POST"}
-for path, name in [("/api/listenbrainz/token", "listenbrainz/token"), ("/api/songs/{{song.sigur}}/scrobble", "scrobble")]:
+for path, name, served in [
+    ("/api/listenbrainz/token", "listenbrainz/token", {"POST", "DELETE"}),
+    ("/api/songs/{{song.sigur}}/scrobble", "scrobble", {"POST"}),
+    ("/api/lastfm/authorization-url", "lastfm/authorization-url", {"GET"}),
+    ("/api/lastfm/session-key", "lastfm/session-key", {"POST"}),
+    ("/api/lastfm/disconnect", "lastfm/disconnect", {"DELETE"}),
+    ("/lastfm/callback", "lastfm/callback", {"GET"}),
+    ("/itunes/song/{{album.sigur}}", "itunes/song", {"GET"}),
+    ("/api/settings/youtube", "youtube/settings", {"PUT"}),
+    ("/api/youtube/search/song/{{song.sigur}}", "youtube/search", {"GET"}),
+]:
+    if "GET" not in served:
+        CASES.append(Case(path, name=f"{name}/other methods/get", headers=JSON, env=NO_DEBUG))
+    other = "PATCH" if "PUT" in served else "PUT"
     CASES += [
-        Case(path, name=f"{name}/other methods/get", headers=JSON, env=NO_DEBUG),
-        Case(path, method="PUT", json={}, name=f"{name}/other methods/put", headers=JSON, env=NO_DEBUG),
+        Case(path, method=other, json={}, name=f"{name}/other methods/{other.lower()}", headers=JSON, env=NO_DEBUG),
         Case(path, method="OPTIONS", auth=None, name=f"{name}/other methods/preflight", headers=PREFLIGHT),
     ]
 
