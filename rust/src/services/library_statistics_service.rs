@@ -1,12 +1,12 @@
 //! `App\Services\LibraryStatisticsService`: the figures of the user's library the profile screen
 //! shows.
 //!
-//! PHP passes the list through `apply_filters(Filter::LIBRARY_STATISTICS)` for plugins. Nothing in
-//! koel registers that filter, and Rust has no hooks registry yet (#193), so the list goes out as
-//! built; apply the filter here once the registry exists, after the guest check.
+//! Like PHP's, the list goes through `apply_filters(Filter::LIBRARY_STATISTICS, statistics, user)`
+//! (a `Vec<LibraryStatistic>` and the `User`) for plugins; a guest gets nothing even then.
 
 use crate::config::koel::Koel;
 use crate::enums::Edition;
+use crate::hooks::{Filter, apply_filters};
 use crate::models::{Organization, User};
 use crate::queries::Viewer;
 use crate::repositories::{podcasts, radio_stations, songs};
@@ -66,7 +66,7 @@ pub async fn get_statistics(user: &User, edition: Edition) -> laravel::Result<Ve
         });
     }
 
-    Ok(statistics)
+    Ok(apply_filters(Filter::LIBRARY_STATISTICS, statistics, user).await)
 }
 
 fn count(key: &str, label: &str, value: u64) -> laravel::Result<LibraryStatistic> {

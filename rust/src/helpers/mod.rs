@@ -1,11 +1,10 @@
 //! koel's shared helpers: the functions of app/Helpers.php and the classes in app/Helpers.
 //!
-//! Helpers.php functions that need services the Rust app doesn't have yet live with those
-//! services instead: `koel_build_id` (the build identifier), `koel_branding` (settings and
-//! organizations), `collect_sso_providers` (licensing and SSO), and the plugin hooks
-//! (`add_action`, `do_action`, `add_filter`, `apply_filters`, `remove_action`,
-//! `remove_filter`). `rescue_if` and `rescue_unless` have no Rust counterpart: callers handle
-//! the `Result` instead.
+//! Helpers.php functions that need services live with those services instead: `koel_build_id`
+//! in `app::services::build_identifier`, `koel_branding` in `app::services::setting_service`,
+//! `collect_sso_providers` with licensing and SSO, and the plugin hooks (`add_action`,
+//! `do_action`, `add_filter`, `apply_filters`, `remove_action`, `remove_filter`) in `app::hooks`.
+//! `rescue_if` and `rescue_unless` have no Rust counterpart: callers handle the `Result` instead.
 
 use std::fmt::Display;
 use std::io::{BufReader, Read};

@@ -1,6 +1,8 @@
 //! Port of `app/Services`.
 
 pub mod album_service;
+pub mod application_information_service;
+pub mod build_identifier;
 pub mod integrations;
 pub mod interaction_service;
 pub mod library_manager;
@@ -19,6 +21,7 @@ pub mod rich_text_sanitizer;
 pub mod safe_http;
 pub mod scrobble_service;
 pub mod security_notice_service;
+pub mod setting_service;
 pub mod simple_lrc_reader;
 pub mod song_service;
 pub mod spotify;

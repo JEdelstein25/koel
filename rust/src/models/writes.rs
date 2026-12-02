@@ -31,6 +31,10 @@ pub trait Written: Model + Send + Sync + 'static {
     /// out (`audit.timestamps` is `false`).
     const AUDIT_EXCLUDE: &'static [&'static str] = &[];
 
+    /// The order a created audit lists the attributes in, when it isn't column order: the order
+    /// PHP's create sets them, then the generated key. Columns not listed follow in column order.
+    const CREATED_ORDER: &'static [&'static str] = &[];
+
     /// The image columns whose old file goes when a write changes them or deletes the model.
     /// Album's and Artist's are in `library_writes`, with the rest of their observers' rules.
     const IMAGES: &'static [ModelImage] = &[];
@@ -85,6 +89,8 @@ impl Written for RadioStation {
 
 impl Written for Setting {
     const AUDITED: bool = true;
+    // `Setting::set` is `updateOrCreate(['key' => .., 'organization_id' => ..], compact('value'))`.
+    const CREATED_ORDER: &'static [&'static str] = &["key", "organization_id", "value", "id"];
 }
 
 impl Written for User {
@@ -122,7 +128,14 @@ fn on<M: Written>(events: &mut Dispatcher) {
 
 async fn created<M: Written>(event: Event<Created<M>>) -> laravel::Result<()> {
     let model = &event.model;
-    audit(model, "created", Vec::new(), attributes(model)).await?;
+    let mut attributes = attributes(model);
+    attributes.sort_by_key(|(column, _)| {
+        M::CREATED_ORDER
+            .iter()
+            .position(|listed| listed == column)
+            .unwrap_or(usize::MAX)
+    });
+    audit(model, "created", Vec::new(), attributes).await?;
 
     M::index(Write::Created(model)).await
 }

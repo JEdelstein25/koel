@@ -8,6 +8,7 @@ pub mod enums;
 pub mod error_reporting;
 pub mod events;
 pub mod helpers;
+pub mod hooks;
 pub mod http;
 pub mod jobs;
 pub mod logging;

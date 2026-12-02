@@ -3,6 +3,7 @@ use std::sync::Arc;
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 
+use crate::hooks::{Action, HookRegistry};
 use crate::mail::smtp::{SmtpSettings, SmtpTransport};
 use crate::services::license::{LicenseService, LicenseStatus};
 use crate::{cache, config, error_reporting, http, jobs, logging, media, models, routes};
@@ -40,6 +41,8 @@ pub fn configure() -> ApplicationBuilder {
             crate::events::listen(events);
         })
         .with_services(|app| {
+            // Plugin hooks (`app::hooks`): one registry per application, empty until something registers.
+            app.instance(HookRegistry::new());
             // `app::services::license::edition()` and the Plus gate read the real license.
             app.singleton_as(async |_| Ok(Arc::new(LicenseService) as Arc<dyn LicenseStatus>));
             app.cache()
@@ -58,6 +61,9 @@ pub fn configure() -> ApplicationBuilder {
         .booted(async |app| {
             config::search::log_driver(app.config().section::<config::search::Scout>());
             config::broadcasting::log_unsupported(&app.config().broadcasting);
+            if let Ok(hooks) = app.resolve::<HookRegistry>().await {
+                hooks.do_action(Action::APPLICATION_BOOTED, &());
+            }
         })
 }
 

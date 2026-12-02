@@ -4,12 +4,12 @@
 //!
 //! Rust computes the summaries on every call instead of caching them until PHP's "library changed
 //! at" moves (#228), so `summariesAreCachedUntilLibraryChanges` becomes a check that each summary
-//! follows the library right away. The filter test of LibraryStatisticsServiceTest waits for the
-//! hooks registry (#193).
+//! follows the library right away.
 
 use std::sync::Arc;
 
 use app::enums::Edition;
+use app::hooks::{self, DEFAULT_PRIORITY, Filter};
 use app::models::{
     Genre, JsonText, Organization, Podcast, PodcastState, PodcastUser, RadioStation, Song, User, UserPreferences,
 };
@@ -18,6 +18,7 @@ use app::services::library_statistics_service::get_statistics;
 use app::services::library_summary_service as summary;
 use app::services::license::LicenseStatus;
 use app::services::token_manager;
+use app::values::{LibraryStatistic, LibraryStatisticUnit};
 use laravel::db;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -169,6 +170,90 @@ async fn give_guests_no_statistics(app: Application) -> laravel::Result<()> {
 
     assert!(get_statistics(&guest, Edition::Plus).await?.is_empty());
     assert_eq!(statistics(&app, &guest).await?, json!([]));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn let_the_list_be_changed_through_the_filter(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    claim_ownership(&user).await?;
+    hooks::add_filter(
+        Filter::LIBRARY_STATISTICS,
+        DEFAULT_PRIORITY,
+        |statistics: Vec<LibraryStatistic>, user: &User| {
+            let mut statistics: Vec<LibraryStatistic> = statistics
+                .into_iter()
+                .filter(|statistic| statistic.key != "episodes")
+                .map(|statistic| {
+                    if statistic.key == "storage" {
+                        LibraryStatistic {
+                            key: "storage".into(),
+                            label: "Storage used".into(),
+                            value: 4_096,
+                            unit: LibraryStatisticUnit::Bytes,
+                            used: Some(4_096),
+                            limit: Some(8_192),
+                        }
+                    } else {
+                        statistic
+                    }
+                })
+                .collect();
+            statistics.insert(
+                0,
+                LibraryStatistic {
+                    key: "members".into(),
+                    label: "Members".into(),
+                    value: user.id,
+                    unit: LibraryStatisticUnit::Count,
+                    used: None,
+                    limit: None,
+                },
+            );
+            statistics
+        },
+    )
+    .await?;
+
+    let statistics = statistics(&app, &user).await?;
+    let keys: Vec<&str> = statistics
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|statistic| statistic["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        keys,
+        ["members", "songs", "albums", "artists", "podcasts", "radio_stations", "storage"]
+    );
+    assert_eq!(statistics[0]["value"], json!(user.id));
+    assert_eq!(statistics[6]["limit"], json!(8_192));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn give_guests_no_statistics_even_through_the_filter(_app: Application) -> laravel::Result<()> {
+    hooks::add_filter(
+        Filter::LIBRARY_STATISTICS,
+        DEFAULT_PRIORITY,
+        |mut statistics: Vec<LibraryStatistic>, _: &User| {
+            statistics.push(LibraryStatistic {
+                key: "members".into(),
+                label: "Members".into(),
+                value: 1,
+                unit: LibraryStatisticUnit::Count,
+                used: None,
+                limit: None,
+            });
+            statistics
+        },
+    )
+    .await?;
+    let guest = User::factory().guest().create().await?;
+
+    assert!(get_statistics(&guest, Edition::Community).await?.is_empty());
 
     Ok(())
 }

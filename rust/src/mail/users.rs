@@ -4,29 +4,23 @@
 //! PHP builds each email when the queue worker sends it; Laravel Rust renders it when it is
 //! queued, so the constructors load what the views need, such as the organization's brand name.
 
+use crate::helpers::client_url;
+use crate::hooks::{Filter, apply_filters};
+use crate::models::{Organization, User};
+use crate::services::setting_service;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use laravel::mail::Mailable;
-use serde_json::Value;
-
-use crate::helpers::client_url;
-use crate::models::{Organization, Setting, User};
 
 /// How long a password reset link lasts, config/auth.php's `passwords.users.expire`.
 pub const PASSWORD_RESET_EXPIRES_IN_MINUTES: i64 = 60;
 
-/// The brand name of `SettingService::getBranding`: the organization's `branding` setting's
-/// `name`, or the app name.
-///
-/// PHP reads the setting only on Plus and uses the app name on Community. Rust can't tell the
-/// license yet (#192), so it reads the setting whenever there is one; only Plus can save it.
+/// The brand name of `SettingService::getBranding` for the organization: its branding's name on
+/// Plus, the app name on Community.
 pub async fn brand_name(organization_id: &str) -> laravel::Result<String> {
     let organization = Organization::find_or_fail(organization_id.to_owned()).await?;
-    let name = Setting::get("branding", Some(&organization))
-        .await?
-        .and_then(|branding| branding.get("name").and_then(Value::as_str).map(str::to_owned));
 
-    Ok(name.unwrap_or_else(|| laravel::config().app.name.clone()))
+    Ok(setting_service::get_branding(&organization).await?.name)
 }
 
 /// `UserInvite`: sent to the invitee's address.
@@ -49,6 +43,7 @@ impl UserInvite {
             "invitation/accept/{}",
             invitee.invitation_token.as_deref().unwrap_or_default()
         ));
+        let url = apply_filters(Filter::INVITATION_URL, url, &invitee).await;
 
         Ok(Self {
             brand: brand_name(&invitee.organization_id).await?,
@@ -72,10 +67,11 @@ pub struct ResetPassword {
 impl ResetPassword {
     pub async fn new(user: User, token: &str) -> laravel::Result<Self> {
         let payload = STANDARD.encode(format!("{}|{token}", user.email));
+        let url = client_url(&format!("reset-password/{payload}"));
 
         Ok(Self {
             brand: brand_name(&user.organization_id).await?,
-            url: client_url(&format!("reset-password/{payload}")),
+            url: apply_filters(Filter::PASSWORD_RESET_URL, url, &user).await,
             expires_in_minutes: PASSWORD_RESET_EXPIRES_IN_MINUTES,
             user,
         })

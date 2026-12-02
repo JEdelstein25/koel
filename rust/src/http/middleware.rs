@@ -2,7 +2,6 @@
 //! app's.
 
 use std::net::IpAddr;
-use std::path::Path;
 
 use laravel::config::Config;
 use laravel::http::middleware::{HandleCors, SecurityHeaders, Throttle, TrustHosts};
@@ -211,7 +210,7 @@ pub async fn add_build_header(request: Request, next: Next) -> Response {
         return response;
     }
 
-    match build_id(&crate::helpers::public_path()).await {
+    match crate::services::build_identifier::koel_build_id().await {
         Some(build) => response.with_header("x-koel-build", build),
         None => response,
     }
@@ -285,20 +284,6 @@ async fn demo_constraint(request: &Request, code: u16, admin_override: bool) -> 
     Err(laravel::abort_with(code, "This action is disabled in demo mode."))
 }
 
-/// The ID Vite writes to the frontend's `public/build/build-id`, the same one PHP's
-/// `BuildIdentifier` returns, read from the repository's `public` directory. There's no ID while
-/// Vite's dev server runs (`public/hot` exists).
-async fn build_id(public: &Path) -> Option<String> {
-    if tokio::fs::try_exists(public.join("hot")).await.unwrap_or(false) {
-        return None;
-    }
-
-    let id = tokio::fs::read_to_string(public.join("build/build-id")).await.ok()?;
-    let id = id.trim();
-
-    (!id.is_empty()).then(|| id.to_owned())
-}
-
 /// `Cache-Control` as Symfony computes it for every PHP response: `no-cache, private` when the
 /// response sets no caching headers, and `private` unless it says otherwise.
 fn cache_control(response: &mut Response) {
@@ -344,24 +329,5 @@ mod tests {
             ["10.0.0.1", "2001:db8::/32"]
         );
         assert!(trusted_proxies("").is_empty());
-    }
-
-    #[tokio::test]
-    async fn the_build_id_is_the_frontends() {
-        let root = tempfile::tempdir().unwrap();
-        let public = crate::helpers::public_directory(&root.path().join("rust"));
-        std::fs::create_dir_all(root.path().join("rust")).unwrap();
-        std::fs::create_dir_all(public.join("build")).unwrap();
-
-        assert_eq!(build_id(&public).await, None);
-
-        std::fs::write(public.join("build/build-id"), "  \n").unwrap();
-        assert_eq!(build_id(&public).await, None);
-
-        std::fs::write(public.join("build/build-id"), "61b52f5f215511f5\n").unwrap();
-        assert_eq!(build_id(&public).await.as_deref(), Some("61b52f5f215511f5"));
-
-        std::fs::write(public.join("hot"), "http://localhost:5173").unwrap();
-        assert_eq!(build_id(&public).await, None);
     }
 }

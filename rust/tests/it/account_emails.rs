@@ -6,11 +6,16 @@
 //! which aren't on Rust yet; the tasks that port those routes assert the notices there. Here the
 //! notices are sent through the service the routes call.
 
+use std::sync::Arc;
+
+use app::enums::Edition;
+use app::hooks::{self, DEFAULT_PRIORITY, Filter};
 use app::mail::users::{
     ConfirmEmailChange, EmailChangeRequested, EmailChanged, PasswordChanged, ResetPassword, TwoFactorDisabled,
     TwoFactorEnabled, UserInvite,
 };
 use app::models::{Organization, Setting, User};
+use app::services::license::LicenseStatus;
 use app::services::security_notice_service;
 use laravel::http::client;
 use laravel::mail::{self, Mailable};
@@ -65,7 +70,9 @@ async fn create_invitee(inviter: &User) -> laravel::Result<User> {
     .await
 }
 
-async fn brand_as_little_bird() -> laravel::Result<()> {
+/// Saves a branding for the default organization and makes koel Plus, where it applies.
+async fn brand_as_little_bird(app: &Application) -> laravel::Result<()> {
+    app.swap_as(Arc::new(Edition::Plus) as Arc<dyn LicenseStatus>);
     let organization = Organization::default_organization().await?;
     Setting::set("branding", json!({ "name": "Little Bird" }), Some(&organization)).await
 }
@@ -130,8 +137,8 @@ async fn report_a_notice_that_cannot_be_queued(_app: Application) -> laravel::Re
 }
 
 #[laravel::test(app = smtp_app)]
-async fn brand_the_invitation(_app: Application) -> laravel::Result<()> {
-    brand_as_little_bird().await?;
+async fn brand_the_invitation(app: Application) -> laravel::Result<()> {
+    brand_as_little_bird(&app).await?;
     let inviter = create_user("alice@koel.test").await?;
 
     let (subject, html) = html(UserInvite::new(create_invitee(&inviter).await?).await?)?;
@@ -147,8 +154,8 @@ async fn brand_the_invitation(_app: Application) -> laravel::Result<()> {
 }
 
 #[laravel::test(app = smtp_app)]
-async fn brand_the_password_reset_email(_app: Application) -> laravel::Result<()> {
-    brand_as_little_bird().await?;
+async fn brand_the_password_reset_email(app: Application) -> laravel::Result<()> {
+    brand_as_little_bird(&app).await?;
     let user = create_user("alice@koel.test").await?;
 
     let (subject, html) = html(ResetPassword::new(user, "reset-token").await?)?;
@@ -159,8 +166,8 @@ async fn brand_the_password_reset_email(_app: Application) -> laravel::Result<()
 }
 
 #[laravel::test(app = smtp_app)]
-async fn brand_the_email_change_emails(_app: Application) -> laravel::Result<()> {
-    brand_as_little_bird().await?;
+async fn brand_the_email_change_emails(app: Application) -> laravel::Result<()> {
+    brand_as_little_bird(&app).await?;
     let user = create_user("alice@koel.test").await?;
 
     for (_, html) in [
@@ -181,6 +188,56 @@ async fn use_the_app_name_without_branding(_app: Application) -> laravel::Result
 
     assert_eq!(subject, "Reset your Koel password");
     assert!(html.contains("your Koel account"), "{html}");
+    Ok(())
+}
+
+#[laravel::test(app = smtp_app)]
+async fn use_the_app_name_on_community_even_with_a_saved_branding(app: Application) -> laravel::Result<()> {
+    brand_as_little_bird(&app).await?;
+    app.swap_as(Arc::new(Edition::Community) as Arc<dyn LicenseStatus>);
+    let inviter = create_user("alice@koel.test").await?;
+
+    let (subject, body) = html(UserInvite::new(create_invitee(&inviter).await?).await?)?;
+    assert_eq!(subject, "Invitation to join Koel");
+    assert!(body.contains("Alice has invited you to join them on Koel"), "{body}");
+
+    let (subject, body) = html(ResetPassword::new(inviter, "reset-token").await?)?;
+    assert_eq!(subject, "Reset your Koel password");
+    assert!(body.contains("your Koel account"), "{body}");
+    Ok(())
+}
+
+/// PHP's `Filter::INVITATION_URL` and `Filter::PASSWORD_RESET_URL`, given the URL and the user.
+#[laravel::test(app = smtp_app)]
+async fn let_plugins_change_the_invitation_and_reset_urls(_app: Application) -> laravel::Result<()> {
+    hooks::add_filter(Filter::INVITATION_URL, DEFAULT_PRIORITY, |url: String, invitee: &User| {
+        format!("https://plugin.koel.test/invite?for={}&was={url}", invitee.email)
+    })
+    .await?;
+    hooks::add_filter(Filter::PASSWORD_RESET_URL, DEFAULT_PRIORITY, |url: String, user: &User| {
+        format!("https://plugin.koel.test/reset?for={}&was={url}", user.email)
+    })
+    .await?;
+    let inviter = create_user("alice@koel.test").await?;
+
+    let invite = UserInvite::new(create_invitee(&inviter).await?).await?;
+    assert_eq!(
+        invite.url,
+        "https://plugin.koel.test/invite?for=invitee@koel.test&was=http://localhost:8100/#/invitation/accept/tok-123"
+    );
+    let (_, body) = html(invite)?;
+    assert!(body.contains("href=\"https://plugin.koel.test/invite?for=invitee@koel.test"), "{body}");
+
+    let reset = ResetPassword::new(inviter, "reset-token").await?;
+    assert!(
+        reset
+            .url
+            .starts_with("https://plugin.koel.test/reset?for=alice@koel.test&was=http://localhost:8100/#/reset-password/"),
+        "{}",
+        reset.url
+    );
+    let (_, body) = html(reset)?;
+    assert!(body.contains("href=\"https://plugin.koel.test/reset?for=alice@koel.test"), "{body}");
     Ok(())
 }
 
