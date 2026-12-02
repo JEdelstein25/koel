@@ -17,7 +17,7 @@ static LINE_BREAK: LazyLock<Regex> =
 /// Writes keep the columns PHP's `SongObserver` keeps: `path_hash` follows `path`, and
 /// `title_sort` follows the title unless it was set from a sort-title tag. A title written is
 /// HTML-entity-decoded, as `SongTitleCast` does.
-#[model(hooks, morph = "playable")]
+#[model(hooks, morph = "playable", searchable(document = super::search::SongDocument))]
 pub struct Song {
     pub id: UuidKey,
     pub owner_id: Option<i64>,

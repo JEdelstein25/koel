@@ -2,11 +2,12 @@ use laravel::model::{BelongsToMany, Faker, IntoCreate, create, factory, model};
 
 use super::Song;
 
-#[model(hooks, route_key = "public_id")]
+#[model(hooks, route_key = "public_id", searchable)]
 pub struct Genre {
     pub id: i64,
     /// A lowercase ULID, set on create when it isn't given.
     pub public_id: String,
+    #[search]
     pub name: String,
 
     #[belongs_to_many]

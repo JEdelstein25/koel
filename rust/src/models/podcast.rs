@@ -5,16 +5,21 @@ use serde::{Deserialize, Deserializer, Serialize};
 use super::{JsonText, Later, PodcastUser, Song, User, UuidKey, fake};
 
 /// A podcast feed. Its subscribers are its [`PodcastUser`] rows.
-#[model(hooks, morph = "podcast")]
+#[model(hooks, morph = "podcast", searchable)]
 pub struct Podcast {
     pub id: UuidKey,
     /// The feed's URL.
+    #[search]
     pub url: String,
     /// The podcast's website.
     pub link: String,
+    #[search]
     pub title: String,
     pub image: String,
+    /// The channel metadata's author, which PHP indexes.
+    #[search]
     pub author: Option<String>,
+    #[search]
     pub description: String,
     pub categories: JsonText<Vec<Category>>,
     pub explicit: bool,

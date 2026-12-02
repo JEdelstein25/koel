@@ -27,8 +27,10 @@ pub trait Written: Model + Send + Sync + 'static {
     /// out (`audit.timestamps` is `false`).
     const AUDIT_EXCLUDE: &'static [&'static str] = &[];
 
-    /// Keeps the model's search index current after a write. Does nothing unless the model is
-    /// searchable (section #3).
+    /// koel's own index work after a write, beyond Laravel Rust's: none so far. Laravel Rust syncs
+    /// each searchable model ([`search`](super::search)) after its write commits, as Scout's
+    /// observer does, and koel's `database` engine has no index to sync, so this stays a no-op
+    /// until an engine needs more than that sync.
     fn index(_write: Write<'_, Self>) -> impl Future<Output = laravel::Result<()>> + Send {
         async { Ok(()) }
     }

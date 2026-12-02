@@ -9,4 +9,5 @@ pub mod logging;
 mod mail;
 pub mod queue;
 mod redis;
+pub mod search;
 pub mod services;

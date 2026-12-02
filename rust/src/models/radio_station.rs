@@ -5,14 +5,16 @@ use super::{UlidKey, User};
 use crate::helpers::{TestableIdentifier, Ulid};
 
 /// An internet radio station a user added, public or for themselves.
-#[model(hooks, morph = "radio-station")]
+#[model(hooks, morph = "radio-station", searchable)]
 pub struct RadioStation {
     pub id: UlidKey,
     pub user_id: i64,
+    #[search]
     pub name: String,
     /// The stream's URL.
     pub url: String,
     pub logo: Option<String>,
+    #[search]
     pub description: Option<String>,
     #[default]
     pub is_public: bool,

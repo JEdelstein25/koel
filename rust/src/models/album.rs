@@ -4,7 +4,7 @@ use laravel::time::civil::DateTime;
 use super::{Artist, Song, UlidKey, User, fake};
 use crate::helpers::{TestableIdentifier, Ulid, html_entity_decode, php};
 
-#[model(hooks, morph = "album")]
+#[model(hooks, morph = "album", searchable(document = super::search::AlbumDocument))]
 pub struct Album {
     pub id: UlidKey,
     pub user_id: Option<i64>,

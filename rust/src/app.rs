@@ -2,7 +2,7 @@ use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 
 use crate::mail::smtp::{SmtpSettings, SmtpTransport};
-use crate::{cache, http, jobs, logging, models, routes};
+use crate::{cache, config, http, jobs, logging, models, routes};
 
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
@@ -37,6 +37,7 @@ pub fn configure() -> ApplicationBuilder {
                     ))
                 });
         })
+        .booted(async |app| config::search::log_driver(app.config().section::<config::search::Scout>()))
 }
 
 pub fn create() -> Application {

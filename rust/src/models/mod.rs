@@ -52,6 +52,7 @@ mod queue_state;
 mod radio_station;
 mod rating;
 mod scanned_file;
+pub mod search;
 mod setting;
 mod smart_playlist;
 mod song;
@@ -247,6 +248,15 @@ macro_rules! text_key {
         impl<'a> From<&&'a $name> for Value<'a> {
             fn from(key: &&'a $name) -> Self {
                 (*key).into()
+            }
+        }
+
+        /// A search index holds the key as text.
+        impl laravel::search::__FieldType for $name {
+            const KIND: laravel::search::Kind = laravel::search::Kind::Id;
+
+            fn __json(&self) -> serde_json::Value {
+                serde_json::Value::String(self.0.clone())
             }
         }
     };

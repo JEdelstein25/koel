@@ -4,13 +4,14 @@ use laravel::time::civil::DateTime;
 use super::{Album, Song, UlidKey, User};
 use crate::helpers::{TestableIdentifier, Ulid, html_entity_decode, php};
 
-#[model(hooks, morph = "artist")]
+#[model(hooks, morph = "artist", searchable)]
 pub struct Artist {
     pub id: UlidKey,
     pub user_id: Option<i64>,
     /// Read it through [`Artist::name`].
     #[column("name")]
     #[serde(rename = "name")]
+    #[search]
     pub raw_name: String,
     pub image: Option<String>,
     pub mbid: Option<String>,

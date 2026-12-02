@@ -9,11 +9,13 @@ use crate::helpers::{TestableIdentifier, Ulid};
 
 /// A playlist, or a smart playlist when it has rules. Its owner and collaborators are its
 /// [`PlaylistUser`] rows, and its songs its [`PlaylistSong`] rows.
-#[model(hooks, morph = "playlist")]
+#[model(hooks, morph = "playlist", searchable)]
 pub struct Playlist {
     pub id: UuidKey,
+    #[search]
     pub name: String,
     #[default]
+    #[search]
     pub description: String,
     /// The smart playlist's rule groups: `None` for a regular playlist, and also when PHP's cast
     /// would read `null`, such as for rules it can't validate.
