@@ -9,6 +9,8 @@ scripts/cc-library/seed.py. A case is timed on a target only when it answers wit
 
     verify/bench.py                          legacy (8100) and the rust dev service (8200, a debug build)
     verify/bench.py --rust-release           also build and start a release build of the Rust app on 8201
+    verify/bench.py --fair                   like for like: PHP with production settings (8101) and release Rust
+                                             (8201), with the same worker count (--workers, default the CPU count)
     verify/bench.py --area search,subsonic   only those areas; --only 'library/albums*' selects case names
     verify/bench.py --target name=URL        replace the targets (repeatable; the first is the baseline)
     verify/bench.py --duration 10 --concurrency 8 --requests 50
@@ -204,31 +206,95 @@ def measure(base: str, target: str, headers: dict, expect: int, args) -> dict:
     }
 
 
-def wait_up(url: str, seconds: float) -> None:
+def wait_up(url: str, seconds: float, path: str = "/up") -> None:
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         try:
-            if Client(url).get("/up", {})[0] == 200:
+            if Client(url).get(path, {})[0] < 500:
                 return
         except OSError:
             pass
         time.sleep(0.5)
-    sys.exit(f"{url}/up did not answer")
+    sys.exit(f"{url}{path} did not answer")
 
 
-def start_rust_release() -> subprocess.Popen:
+def legacy_app_key() -> str:
+    return next(line.split("=", 1)[1].strip() for line in (LEGACY / ".env").read_text().splitlines()
+                if line.startswith("APP_KEY="))
+
+
+# Production settings for both servers in --fair runs.
+PRODUCTION_ENV = {"APP_ENV": "production", "APP_DEBUG": "false"}
+
+
+def start_rust_release(port: int, legacy_url: str, extra_env: dict | None = None) -> subprocess.Popen:
     print("Building the Rust app in release mode...", flush=True)
     subprocess.run(["cargo", "build", "--release", "-q"], cwd=REPO / "rust", check=True)
     # The legacy key, so Rust decrypts the Crypt columns (such as the Subsonic API key) PHP wrote.
-    app_key = next(line.split("=", 1)[1].strip() for line in (LEGACY / ".env").read_text().splitlines()
-                   if line.startswith("APP_KEY="))
-    env = {**os.environ, "SERVER_HOST": "127.0.0.1", "SERVER_PORT": "8201", "KOEL_LEGACY_URL": "http://127.0.0.1:8100",
-           "APP_KEY": app_key}
-    log = open(OUT / "rust-release.log", "w")
+    env = {**os.environ, "SERVER_HOST": "127.0.0.1", "SERVER_PORT": str(port), "KOEL_LEGACY_URL": legacy_url,
+           "APP_KEY": legacy_app_key(), **(extra_env or {})}
+    log = open(OUT / f"rust-{port}.log", "w")
     proc = subprocess.Popen([str(REPO / "rust/target/release/koel"), "serve"], cwd=REPO / "rust", env=env,
                             stdout=log, stderr=subprocess.STDOUT)
-    wait_up("http://127.0.0.1:8201", 60)
+    wait_up(f"http://127.0.0.1:{port}", 60)
     return proc
+
+
+def start_php_production(port: int, workers: int) -> tuple[subprocess.Popen, list[str], dict]:
+    """The legacy app as production runs it: OPcache on, config, route and event caches built, debug off, and
+    `workers` PHP processes. The caches live under verify/.state so the dev service's files stay untouched."""
+    cache = OUT / "php-cache"
+    cache.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, **PRODUCTION_ENV, "PHP_CLI_SERVER_WORKERS": str(workers),
+           **{f"APP_{name}_CACHE": str(cache / f"{name.lower()}.php")
+              for name in ("CONFIG", "ROUTES", "EVENTS", "SERVICES", "PACKAGES")}}
+    for command in ("config:cache", "route:cache", "event:cache"):
+        subprocess.run(["php", "artisan", command, "-q"], cwd=LEGACY, env=env, check=True)
+    ini = ["-d", "opcache.enable_cli=1", "-d", "opcache.memory_consumption=256", "-d", "opcache.validate_timestamps=0",
+           "-d", "realpath_cache_ttl=600"]
+    cmd = ["php", *ini, "-S", f"127.0.0.1:{port}", str(LEGACY / "server.php")]
+    log = open(OUT / f"php-{port}.log", "w")
+    proc = subprocess.Popen(cmd, cwd=LEGACY / "public", env=env, stdout=log, stderr=subprocess.STDOUT)
+    wait_up(f"http://127.0.0.1:{port}", 30, "/api/ping")
+    shown = {k: env[k] for k in ("APP_ENV", "APP_DEBUG", "PHP_CLI_SERVER_WORKERS")}
+    return proc, cmd, shown
+
+
+def tree_rss_mb(pid: int) -> float:
+    """Resident memory of a process and all its descendants, in MB."""
+    parents: dict[int, int] = {}
+    for stat in Path("/proc").glob("[0-9]*/stat"):
+        try:
+            fields = stat.read_text().rsplit(")", 1)[1].split()
+            parents[int(stat.parent.name)] = int(fields[1])
+        except (OSError, IndexError, ValueError):
+            continue
+    tree, frontier = {pid}, [pid]
+    while frontier:
+        current = frontier.pop()
+        for child, parent in parents.items():
+            if parent == current and child not in tree:
+                tree.add(child)
+                frontier.append(child)
+    total = 0
+    for member in tree:
+        try:
+            status = Path(f"/proc/{member}/status").read_text()
+            total += int(next(line.split()[1] for line in status.splitlines() if line.startswith("VmRSS:")))
+        except (OSError, StopIteration):
+            continue
+    return round(total / 1024, 1)
+
+
+def machine() -> dict:
+    cpu = next((line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
+                if line.startswith("model name")), "unknown")
+    mem = next(int(line.split()[1]) for line in Path("/proc/meminfo").read_text().splitlines()
+               if line.startswith("MemTotal:"))
+    php = subprocess.run(["php", "-r", "echo PHP_VERSION;"], text=True, capture_output=True).stdout.strip()
+    rustc = subprocess.run(["rustc", "--version"], cwd=REPO / "rust", text=True, capture_output=True).stdout.strip()
+    return {"cpu": cpu, "cpus": os.cpu_count(), "memory_gb": round(mem / 1024 / 1024, 1),
+            "kernel": os.uname().release, "php": php, "rustc": rustc}
 
 
 def render(report: dict) -> str:
@@ -247,6 +313,26 @@ def render(report: dict) -> str:
         "is faster).",
         "",
     ]
+    run = report.get("run", {})
+    if run.get("servers"):
+        m = run["machine"]
+        lines += [
+            "## How it was run",
+            "",
+            f"- Machine: {m['cpus']} × {m['cpu']}, {m['memory_gb']} GB memory, Linux {m['kernel']}; {m['php']} "
+            f"(PHP), {m['rustc']}. Both servers, MariaDB and the client ran on this one machine, with no CPU or "
+            "memory limits on either server.",
+            "- Each case is sent to PHP, then to Rust, never to both at once, with the same client settings and the "
+            "same `koel` database.",
+        ]
+        for name, info in run["servers"].items():
+            env = ", ".join(f"{k}={v}" for k, v in info["env"].items())
+            extra = "; ".join(f"{k.replace('_', ' ')}: {v}" for k, v in info.items() if k not in ("command", "env"))
+            lines.append(f"- {name}: `{info['command']}` with {env}" + (f"; {extra}" if extra else "") + ".")
+        if run.get("rss_mb_after"):
+            lines.append("- Resident memory after the run (process and children): "
+                         + ", ".join(f"{k} {v} MB" for k, v in run["rss_mb_after"].items()) + ".")
+        lines.append("")
     header = "| Case | Served by | " + " | ".join(f"{n} p50 | {n} p95 | {n} req/s" for n in names) + \
         f" | {last} vs {base_name} |"
     align = "| --- | --- | " + " | ".join("---: | ---: | ---:" for _ in names) + " | --- |"
@@ -281,6 +367,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--target", action="append", help="name=URL; the first is the baseline")
     parser.add_argument("--rust-release", action="store_true", help="also time a release build of Rust on 8201")
+    parser.add_argument("--fair", action="store_true",
+                        help="start PHP (production settings, 8101) and release Rust (8201, proxying to it) with the "
+                             "same worker count, and time only those two")
+    parser.add_argument("--workers", type=int, default=os.cpu_count(),
+                        help="--fair: PHP processes and Rust (tokio) worker threads (default: the CPU count)")
     parser.add_argument("--area", help="comma-separated areas: library, search, streaming, subsonic")
     parser.add_argument("--only", action="append", help="case name glob (repeatable)")
     parser.add_argument("--warmup", type=int, default=3)
@@ -304,12 +395,25 @@ def main() -> None:
     print(f"Library: {ctx['songs']} songs, {ctx['albums']} albums, {ctx['artists']} artists; "
           f"streaming a {ctx['song_bytes'] / 1e6:.1f} MB file.", flush=True)
 
-    rust = start_rust_release() if args.rust_release else None
-    if rust:
+    servers: dict[str, subprocess.Popen] = {}
+    run_info: dict = {"machine": machine()}
+    if args.fair:
+        servers["php"], php_cmd, php_env = start_php_production(8101, args.workers)
+        rust_env = {**PRODUCTION_ENV, "TOKIO_WORKER_THREADS": str(args.workers)}
+        servers["rust"] = start_rust_release(8201, "http://127.0.0.1:8101", rust_env)
+        targets = [["php", "http://127.0.0.1:8101"], ["rust", "http://127.0.0.1:8201"]]
+        run_info["servers"] = {
+            "php": {"command": " ".join(php_cmd) + " (cwd koel-legacy/public)",
+                    "env": php_env, "caches": "config:cache, route:cache, event:cache"},
+            "rust": {"command": "rust/target/release/koel serve", "env": rust_env, "proxies_to": "php (8101)"},
+        }
+    elif args.rust_release:
+        servers["rust-release"] = start_rust_release(8201, "http://127.0.0.1:8100")
         targets.append(["rust-release", "http://127.0.0.1:8201"])
     report = {
         "started": time.strftime("%Y-%m-%d %H:%M:%S %Z"),
         "settings": {k: getattr(args, k) for k in ("warmup", "requests", "duration", "concurrency")},
+        "run": run_info,
         "library": {k: ctx[k] for k in ("songs", "albums", "artists", "song_bytes")},
         "targets": [{"name": n, "url": u} for n, u in targets],
         "results": [],
@@ -345,9 +449,10 @@ def main() -> None:
                 summary += f" [served by {r['served_by']}]"
                 print(f"{case.name:32} {name:13} {summary}", flush=True)
             report["results"].append(row)
+        run_info["rss_mb_after"] = {name: tree_rss_mb(proc.pid) for name, proc in servers.items()}
     finally:
-        if rust:
-            rust.terminate()
+        for proc in servers.values():
+            proc.terminate()
 
     (OUT / "report.json").write_text(json.dumps(report, indent=1) + "\n")
     (OUT / "report.md").write_text(render(report))

@@ -1,0 +1,757 @@
+{
+ "started": "2026-12-02 20:53:24 UTC",
+ "settings": {
+  "warmup": 3,
+  "requests": 30,
+  "duration": 5,
+  "concurrency": 8
+ },
+ "run": {
+  "machine": {
+   "cpu": "Intel(R) Xeon(R) Processor @ 2.60GHz",
+   "cpus": 8,
+   "memory_gb": 15.6,
+   "kernel": "6.1.189+",
+   "php": "8.4.28",
+   "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+  },
+  "servers": {
+   "php": {
+    "command": "php -d opcache.enable_cli=1 -d opcache.memory_consumption=256 -d opcache.validate_timestamps=0 -d realpath_cache_ttl=600 -S 127.0.0.1:8101 /home/user/workspace/koel-legacy/server.php (cwd koel-legacy/public)",
+    "env": {
+     "APP_ENV": "production",
+     "APP_DEBUG": "false",
+     "PHP_CLI_SERVER_WORKERS": "8"
+    },
+    "caches": "config:cache, route:cache, event:cache"
+   },
+   "rust": {
+    "command": "rust/target/release/koel serve",
+    "env": {
+     "APP_ENV": "production",
+     "APP_DEBUG": "false",
+     "TOKIO_WORKER_THREADS": "8"
+    },
+    "proxies_to": "php (8101)"
+   }
+  },
+  "rss_mb_after": {
+   "php": 705.6,
+   "rust": 559.9
+  }
+ },
+ "library": {
+  "songs": 705,
+  "albums": 115,
+  "artists": 123,
+  "song_bytes": 4981616
+ },
+ "targets": [
+  {
+   "name": "php",
+   "url": "http://127.0.0.1:8101"
+  },
+  {
+   "name": "rust",
+   "url": "http://127.0.0.1:8201"
+  }
+ ],
+ "results": [
+  {
+   "case": "library/initial data",
+   "area": "library",
+   "path": "/api/data",
+   "targets": {
+    "php": {
+     "status": 200,
+     "bytes": 5420,
+     "p50_ms": 46.5,
+     "p95_ms": 51.9,
+     "p99_ms": 54.4,
+     "rps": 185.3,
+     "mb_per_s": 1.0,
+     "errors": 0,
+     "served_by": "php"
+    },
+    "rust": {
+     "status": 200,
+     "bytes": 5420,
+     "p50_ms": 12.5,
+     "p95_ms": 13.7,
+     "p99_ms": 14.4,
+     "rps": 459.3,
+     "mb_per_s": 2.49,
+     "errors": 0,
+     "served_by": "rust"
+    }
+   }
+  },
+  {
+   "case": "library/overview",
+   "area": "library",
+   "path": "/api/overview",
+   "targets": {
+    "php": {
+     "status": 200,
+     "bytes": 43446,
+     "p50_ms": 114.0,
+     "p95_ms": 125.2,
+     "p99_ms": 133.5,
+     "rps": 72.3,
+     "mb_per_s": 3.06,
+     "errors": 0,
+     "served_by": "php"
+    },
+    "rust": {
+     "status": 200,
+     "bytes": 41759,
+     "p50_ms": 113.7,
+     "p95_ms": 120.8,
+     "p99_ms": 129.1,
+     "rps": 67.9,
+     "mb_per_s": 2.87,
+     "errors": 0,
+     "served_by": "php"
+    }
+   }
+  },
+  {
+   "case": "library/songs by title",
+   "area": "library",
+   "path": "/api/songs",
+   "targets": {
+    "php": {
+     "status": 200,
+     "bytes": 39136,
+     "p50_ms": 45.5,
+     "p95_ms": 49.2,
+     "p99_ms": 49.7,
+     "rps": 167.9,
+     "mb_per_s": 6.57,
+     "errors": 0,
+     "served_by": "php"
+    },
+    "rust": {
+     "status": 200,
+     "bytes": 39136,
+     "p50_ms": 6.6,
+     "p95_ms": 8.1,
+     "p99_ms": 9.2,
+     "rps": 990.7,
+     "mb_per_s": 38.77,
+     "errors": 0,
+     "served_by": "rust"
+    }
+   }
+  },
+  {
+   "case": "library/songs page 5",
+   "area": "library",
+   "path": "/api/songs",
+   "targets": {
+    "php": {
+     "status": 200,
+     "bytes": 37402,
+     "p50_ms": 47.0,
+     "p95_ms": 51.9,
+     "p99_ms": 52.8,
+     "rps": 164.8,
+     "mb_per_s": 6.16,
+     "errors": 0,
+     "served_by": "php"
+    },
+    "rust": {
+     "status": 200,
+     "bytes": 37402,
+     "p50_ms": 10.2,
+     "p95_ms": 15.1,
+     "p99_ms": 22.0,
+     "rps": 778.8,
+     "mb_per_s": 29.13,
+     "errors": 0,
+     "served_by": "rust"
+    }
+   }
+  },
+  {
+   "case": "library/albums",
+   "area": "library",
+   "path": "/api/albums",
+   "targets": {
+    "php": {
+     "status": 200,
+     "bytes": 24746,
+     "p50_ms": 56.1,
+     "p95_ms": 67.8,
+     "p99_ms": 78.2,
+     "rps": 148.1,
+     "mb_per_s": 3.66,
+     "errors": 0,
+     "served_by": "php"
+    },
+    "rust": {
+     "status": 200,
+     "bytes": 24746,
+     "p50_ms": 5.2,
+     "p95_ms": 5.9,
+     "p99_ms": 5.9,
+     "rps": 1061.3,
+     "mb_per_s": 26.26,
+     "errors": 0,
+     "served_by": "rust"
+    }
+   }
+  },
+  {
+   "case": "library/artists",
+   "area": "library",
+   "path": "/api/artists",
+   "targets": {
+    "php": {
+     "status": 200,
+     "bytes": 16626,
+     "p50_ms": 49.0,
+     "p95_ms": 61.1,
+     "p99_ms": 69.7,
+     "rps": 159.9,
+     "mb_per_s": 2.66,
+     "errors": 0,
+     "served_by": "php"
+    },
+    "rust": {
+     "status": 200,
+     "bytes": 16626,
+     "p50_ms": 5.4,
+     "p95_ms": 6.1,
+     "p99_ms": 6.4,
+     "rps": 1063.1,
+     "mb_per_s": 17.67,
+     "errors": 0,
+     "served_by": "rust"
+    }
+   }
+  },
+  {
+   "case": "library/album",
+   "area": "library",
+   "path": "/api/albums/01m8w7bgq4773mf090t5qqy6w4",
+   "targets": {
+    "php": {
+     "status": 200,
+     "bytes": 562,
+     "p50_ms": 24.3,
+     "p95_ms": 28.4,
+     "p99_ms": 29.4,
+     "rps": 299.5,
+     "mb_per_s": 0.17,
+     "errors": 0,
+     "served_by": "php"
+    },
+    "rust": {
+     "status": 200,
+     "bytes": 562,
+     "p50_ms": 2.8,
+     "p95_ms": 3.4,
+     "p99_ms": 4.1,
+     "rps": 1874.3,
+     "mb_per_s": 1.05,
+     "errors": 0,
+     "served_by": "rust"
+    }
+   }
+  },
+  {
+   "case": "library/album songs",
+   "area": "library",
+   "path": "/api/albums/01m8w7bgq4773mf090t5qqy6w4/songs",
+   "targets": {
+    "php": {
+     "status": 200,
+     "bytes": 29178,
+     "p50_ms": 38.5,
+     "p95_ms": 44.8,
+     "p99_ms": 50.0,
+     "rps": 197.5,
+     "mb_per_s": 5.76,
+     "errors": 0,
+     "served_by": "php"
+    },
+    "rust": {
+     "status": 200,
+     "bytes": 29178,
+     "p50_ms": 5.1,
+     "p95_ms": 5.9,
+     "p99_ms": 6.2,
+     "rps": 1014.1,
+     "mb_per_s": 29.59,
+     "errors": 0,
+     "served_by": "rust"
+    }
+   }
+  },
+  {
+   "case": "library/artist albums",
+   "area": "library",
+   "path": "/api/artists/01m8w7bgq2eat0khnndg2v7awb/albums",
+   "targets": {
+    "php": {
+     "status": 200,
+     "bytes": 564,
+     "p50_ms": 21.5,
+     "p95_ms": 24.1,
+     "p99_ms": 26.3,
+     "rps": 321.2,
+     "mb_per_s": 0.18,
+     "errors": 0,
+     "served_by": "php"
+    },
+    "rust": {
+     "status": 200,
+     "bytes": 564,
+     "p50_ms": 3.5,
+     "p95_ms": 3.8,
+     "p99_ms": 3.9,
+     "rps": 1457.9,
+     "mb_per_s": 0.82,
+     "errors": 0,
+     "served_by": "rust"
+    }
+   }
+  },
+  {
+   "case": "library/genres",
+   "area": "library",
+   "path": "/api/genres",
+   "targets": {
+    "php": {
+     "status": 200,
+     "bytes": 4902,
+     "p50_ms": 16.4,
+     "p95_ms": 17.9,
+     "p99_ms": 18.7,
+     "rps": 417.5,
+     "mb_per_s": 2.05,
+     "errors": 0,
+     "served_by": "php"
+    },
+    "rust": {
+     "status": 200,
+     "bytes": 4902,
+     "p50_ms": 7.7,
+     "p95_ms": 8.6,
+     "p99_ms": 8.8,
+     "rps": 740.8,
+     "mb_per_s": 3.63,
+     "errors": 0,
+     "served_by": "rust"
+    }
+   }
+  },
+  {
+   "case": "library/genre songs",
+   "area": "library",
+   "path": "/api/genres/01m8w7bhag1njaewdeynp71w95/songs",
+   "targets": {
+    "php": {
+     "status": 200,
+     "bytes": 3821,
+     "p50_ms": 29.8,
+     "p95_ms": 45.7,
+     "p99_ms": 50.5,
+     "rps": 268.7,
+     "mb_per_s": 1.03,
+     "errors": 0,
+     "served_by": "php"
+    },
+    "rust": {
+     "status": 200,
+     "bytes": 3821,
+     "p50_ms": 7.9,
+     "p95_ms": 10.2,
+     "p99_ms": 11.0,
+     "rps": 882.9,
+     "mb_per_s": 3.37,
+     "errors": 0,
+     "served_by": "rust"
+    }
+   }
+  },
+  {
+   "case": "library/song",
+   "area": "library",
+   "path": "/api/songs/01a23875-c3e7-703f-91d8-931c581b4f3c",
+   "targets": {
+    "php": {
+     "status": 200,
+     "bytes": 945,
+     "p50_ms": 33.1,
+     "p95_ms": 37.1,
+     "p99_ms": 38.3,
+     "rps": 238.7,
+     "mb_per_s": 0.23,
+     "errors": 0,
+     "served_by": "php"
+    },
+    "rust": {
+     "status": 200,
+     "bytes": 945,
+     "p50_ms": 3.5,
+     "p95_ms": 4.1,
+     "p99_ms": 4.2,
+     "rps": 1408.8,
+     "mb_per_s": 1.33,
+     "errors": 0,
+     "served_by": "rust"
+    }
+   }
+  },
+  {
+   "case": "search/excerpt artist name",
+   "area": "search",
+   "path": "/api/search",
+   "targets": {
+    "php": {
+     "status": 200,
+     "bytes": 6443,
+     "p50_ms": 40.0,
+     "p95_ms": 45.6,
+     "p99_ms": 47.3,
+     "rps": 187.0,
+     "mb_per_s": 1.2,
+     "errors": 0,
+     "served_by": "php"
+    },
+    "rust": {
+     "status": 200,
+     "bytes": 6443,
+     "p50_ms": 42.8,
+     "p95_ms": 49.5,
+     "p99_ms": 55.2,
+     "rps": 174.8,
+     "mb_per_s": 1.13,
+     "errors": 0,
+     "served_by": "php"
+    }
+   }
+  },
+  {
+   "case": "search/excerpt common word",
+   "area": "search",
+   "path": "/api/search",
+   "targets": {
+    "php": {
+     "status": 200,
+     "bytes": 3663,
+     "p50_ms": 38.2,
+     "p95_ms": 48.3,
+     "p99_ms": 50.4,
+     "rps": 217.4,
+     "mb_per_s": 0.8,
+     "errors": 0,
+     "served_by": "php"
+    },
+    "rust": {
+     "status": 200,
+     "bytes": 3663,
+     "p50_ms": 38.4,
+     "p95_ms": 53.2,
+     "p99_ms": 55.6,
+     "rps": 207.3,
+     "mb_per_s": 0.76,
+     "errors": 0,
+     "served_by": "php"
+    }
+   }
+  },
+  {
+   "case": "search/songs",
+   "area": "search",
+   "path": "/api/search/songs",
+   "targets": {
+    "php": {
+     "status": 200,
+     "bytes": 3518,
+     "p50_ms": 34.7,
+     "p95_ms": 41.9,
+     "p99_ms": 61.3,
+     "rps": 261.3,
+     "mb_per_s": 0.92,
+     "errors": 0,
+     "served_by": "php"
+    },
+    "rust": {
+     "status": 200,
+     "bytes": 3518,
+     "p50_ms": 27.0,
+     "p95_ms": 30.2,
+     "p99_ms": 31.2,
+     "rps": 261.0,
+     "mb_per_s": 0.92,
+     "errors": 0,
+     "served_by": "php"
+    }
+   }
+  },
+  {
+   "case": "streaming/whole file",
+   "area": "streaming",
+   "path": "/play/01a23875-c3e7-703f-91d8-931c581b4f3c",
+   "targets": {
+    "php": {
+     "status": 200,
+     "bytes": 4981616,
+     "p50_ms": 32.8,
+     "p95_ms": 39.1,
+     "p99_ms": 40.1,
+     "rps": 202.7,
+     "mb_per_s": 1009.71,
+     "errors": 0,
+     "served_by": "php"
+    },
+    "rust": {
+     "status": 200,
+     "bytes": 4981616,
+     "p50_ms": 11.4,
+     "p95_ms": 19.0,
+     "p99_ms": 19.0,
+     "rps": 213.8,
+     "mb_per_s": 1065.13,
+     "errors": 0,
+     "served_by": "rust"
+    }
+   }
+  },
+  {
+   "case": "streaming/first 256 KiB",
+   "area": "streaming",
+   "path": "/play/01a23875-c3e7-703f-91d8-931c581b4f3c",
+   "targets": {
+    "php": {
+     "status": 206,
+     "bytes": 262144,
+     "p50_ms": 31.2,
+     "p95_ms": 41.7,
+     "p99_ms": 45.1,
+     "rps": 228.9,
+     "mb_per_s": 60.01,
+     "errors": 0,
+     "served_by": "php"
+    },
+    "rust": {
+     "status": 206,
+     "bytes": 262144,
+     "p50_ms": 6.2,
+     "p95_ms": 12.5,
+     "p99_ms": 13.1,
+     "rps": 954.1,
+     "mb_per_s": 250.1,
+     "errors": 0,
+     "served_by": "rust"
+    }
+   }
+  },
+  {
+   "case": "streaming/seek mid file",
+   "area": "streaming",
+   "path": "/play/01a23875-c3e7-703f-91d8-931c581b4f3c",
+   "targets": {
+    "php": {
+     "status": 206,
+     "bytes": 262144,
+     "p50_ms": 30.3,
+     "p95_ms": 32.4,
+     "p99_ms": 36.1,
+     "rps": 229.9,
+     "mb_per_s": 60.26,
+     "errors": 0,
+     "served_by": "php"
+    },
+    "rust": {
+     "status": 206,
+     "bytes": 262144,
+     "p50_ms": 7.8,
+     "p95_ms": 8.8,
+     "p99_ms": 16.1,
+     "rps": 993.0,
+     "mb_per_s": 260.31,
+     "errors": 0,
+     "served_by": "rust"
+    }
+   }
+  },
+  {
+   "case": "subsonic/ping",
+   "area": "subsonic",
+   "path": "/rest/ping.view",
+   "targets": {
+    "php": {
+     "status": 200,
+     "bytes": 116,
+     "p50_ms": 16.7,
+     "p95_ms": 19.0,
+     "p99_ms": 20.0,
+     "rps": 420.0,
+     "mb_per_s": 0.05,
+     "errors": 0,
+     "served_by": "php"
+    },
+    "rust": {
+     "status": 200,
+     "bytes": 116,
+     "p50_ms": 0.7,
+     "p95_ms": 0.8,
+     "p99_ms": 0.9,
+     "rps": 4613.7,
+     "mb_per_s": 0.54,
+     "errors": 0,
+     "served_by": "rust"
+    }
+   }
+  },
+  {
+   "case": "subsonic/getArtists",
+   "area": "subsonic",
+   "path": "/rest/getArtists.view",
+   "targets": {
+    "php": {
+     "status": 200,
+     "bytes": 8505,
+     "p50_ms": 30.3,
+     "p95_ms": 44.2,
+     "p99_ms": 70.6,
+     "rps": 261.5,
+     "mb_per_s": 2.22,
+     "errors": 0,
+     "served_by": "php"
+    },
+    "rust": {
+     "status": 200,
+     "bytes": 8505,
+     "p50_ms": 29.0,
+     "p95_ms": 35.7,
+     "p99_ms": 39.6,
+     "rps": 254.6,
+     "mb_per_s": 2.17,
+     "errors": 0,
+     "served_by": "php"
+    }
+   }
+  },
+  {
+   "case": "subsonic/getAlbumList2",
+   "area": "subsonic",
+   "path": "/rest/getAlbumList2.view",
+   "targets": {
+    "php": {
+     "status": 200,
+     "bytes": 12190,
+     "p50_ms": 40.1,
+     "p95_ms": 54.0,
+     "p99_ms": 55.9,
+     "rps": 197.9,
+     "mb_per_s": 2.41,
+     "errors": 0,
+     "served_by": "php"
+    },
+    "rust": {
+     "status": 200,
+     "bytes": 12190,
+     "p50_ms": 47.0,
+     "p95_ms": 56.2,
+     "p99_ms": 61.1,
+     "rps": 196.3,
+     "mb_per_s": 2.39,
+     "errors": 0,
+     "served_by": "php"
+    }
+   }
+  },
+  {
+   "case": "subsonic/getAlbum",
+   "area": "subsonic",
+   "path": "/rest/getAlbum.view",
+   "targets": {
+    "php": {
+     "status": 200,
+     "bytes": 21852,
+     "p50_ms": 35.9,
+     "p95_ms": 41.4,
+     "p99_ms": 45.8,
+     "rps": 219.8,
+     "mb_per_s": 4.8,
+     "errors": 0,
+     "served_by": "php"
+    },
+    "rust": {
+     "status": 200,
+     "bytes": 21852,
+     "p50_ms": 38.4,
+     "p95_ms": 41.6,
+     "p99_ms": 45.2,
+     "rps": 208.4,
+     "mb_per_s": 4.55,
+     "errors": 0,
+     "served_by": "php"
+    }
+   }
+  },
+  {
+   "case": "subsonic/search3",
+   "area": "subsonic",
+   "path": "/rest/search3.view",
+   "targets": {
+    "php": {
+     "status": 200,
+     "bytes": 14000,
+     "p50_ms": 43.2,
+     "p95_ms": 66.9,
+     "p99_ms": 77.3,
+     "rps": 192.2,
+     "mb_per_s": 2.69,
+     "errors": 0,
+     "served_by": "php"
+    },
+    "rust": {
+     "status": 200,
+     "bytes": 14000,
+     "p50_ms": 45.2,
+     "p95_ms": 52.7,
+     "p99_ms": 55.6,
+     "rps": 188.3,
+     "mb_per_s": 2.64,
+     "errors": 0,
+     "served_by": "php"
+    }
+   }
+  },
+  {
+   "case": "subsonic/stream",
+   "area": "subsonic",
+   "path": "/rest/stream.view",
+   "targets": {
+    "php": {
+     "status": 200,
+     "bytes": 4981616,
+     "p50_ms": 38.4,
+     "p95_ms": 49.8,
+     "p99_ms": 50.5,
+     "rps": 190.7,
+     "mb_per_s": 949.79,
+     "errors": 0,
+     "served_by": "php"
+    },
+    "rust": {
+     "status": 200,
+     "bytes": 4981616,
+     "p50_ms": 37.6,
+     "p95_ms": 48.2,
+     "p99_ms": 49.9,
+     "rps": 178.0,
+     "mb_per_s": 886.92,
+     "errors": 0,
+     "served_by": "php"
+    }
+   }
+  }
+ ]
+}
