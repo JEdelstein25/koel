@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::ai::Lab;
 use crate::helpers::php;
+use crate::media::image::ImageStorage;
 use crate::models::{Organization, Setting};
 use crate::repositories::organizations;
 use crate::services::license;
@@ -118,6 +119,38 @@ pub async fn update_ai_settings(
         Some(organization),
     )
     .await
+}
+
+/// `updateBranding`: renames the organization's branding and sets its logo and cover. A logo or
+/// cover other than the current URL is stored as a new image, the current URL is kept, and an
+/// empty one is removed.
+pub async fn update_branding(
+    organization: &Organization,
+    name: &str,
+    logo: Option<&str>,
+    cover: Option<&str>,
+) -> laravel::Result<()> {
+    let current = get_branding(organization).await?;
+    let storage = laravel::resolve::<ImageStorage>().await?;
+
+    let logo = branding_image(&storage, logo, current.logo.as_deref()).await?;
+    let cover = branding_image(&storage, cover, current.cover.as_deref()).await?;
+
+    let branding = Branding::new(name.to_owned(), logo.as_deref(), cover.as_deref());
+    Setting::set("branding", &branding, Some(organization)).await
+}
+
+/// A branding image as `updateBranding` sets it: none when falsy, the current URL kept, and
+/// anything else stored, as its new file name.
+async fn branding_image(
+    storage: &ImageStorage,
+    image: Option<&str>,
+    current: Option<&str>,
+) -> laravel::Result<Option<String>> {
+    Ok(match image.filter(|image| php::truthy(image)) {
+        Some(image) if Some(image) != current => Some(storage.store_image(image, None, None).await?),
+        image => image.map(str::to_owned),
+    })
 }
 
 /// `updateMediaPath`: stores the path, canonicalized, as the `media_path` setting and returns it.

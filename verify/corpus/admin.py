@@ -221,11 +221,24 @@ CASES = [
          rows={**SETTINGS, "songs": [], "folders": []}),
     Case("/api/settings/media-path", method="PUT", json={"path": "{{media_path}}//subdir/"},
          name="media-path/subdir", rows={**SETTINGS, "songs": [], "folders": []}),
+    # A file without a song row becomes a new public song of the admin. The Rust scanner reads lengths to the
+    # millisecond (section #4's scan parity compares them within 0.1 s), so lengths are scrubbed, as is the new UUID.
+    Case("/api/settings/media-path", method="PUT", json={"path": "{{media_path}}/subdir//"}, name="media-path/new-song",
+         sql=["DELETE FROM songs WHERE path LIKE '%/subdir/no-name.mp3'"],
+         scrub=[r'length\W+[\d.]+', r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'],
+         rows={**SETTINGS, "songs": ["id", "mtime"], "folders": ["id"], "albums": ["id"], "artists": ["id"]}),
     Case("/api/settings/media-path", method="PUT", json={"path": "/nonexistent/parity"}, name="media-path/missing-dir",
          rows=SETTINGS, env=NO_DEBUG),
     Case("/api/settings/media-path", method="PUT", json={}, name="media-path/no-path", rows=SETTINGS, env=NO_DEBUG),
     Case("/api/settings/media-path", method="PUT", json={"path": 42}, name="media-path/number", rows=SETTINGS,
          env=NO_DEBUG),
+    # Odd input: blank text is null after TrimStrings and ConvertEmptyStringsToNull, which both rules refuse;
+    # `is_dir` of a non-empty list is PHP's TypeError.
+    *[Case("/api/settings/media-path", method="PUT", json={"path": path}, name=f"media-path/odd/{name}", rows=SETTINGS,
+           env=NO_DEBUG)
+      for name, path in [("blank", "  "), ("null", None), ("empty list", []), ("list", ["/tmp"]), ("true", True)]],
+    Case("/api/settings/media-path", method="PUT", form={"path": "{{media_path}}"}, name="media-path/form",
+         rows={**SETTINGS, "songs": [], "folders": []}),
     Case("/api/settings/media-path", method="PUT", auth="alice", json={"path": "{{media_path}}"},
          name="media-path/regular-user", rows=SETTINGS, env=NO_DEBUG),
     Case("/api/settings/media-path", method="PUT", auth="bob", json={"path": "{{media_path}}"},
@@ -235,9 +248,9 @@ CASES = [
 
     # Branding is Plus only: 404 in community.
     Case("/api/settings/branding", method="PUT", json={"name": "Parity Koel"}, name="set branding",
-         rows=SETTINGS, plus=False),
+         rows=SETTINGS, plus=False, env=NO_DEBUG),
     Case("/api/settings/branding", method="PUT", auth="alice", json={"name": "Nope"},
-         name="set branding as a regular user", plus=False),
+         name="set branding as a regular user", plus=False, env=NO_DEBUG),
     Case("/api/settings/branding", method="PUT", json={"name": "Parity Koel", "logo": PNG, "cover": PNG},
          name="branding/plus/images", plus=True, rows=SETTINGS, scrub=[IMAGE_NAME]),
     Case("/api/settings/branding", method="PUT", json={"name": "Parity Koel", "logo": None, "cover": None},
@@ -253,6 +266,14 @@ CASES = [
          json=lambda v: {"name": "Second", "logo": v["logo"]}),
     Case("/api/settings/branding", method="PUT", json={"name": "Parity", "logo": "not an image"},
          name="branding/plus/bad-logo", plus=True, rows=SETTINGS, env=NO_DEBUG),
+    # Odd input: blank and non-text names, a number as the logo (PHP's base64_decode reads "42" as a byte, so only
+    # `string` fails), a list as the cover, and blank images, which remove them.
+    Case("/api/settings/branding", method="PUT", json={"name": "  ", "logo": 42, "cover": ["x"]},
+         name="branding/plus/odd/blank name", plus=True, rows=SETTINGS, env=NO_DEBUG),
+    Case("/api/settings/branding", method="PUT", json={"name": 7, "logo": {"a": 1}, "cover": True},
+         name="branding/plus/odd/number name", plus=True, rows=SETTINGS, env=NO_DEBUG),
+    Case("/api/settings/branding", method="PUT", json={"name": "Blank Images", "logo": "  ", "cover": ""},
+         name="branding/plus/odd/blank images", plus=True, rows=SETTINGS),
     Case("/api/settings/branding", method="PUT", json={"logo": PNG}, name="branding/plus/no-name", plus=True,
          rows=SETTINGS, env=NO_DEBUG),
     Case("/api/settings/branding", method="PUT", auth="alice", json={"name": "Nope"},

@@ -8,8 +8,8 @@ use crate::http::handlers::{
     ai_settings, albums, artist_events, artists, auth, broadcasting, email_change, embed, equalizer_presets, favorites,
     genres, hidden_songs, initial_data, interactions, invitations, lastfm, library_statistics, licenses, listenbrainz,
     media_browser, object_storage, passkeys, playlist_collaboration, playlist_folders, playlist_songs, playlists,
-    profile, queue, ratings, scrobble, song_urls, song_waveform, songs, subsonic_api_key, themes, two_factor, users,
-    youtube,
+    profile, queue, ratings, scrobble, settings, song_urls, song_waveform, songs, subsonic_api_key, themes, two_factor,
+    users, youtube,
 };
 use crate::http::middleware::{disabled_in_demo, embeds_enabled, embeds_throttle, requires_plus, strict_throttle};
 use crate::http::proxy::php_unless_song_uuid;
@@ -45,6 +45,7 @@ pub fn routes(route: &mut Router, config: &Config) {
         route.get("/data", initial_data::show);
         route.put("/settings/youtube", youtube::update_settings);
         route.post("/licenses/activate", licenses::activate);
+        route.put("/settings/media-path", settings::update_media_path);
         route.get("/youtube/search/song/{song}", youtube::search);
         // Their other methods stay in PHP (`app::http::proxy`).
         route.get("/me", profile::show);
@@ -132,6 +133,7 @@ pub fn routes(route: &mut Router, config: &Config) {
             route.post("/songs/hide", hidden_songs::hide);
             route.post("/songs/unhide", hidden_songs::unhide);
             route.put("/settings/ai", ai_settings::update);
+            route.put("/settings/branding", settings::update_branding);
             route.put("/songs/publicize", songs::publicize);
             route.put("/songs/privatize", songs::privatize);
             route.post("/playlists/collaborators/accept", playlist_collaboration::accept);

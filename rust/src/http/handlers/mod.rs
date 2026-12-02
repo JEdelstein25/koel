@@ -34,6 +34,7 @@ pub mod profile;
 pub mod queue;
 pub mod ratings;
 pub mod scrobble;
+pub mod settings;
 pub mod song_urls;
 pub mod song_waveform;
 pub mod songs;

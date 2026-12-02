@@ -79,6 +79,39 @@ impl Written for Artist {
 
 impl Written for Song {
     const AUDITED: bool = true;
+
+    /// A scanned song: `SongService::createOrUpdateSongFromScan` creates it from
+    /// `ScanInformation::toArray()` without the keys it forgets, then the album, artist, owner
+    /// and visibility, then SongObserver's path hash and the UUID. Episodes and S3 Lambda songs,
+    /// which PHP creates with other attributes, list every column.
+    fn created_attributes(&self) -> Option<&'static [&'static str]> {
+        const SCANNED: &[&str] = &[
+            "title",
+            "title_sort",
+            "mbid",
+            "track",
+            "track_label",
+            "disc",
+            "year",
+            "lyrics",
+            "length",
+            "path",
+            "hash",
+            "mtime",
+            "mime_type",
+            "file_size",
+            "album_id",
+            "artist_id",
+            "album_name",
+            "artist_name",
+            "owner_id",
+            "is_public",
+            "path_hash",
+            "id",
+        ];
+
+        (self.podcast_id.is_none() && self.storage != crate::enums::SongStorageType::S3Lambda).then_some(SCANNED)
+    }
 }
 
 impl Written for Playlist {

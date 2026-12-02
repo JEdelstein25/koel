@@ -124,6 +124,9 @@ OVERRIDES: dict[str, dict] = {
                      "PUT api/songs/privatize", "POST api/playlists/{playlist}/collaborators/invite",
                      "POST api/playlists/collaborators/accept", "GET api/playlists/{playlist}/collaborators",
                      "DELETE api/playlists/{playlist}/collaborators"]},
+    # Rust serves them (#198): without a path PHP fails with a TypeError, and without Plus branding is a 404, whose
+    # traces debug mode adds.
+    **{f"PUT api/settings/{route}/admin": {"env": {"APP_DEBUG": "false"}} for route in ["media-path", "branding"]},
     # Rust serves it (#42); PHP's debug mode adds the trace of RestrictPlusFeatures' or the missing analysis' 404.
     "GET api/songs/{song}/waveform/admin": {"env": {"APP_DEBUG": "false"}},
     # Rust serves it (#215); without `limit` PHP fails with a TypeError, whose trace debug mode adds.
@@ -148,6 +151,8 @@ OVERRIDES: dict[str, dict] = {
 for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key", "DELETE api/lastfm/disconnect",
               "GET lastfm/callback", "GET itunes/song/{album}", "POST api/broadcasting/auth",
               "PUT api/settings/youtube", "PUT api/settings/ai", "GET api/youtube/search/song/{song}", "GET api/me",
+              # #198: the media path and branding settings.
+              "PUT api/settings/media-path", "PUT api/settings/branding",
               "GET api/me/library-statistics", "GET api/data", "GET api/browse/folders", "GET api/browse/songs",
               "GET api/songs/in-folder", "POST api/songs/by-folders", "POST api/songs/{song}/scrobble",
               "POST api/listenbrainz/token", "DELETE api/listenbrainz/token",

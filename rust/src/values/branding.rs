@@ -35,7 +35,8 @@ impl Branding {
         )
     }
 
-    fn new(name: String, logo: Option<&str>, cover: Option<&str>) -> Self {
+    /// The constructor: a logo or cover that isn't a URL becomes its storage URL.
+    pub fn new(name: String, logo: Option<&str>, cover: Option<&str>) -> Self {
         let url = |image: Option<&str>| match image {
             Some(image) if crate::helpers::php::truthy(image) && !is_valid_url(image) => image_storage_url(Some(image)),
             image => image.map(str::to_owned),

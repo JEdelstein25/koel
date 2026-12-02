@@ -116,6 +116,8 @@ const SERVED_BY_RUST: &[(&str, &[Method])] = &[
     ("/api/settings/youtube", &[Method::PUT]),
     ("/api/licenses/activate", &[Method::POST]),
     ("/api/settings/ai", &[Method::PUT]),
+    ("/api/settings/media-path", &[Method::PUT]),
+    ("/api/settings/branding", &[Method::PUT]),
     ("/api/youtube/search/song/{song}", &[Method::GET]),
     ("/api/albums", &[Method::GET]),
     ("/api/albums/random", &[Method::GET]),
