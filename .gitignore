@@ -94,3 +94,5 @@ public/sandbox
 public/storage
 build/
 .vitest/
+
+.amp/portals/

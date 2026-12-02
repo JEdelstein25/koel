@@ -1,0 +1,30 @@
+services:
+  legacy:
+    command: >-
+      cd ../koel-legacy && php artisan optimize:clear -q &&
+      APP_URL="$PUBLIC_URL" PHP_CLI_SERVER_WORKERS=4 exec php artisan serve --host=0.0.0.0 --port="$PORT" --no-reload
+    port: 8100
+    health: /
+    portal:
+      title: Koel (legacy PHP)
+      description: Frozen legacy app at b5a0069 on the shared MariaDB database. Sign in with the default admin from app/Models/User.php (FIRST_ADMIN_EMAIL / FIRST_ADMIN_PASSWORD).
+  rust:
+    command: SERVER_HOST=0.0.0.0 SERVER_PORT="$PORT" APP_URL="$PUBLIC_URL" exec cargo run -q -- serve
+    cwd: rust
+    port: 8200
+    health: /up
+    portal:
+      title: Koel (Laravel Rust)
+      description: The new Laravel Rust app in rust/, on the shared MariaDB database.
+  s3:
+    command: >-
+      exec versitygw --access koel --secret koel-secret --region us-east-1 --port ":$PORT" --health /health
+      posix ../storage-servers/s3
+    port: 9000
+    health: /health
+  sftp:
+    command: exec rclone serve sftp ../storage-servers/sftp --addr "127.0.0.1:$PORT" --user koel --pass koel-sftp
+    port: 2022
+  webdav:
+    command: exec rclone serve webdav ../storage-servers/webdav --addr "127.0.0.1:$PORT" --user koel --pass koel-webdav
+    port: 8300

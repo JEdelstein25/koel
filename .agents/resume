@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Makes sure the databases both systems share are up after the orb wakes, and that the legacy SFTP
+# driver, which always connects on port 22, reaches the rclone SFTP service at 127.0.0.2:22.
+set -euo pipefail
+
+for unit in mariadb postgresql; do
+  systemctl is-active --quiet "$unit" || sudo systemctl start "$unit"
+done
+
+sftp_redirect=(OUTPUT -p tcp -d 127.0.0.2 --dport 22 -j REDIRECT --to-ports 2022)
+sudo iptables -t nat -C "${sftp_redirect[@]}" 2>/dev/null || sudo iptables -t nat -A "${sftp_redirect[@]}"

@@ -1,0 +1,180 @@
+#!/usr/bin/env bash
+# Prepares an orb to build, test, and run both systems of the Koel PHP → Laravel Rust migration.
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+legacy_commit="b5a0069bcc20c67ba6aff429e7c59b4db7f8c73e"
+legacy_dir="$(dirname "$repo_root")/koel-legacy"
+storage_root="$(dirname "$repo_root")/storage-servers"
+s3_root="$storage_root/s3"
+export PATH="$HOME/.cargo/bin:$PATH"
+
+step() {
+  local name="$1"
+  shift
+  local started=$SECONDS
+  echo "==> $name"
+  "$@"
+  echo "    $name took $((SECONDS - started))s"
+}
+
+install_system_packages() {
+  local packages=(
+    php8.4-cli php8.4-sqlite3 php8.4-mysql php8.4-pgsql php8.4-gd php8.4-xml php8.4-mbstring
+    php8.4-zip php8.4-curl php8.4-intl php8.4-bcmath
+    mariadb-server postgresql rclone pkg-config ffmpeg libssl-dev libsqlite3-dev build-essential
+  )
+  local missing=()
+  for package in "${packages[@]}"; do
+    dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q 'install ok installed' || missing+=("$package")
+  done
+  if ((${#missing[@]})); then
+    sudo apt-get update -qq
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "${missing[@]}"
+  fi
+}
+
+install_composer() {
+  command -v composer >/dev/null && return
+  sudo curl -sSfL --compressed https://getcomposer.org/download/latest-stable/composer.phar -o /usr/local/bin/composer
+  sudo chmod +x /usr/local/bin/composer
+}
+
+install_storage_servers() {
+  local version="1.11.0"
+  if ! versitygw --version 2>/dev/null | grep -q "$version"; then
+    local deb
+    deb="$(mktemp --suffix=.deb)"
+    curl -sSfL --compressed -o "$deb" "https://github.com/versity/versitygw/releases/download/v$version/versitygw_${version}_linux_amd64.deb"
+    sudo dpkg -i "$deb" >/dev/null
+    rm -f "$deb"
+  fi
+  mkdir -p "$s3_root/koel" "$storage_root/sftp" "$storage_root/webdav"
+  "$repo_root/.agents/resume"
+}
+
+install_rust() {
+  if ! command -v rustup >/dev/null; then
+    curl -sSf --compressed https://sh.rustup.rs | sh -s -- -y -q --profile minimal --default-toolchain none
+  fi
+  (cd "$repo_root/rust" && rustup toolchain install --no-self-update >/dev/null)
+}
+
+configure_mariadb() {
+  sudo tee /etc/mysql/mariadb.conf.d/90-koel-dev.cnf >/dev/null <<'CNF'
+[mysqld]
+innodb_flush_log_at_trx_commit = 0
+sync_binlog = 0
+innodb_doublewrite = 0
+CNF
+  sudo systemctl enable --now mariadb >/dev/null 2>&1
+  sudo systemctl restart mariadb
+  sudo mariadb <<'SQL'
+CREATE DATABASE IF NOT EXISTS koel CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER IF NOT EXISTS 'koel'@'localhost' IDENTIFIED BY 'koel';
+CREATE USER IF NOT EXISTS 'koel'@'127.0.0.1' IDENTIFIED BY 'koel';
+GRANT ALL PRIVILEGES ON *.* TO 'koel'@'localhost';
+GRANT ALL PRIVILEGES ON *.* TO 'koel'@'127.0.0.1';
+SQL
+}
+
+configure_postgres() {
+  local conf_dir
+  conf_dir="$(ls -d /etc/postgresql/*/main/conf.d | head -1)"
+  sudo tee "$conf_dir/90-koel-dev.conf" >/dev/null <<'CNF'
+fsync = off
+synchronous_commit = off
+full_page_writes = off
+CNF
+  sudo systemctl enable --now postgresql >/dev/null 2>&1
+  sudo systemctl restart postgresql
+  sudo -u postgres psql -qtAc "SELECT 1 FROM pg_roles WHERE rolname = 'koel'" | grep -q 1 \
+    || sudo -u postgres psql -qc "CREATE ROLE koel LOGIN CREATEDB PASSWORD 'koel'"
+  sudo -u postgres psql -qtAc "SELECT 1 FROM pg_database WHERE datname = 'koel'" | grep -q 1 \
+    || sudo -u postgres createdb -O koel koel
+}
+
+checkout_legacy() {
+  git -C "$repo_root" cat-file -e "$legacy_commit^{commit}" 2>/dev/null \
+    || git -C "$repo_root" fetch -q origin "$legacy_commit"
+  if [[ ! -e "$legacy_dir/.git" ]]; then
+    git -C "$repo_root" worktree prune
+    git -C "$repo_root" worktree add -q --detach "$legacy_dir" "$legacy_commit"
+  elif [[ "$(git -C "$legacy_dir" rev-parse HEAD)" != "$legacy_commit" ]]; then
+    git -C "$legacy_dir" checkout -q --detach "$legacy_commit"
+  fi
+}
+
+install_legacy_dependencies() {
+  cd "$legacy_dir"
+  composer install --no-interaction --prefer-dist --no-progress -q
+}
+
+write_legacy_env() {
+  cd "$legacy_dir"
+  grep -qx '# koel-migration-dev' .env 2>/dev/null && return
+  cat > .env <<ENV
+# koel-migration-dev
+APP_NAME=Koel
+APP_ENV=local
+APP_DEBUG=true
+APP_KEY=
+APP_URL=http://localhost:8100
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=koel
+DB_USERNAME=koel
+DB_PASSWORD=koel
+STORAGE_DRIVER=local
+MEDIA_PATH=$legacy_dir/tests/songs
+SCOUT_DRIVER=tntsearch
+BROADCAST_CONNECTION=log
+QUEUE_CONNECTION=sync
+CACHE_DRIVER=file
+MAIL_MAILER=log
+STREAMING_METHOD=php
+ENV
+}
+
+initialize_legacy() {
+  cd "$legacy_dir"
+  grep -q '^APP_KEY=base64:' .env || php artisan key:generate --force -q
+  local output
+  output="$(php artisan koel:init --no-interaction --no-assets --no-scheduler 2>&1)"
+  if grep -q 'ERROR' <<<"$output"; then
+    echo "$output"
+    return 1
+  fi
+  php artisan koel:scan --no-interaction >/dev/null
+}
+
+build_frontend() {
+  cd "$repo_root"
+  pnpm install --frozen-lockfile --silent
+  [[ -f public/build/manifest.json ]] || pnpm exec vp build >/dev/null
+  if [[ ! -L "$legacy_dir/public/build" ]]; then
+    rm -rf "$legacy_dir/public/build"
+    ln -s "$repo_root/public/build" "$legacy_dir/public/build"
+  fi
+}
+
+build_rust() {
+  cd "$repo_root/rust"
+  [[ -f .env ]] || cp .env.example .env
+  grep -q '^APP_KEY=.\+' .env || cargo run -q -- key:generate >/dev/null
+  cargo build -q --all-targets
+}
+
+step "System packages" install_system_packages
+step "Composer" install_composer
+step "Rust toolchain" install_rust
+step "Storage test servers" install_storage_servers
+step "MariaDB" configure_mariadb
+step "PostgreSQL" configure_postgres
+step "Legacy worktree at $legacy_commit" checkout_legacy
+step "Legacy .env" write_legacy_env
+step "Legacy dependencies" install_legacy_dependencies
+step "Legacy database" initialize_legacy
+step "Frontend build (shared by both systems)" build_frontend
+step "Rust build" build_rust
