@@ -210,21 +210,47 @@ install_subsonic_clients() {
   rm -f "$archive"
 }
 
+# Amp stops setup after 20 minutes and then publishes no snapshot, so the Rust build gets what is left
+# of 17 minutes. A cold build on the 2-CPU orb takes about 16; cargo keeps every finished unit, so a build
+# cut short here is finished by the next setup or by the first cargo command in the orb. Sets
+# rust_build_cut_short when the budget ran out; any other cargo failure fails setup.
+rust_build_cut_short=""
+cargo_within_budget() {
+  local budget=$((17 * 60 - SECONDS)) status=0
+  if ((budget < 30)); then
+    echo "    Skipped \`cargo $*\` to finish setup in time; it runs on the next build" >&2
+    rust_build_cut_short=1
+    return 0
+  fi
+  timeout "$budget" cargo "$@" || status=$?
+  if ((status == 124)); then
+    echo "    Stopped \`cargo $*\` after ${budget}s to finish setup in time; the next build continues it" >&2
+    rust_build_cut_short=1
+    return 0
+  fi
+  return "$status"
+}
+
 build_rust() {
   cd "$repo_root/rust"
   [[ -f .env ]] || cp .env.example .env
   # The legacy app's key, so each app decrypts the Crypt columns and cookies the other wrote in the shared database.
   sed -i "s|^APP_KEY=.*|$(grep '^APP_KEY=' "$legacy_dir/.env")|" .env
   "$repo_root/.agents/prune-rust-target"
-  local build_messages
-  build_messages="$(mktemp)"
-  cargo build -q --all-targets --message-format=json-render-diagnostics >"$build_messages"
-  "$repo_root/.agents/prune-rust-target" "$build_messages"
-  rm -f "$build_messages"
+
+  cargo_within_budget build -q --bins
+  [[ -z "$rust_build_cut_short" ]] || return 0
   # The Rust migrations (the database cache store's tables) on the shared database PHP migrated.
   cargo run -q -- migrate --force >/dev/null
+
+  local build_messages
+  build_messages="$(mktemp)"
+  cargo_within_budget build -q --all-targets --message-format=json-render-diagnostics >"$build_messages"
+  [[ -n "$rust_build_cut_short" ]] || "$repo_root/.agents/prune-rust-target" "$build_messages"
+  rm -f "$build_messages"
 }
 
+step "Free disk space" "$repo_root/.agents/prune-rust-target"
 step "System packages" install_system_packages
 step "Composer" install_composer
 step "Rust toolchain" install_rust
