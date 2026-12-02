@@ -1,6 +1,7 @@
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 
+use crate::mail::smtp::{SmtpSettings, SmtpTransport};
 use crate::routes;
 
 pub fn configure() -> ApplicationBuilder {
@@ -8,6 +9,11 @@ pub fn configure() -> ApplicationBuilder {
         .with_migrations(laravel::db::migrations!("database/migrations"))
         .with_routing(|routing, _| {
             routing.api(routes::api::routes).health("/up");
+        })
+        .with_services(|app| {
+            app.mail().extend("smtp", async |_, mailer| {
+                SmtpTransport::new(mailer.settings::<SmtpSettings>()?)
+            });
         })
 }
 
