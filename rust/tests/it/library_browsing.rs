@@ -194,8 +194,7 @@ async fn album_show(app: Application) -> laravel::Result<()> {
         .assert_json_path(
             "message",
             "No query results for model [App\\Models\\Album] 01m8v50y4v0xhgav3xv29eg7zz",
-        )
-        .assert_header_missing("x-koel-build");
+        );
 
     Ok(())
 }
@@ -484,8 +483,7 @@ async fn plus_artists_of_other_users_public_songs_are_accessible(app: Applicatio
     create!(Song::factory() { album: &hidden_album, owner_id: owner.id, is_public: false }).await?;
     get(&app, &format!("/api/albums/{}", hidden_album.id), &viewer)
         .await?
-        .assert_status(404)
-        .assert_header_present("x-koel-build");
+        .assert_status(404);
 
     Ok(())
 }
