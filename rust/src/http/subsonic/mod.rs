@@ -117,6 +117,8 @@ async fn serve(endpoint: &str, request: &SubsonicRequest, user: &User) -> Option
         "getMusicFolders" => handlers::get_music_folders(request).await,
         "getOpenSubsonicExtensions" => handlers::get_open_subsonic_extensions(request).await,
         "getNowPlaying" => handlers::get_now_playing(request).await,
+        "getUser" => handlers::get_user(request, user).await,
+        "getAvatar" => handlers::get_avatar(request, user).await,
         _ => return None,
     })
 }

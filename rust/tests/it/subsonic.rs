@@ -358,13 +358,13 @@ fn with_php_down() -> Application {
 async fn an_endpoint_rust_does_not_serve_reaches_php_once_signed_in(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
 
-    app.get(format!("/rest/getUser.view?apiKey={}&username=x", api_key(&user)))
+    app.get(format!("/rest/getPlayQueue.view?apiKey={}", api_key(&user)))
         .await
         .assert_status(502);
-    app.get(format!("/rest/getUser.view?u={}&p={}", user.email, api_key(&user)))
+    app.get(format!("/rest/getPlayQueue.view?u={}&p={}", user.email, api_key(&user)))
         .await
         .assert_status(502);
-    app.get("/rest/getUser.view?apiKey=wrong&f=json")
+    app.get("/rest/getPlayQueue.view?apiKey=wrong&f=json")
         .await
         .assert_ok()
         .assert_json_path("subsonic-response.error.code", 40);

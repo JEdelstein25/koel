@@ -121,6 +121,19 @@ impl ImageStorage {
         Ok(Some(Self::disk()?.get_with_limit(&key, MAX_IMAGE_SIZE).await?))
     }
 
+    /// The type the disk reports for a stored image (on a local disk, from its extension), or
+    /// `application/octet-stream`.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the disk doesn't have the image or can't be read.
+    pub async fn mime_type(file_name: &str) -> laravel::Result<String> {
+        Ok(Self::disk()?
+            .mime_type(&key(file_name))
+            .await?
+            .unwrap_or_else(|| "application/octet-stream".to_owned()))
+    }
+
     /// Deletes the images the disk has; names it doesn't have, empty names and `None` are
     /// skipped.
     ///
