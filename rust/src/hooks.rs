@@ -14,14 +14,12 @@
 //!
 //! | Hook | Value | Arguments |
 //! | --- | --- | --- |
+//! | [`Filter::INITIAL_DATA_FETCHED`] | `serde_json::Value` (the `api/data` payload) | `()` |
 //! | [`Filter::INVITATION_URL`] | `String` | `User` (the invitee) |
 //! | [`Filter::PASSWORD_RESET_URL`] | `String` | `User` |
 //! | [`Filter::EMAIL_CHANGE_URL`] | `String` | `User` |
 //! | [`Filter::LIBRARY_STATISTICS`] | `Vec<LibraryStatistic>` | `User` |
 //! | [`Action::APPLICATION_BOOTED`] | | `()` |
-//!
-//! [`Filter::INITIAL_DATA_FETCHED`] has no Rust call site until the initial data route moves to
-//! Rust.
 
 use std::any::{Any, type_name};
 use std::collections::{BTreeMap, HashMap};

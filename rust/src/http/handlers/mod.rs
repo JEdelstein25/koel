@@ -12,6 +12,7 @@ pub mod embed;
 pub mod favorites;
 pub mod genres;
 pub mod hidden_songs;
+pub mod initial_data;
 pub mod interactions;
 pub mod invitations;
 pub mod itunes;

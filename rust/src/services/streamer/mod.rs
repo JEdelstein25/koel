@@ -253,7 +253,7 @@ pub fn should_transcode(song: &Song) -> bool {
 }
 
 /// PHP's `is_executable`.
-fn is_executable(path: &Path) -> bool {
+pub(crate) fn is_executable(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
 
     std::fs::metadata(path).is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)

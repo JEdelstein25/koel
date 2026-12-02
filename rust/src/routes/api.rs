@@ -6,9 +6,9 @@ use crate::config::koel::Koel;
 use crate::http::auth::ApiToken;
 use crate::http::handlers::{
     ai_settings, albums, artist_events, artists, auth, broadcasting, email_change, embed, favorites, genres,
-    hidden_songs, interactions, invitations, lastfm, library_statistics, listenbrainz, media_browser, object_storage,
-    playlist_folders, playlists, profile, queue, ratings, scrobble, song_urls, song_waveform, songs, subsonic_api_key,
-    themes, two_factor, users, youtube,
+    hidden_songs, initial_data, interactions, invitations, lastfm, library_statistics, listenbrainz, media_browser,
+    object_storage, playlist_folders, playlists, profile, queue, ratings, scrobble, song_urls, song_waveform, songs,
+    subsonic_api_key, themes, two_factor, users, youtube,
 };
 use crate::http::middleware::{disabled_in_demo, embeds_enabled, embeds_throttle, requires_plus, strict_throttle};
 use crate::http::proxy::php_unless_song_uuid;
@@ -39,6 +39,7 @@ pub fn routes(route: &mut Router, config: &Config) {
         route.post("/listenbrainz/token", listenbrainz::store);
         route.delete("/listenbrainz/token", listenbrainz::destroy);
         route.get("/me/library-statistics", library_statistics::index);
+        route.get("/data", initial_data::show);
         route.put("/settings/youtube", youtube::update_settings);
         route.get("/youtube/search/song/{song}", youtube::search);
         // Their other methods stay in PHP (`app::http::proxy`).

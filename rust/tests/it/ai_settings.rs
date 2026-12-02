@@ -1,9 +1,8 @@
 //! Port of tests/Feature/AiSettingTest.php and tests/Feature/KoelPlus/AiSettingTest.php: `PUT
 //! api/settings/ai` and `SettingService`'s AI settings.
 //!
-//! PHP's `GET api/data` assertions (`settings.ai`, `uses_ai`) are left out while PHP serves that
-//! route, and so is `api/ai/prompt` (#145); the settings those payloads report are checked here
-//! through `get_ai_settings`, `to_array_without_api_key` and `is_usable`.
+//! PHP's `GET api/data` assertions (`settings.ai`, `uses_ai`) are in `initial_data.rs`;
+//! `api/ai/prompt` (#145) is left out.
 
 use std::path::Path;
 use std::sync::Arc;

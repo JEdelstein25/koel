@@ -694,8 +694,21 @@ CASES = [
                           ("null", {"folders": None}))],
 
     # ---- summaries
-    Case("/api/data", name="data"),
-    Case("/api/data", auth="alice", name="data/as alice"),
+    # Rust serves it (#225): each role and organization, in both editions (manager and guest exist only in Plus).
+    *[Case("/api/data", auth=auth, plus=plus, ignore_headers=RUST_FRAMEWORK_HEADERS, name=name)
+      for auth, plus, name in [("admin", None, "data"), ("alice", None, "data/as alice"), ("bob", True, "data/as bob"),
+                               ("carol", None, "data/as carol"), ("gina", True, "data/as guest"),
+                               (None, None, "data/unauthenticated")]],
+    Case("/api/data", auth="alice", write=True, ignore_headers=RUST_FRAMEWORK_HEADERS,
+         steps=[Case("/api/me/preferences", method="PATCH", auth="alice", expect=204,
+                     json={"key": "include_public_media", "value": False})],
+         name="data/as alice without public media"),
+    # The Plus payload applies the user's own theme; Community ignores the preference.
+    Case("/api/data", write=True, ignore_headers=RUST_FRAMEWORK_HEADERS,
+         steps=[Case("/api/me/preferences", method="PATCH", expect=204,
+                     json={"key": "theme", "value": "{{theme.admin}}"})],
+         name="data/with a custom theme"),
+    Case("/api/data", method="POST", name="data/post (PHP's 405)", env=NO_DEBUG),
     Case("/api/overview", compare="shape", name="overview"),  # its random_* lists change on every call
     Case("/api/overview", compare="shape", auth="alice", name="overview/as alice"),
     # Rust serves it (#217), so --strict leaves out the headers only the frameworks differ in.

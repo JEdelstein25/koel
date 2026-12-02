@@ -25,7 +25,7 @@ use crate::services::license;
 use crate::services::playlist_folder_service::{self as service, FolderChanges};
 
 /// `PlaylistFolderResource`.
-fn resource(folder: &PlaylistFolder) -> Value {
+pub(crate) fn resource(folder: &PlaylistFolder) -> Value {
     json!({
         "type": "playlist-folders",
         "id": folder.id.as_str(),

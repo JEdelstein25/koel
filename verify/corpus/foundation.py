@@ -22,7 +22,8 @@ CASES = [
     # Rust serves GET api/songs/{song} (#214); its 404 runs as in production, without PHP's debug trace.
     Case("/api/songs/00000000-0000-0000-0000-000000000000", name="unknown model 404",
          env={"APP_DEBUG": "false"}, ignore_headers=RUST_FRAMEWORK_HEADERS),
-    Case("/api/data", name="gzip response", headers={"Accept-Encoding": "gzip"}),
+    # Rust serves GET api/data (#225), so the gzip probe asks a route PHP still serves.
+    Case("/api/podcasts", name="gzip response", headers={"Accept-Encoding": "gzip"}),
     Case("/sanctum/csrf-cookie", auth=None, name="set-cookie"),
     Case("/auth/google/redirect", auth=None, name="redirect", location="path", scrub=[r"state=\w+"]),
     Case("/api/me", method="PUT", name="validation error 422", json={"name": ""}, rows=["users"],
@@ -140,7 +141,7 @@ OVERRIDES: dict[str, dict] = {
 for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key", "DELETE api/lastfm/disconnect",
               "GET lastfm/callback", "GET itunes/song/{album}", "POST api/broadcasting/auth",
               "PUT api/settings/youtube", "PUT api/settings/ai", "GET api/youtube/search/song/{song}", "GET api/me",
-              "GET api/me/library-statistics", "GET api/browse/folders", "GET api/browse/songs",
+              "GET api/me/library-statistics", "GET api/data", "GET api/browse/folders", "GET api/browse/songs",
               "GET api/songs/in-folder", "POST api/songs/by-folders", "POST api/songs/{song}/scrobble",
               "POST api/listenbrainz/token", "DELETE api/listenbrainz/token",
               # #215: album, artist and genre browsing.
