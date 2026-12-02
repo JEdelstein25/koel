@@ -197,6 +197,9 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               # #163: playlists.
               "GET api/playlists", "POST api/playlists", "PUT api/playlists/{playlist}",
               "DELETE api/playlists/{playlist}",
+              # #164: playlist songs.
+              "GET api/playlists/{playlist}/songs", "POST api/playlists/{playlist}/songs",
+              "DELETE api/playlists/{playlist}/songs", "POST api/playlists/{playlist}/songs/move",
               # #177: two-factor authentication.
               "POST api/me/two-factor-challenge", "POST api/me/two-factor", "POST api/me/two-factor/confirm",
               "POST api/me/two-factor/recovery-codes", "DELETE api/me/two-factor",

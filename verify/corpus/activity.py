@@ -150,6 +150,184 @@ def playlist_write(path: str, method: str = "POST", *, name: str, image: bool = 
     return write(path, method, name=name, masked=masked, ignore=ignore, scrub=scrub, **kwargs)
 
 
+
+# #164: a playlist's songs. The regular playlist holds sigur, sakamoto and motor (positions 1 to 3); alice's shared
+# playlist holds alice_public, with admin as its collaborator. Writes also diff `songs`: adding to a collaborative
+# playlist (Plus) makes the adder's private songs in it public.
+PS = "/api/playlists/{{playlist.regular}}/songs"
+PS_SHARED = "/api/playlists/{{playlist.alice_shared}}/songs"
+PS_SMART = "/api/playlists/{{playlist.smart}}/songs"
+PS_MOVE = "/api/playlists/{{playlist.regular}}/songs/move"
+UNKNOWN_PLAYLIST = "/api/playlists/9b1e2c3d-0000-4000-8000-0000000000ff/songs"
+UNKNOWN_SONG = "00000000-0000-0000-0000-000000000000"
+
+
+def ps_write(path: str, method: str = "POST", *, name: str, **kwargs) -> Case:
+    return write(path, method, name=f"playlist songs/{name}", masked={"songs": []}, **kwargs)
+
+
+def playlist_song(playlist: str, song: str, user: str, position: int) -> str:
+    return ("INSERT INTO playlist_song (playlist_id, song_id, user_id, position, created_at, updated_at) VALUES "
+            f"('{{{{playlist.{playlist}}}}}', '{{{{{song}}}}}', {{{{user.{user}}}}}, {position}, "
+            "'2026-01-02 03:04:05', '2026-01-02 03:04:05')")
+
+
+MAKE_MOTOR_PRIVATE = "UPDATE songs SET is_public = false WHERE id = '{{song.motor}}'"
+
+PLAYLIST_SONGS = [
+    # Listing
+    Case(PS, name="playlist songs/index"),
+    Case(PS_SHARED, name="playlist songs/index as collaborator"),
+    Case(PS_SHARED, auth="alice", name="playlist songs/index as owner of shared"),
+    Case(PS, auth="bob", name="playlist songs/index as stranger", env=NO_DEBUG),
+    Case(PS_SMART, name="playlist songs/index smart"),
+    Case(PS_SMART, auth="bob", name="playlist songs/index smart as stranger", env=NO_DEBUG),
+    Case(PS, auth=None, name="playlist songs/index guest 401"),
+    Case(UNKNOWN_PLAYLIST, name="playlist songs/index unknown playlist", env=NO_DEBUG),
+    Case(UNKNOWN_PLAYLIST, name="playlist songs/index unknown playlist as a browser", headers={"Accept": "text/html"},
+         env=NO_DEBUG),
+    Case("/api/playlists/not-a-uuid/songs", name="playlist songs/index id not a uuid", env=NO_DEBUG),
+    Case(PS, name="playlist songs/index with another user's private and public songs and an episode", write=True,
+         sql=[playlist_song("regular", "song.bob_private", "bob", 4), playlist_song("regular", "song.bob_public", "bob", 5),
+              playlist_song("regular", "episode.1", "admin", 6)]),
+    Case(PS_SHARED, name="playlist songs/index collaborative with alice's private song", write=True,
+         sql=[playlist_song("alice_shared", "song.alice_private", "alice", 2)]),
+
+    # Adding
+    ps_write(PS, json={"songs": ["{{song.noyear}}", "{{song.bob_public}}"]}, name="store"),
+    ps_write(PS, json={"songs": ["{{song.sigur}}"]}, name="store a duplicate"),
+    ps_write(PS, json={"songs": ["{{song.noyear}}", "{{song.sigur}}", "{{song.noyear}}"]},
+             name="store new, held and repeated songs"),
+    ps_write(PS, json={"songs": ["{{episode.1}}", "{{song.carol}}"]}, name="store an episode and another org's song",
+             env=NO_DEBUG),
+    ps_write(PS, json={"songs": ["{{episode.1}}", "{{song.various_motor}}"]}, name="store an episode"),
+    ps_write(PS, form={"songs[]": "{{song.noyear}}"}, name="store form body"),
+    ps_write(PS, json={"songs": {"a": "{{song.noyear}}", "b": "{{song.motor_remorse}}"}}, name="store an object"),
+    ps_write(PS, json={"songs": [["{{song.noyear}}"]]}, name="store a nested list of one", env=NO_DEBUG),
+    ps_write(PS, json={"songs": [["{{song.noyear}}", "{{song.motor_remorse}}"]]}, name="store a nested list of two",
+             env=NO_DEBUG),
+    ps_write(PS, json={"songs": ["{{song.noyear}}", ["{{song.motor_remorse}}"]]},
+             name="store a list beside an id", env=NO_DEBUG),
+    ps_write(PS_SHARED, json={"songs": ["{{song.motor}}"]}, name="store as collaborator"),
+    ps_write(PS_SHARED, json={"songs": ["{{song.motor}}", "{{song.alice_public}}"]}, sql=[MAKE_MOTOR_PRIVATE],
+             name="store own private song as collaborator"),
+    ps_write(PS, json={"songs": ["{{song.motor_remorse}}"]}, sql=[MAKE_MOTOR_PRIVATE.replace("motor", "motor_remorse")],
+             name="store own private song as owner"),
+    ps_write(PS_SHARED, json={"songs": ["{{song.alice_private}}"]}, auth="alice",
+             name="store own private song into shared as owner"),
+    ps_write(PS_SMART, json={"songs": ["{{song.motor}}"]}, name="store on a smart playlist", env=NO_DEBUG),
+    ps_write(PS_SMART, json={"songs": ["{{song.motor}}"]}, auth="bob", name="store on a smart playlist as stranger",
+             env=NO_DEBUG),
+    ps_write(PS, json={"songs": ["{{song.motor}}"]}, auth="bob", name="store as stranger", env=NO_DEBUG),
+    ps_write(PS, json={"songs": [UNKNOWN_SONG]}, auth="bob", name="store invalid as stranger", env=NO_DEBUG),
+    ps_write(PS, json={"songs": ["{{song.bob_private}}"]}, name="store an inaccessible song", env=NO_DEBUG),
+    ps_write(PS, json={"songs": [UNKNOWN_SONG]}, name="store an unknown song", env=NO_DEBUG),
+    ps_write(UNKNOWN_PLAYLIST, json={"songs": ["{{song.motor}}"]}, name="store unknown playlist", env=NO_DEBUG),
+    ps_write(PS, json={"songs": ["{{song.motor}}"]}, auth=None, name="store guest 401"),
+    *[ps_write(PS, json=body, name=f"store {label}", env=NO_DEBUG)
+      for label, body in [("missing 422", {}), ("null 422", {"songs": None}), ("empty 422", {"songs": []}),
+                          ("blank 422", {"songs": " "}), ("text 422", {"songs": "{{song.noyear}}"}),
+                          ("number 422", {"songs": 5}), ("true 422", {"songs": True}),
+                          ("integer item", {"songs": [1]}), ("true item", {"songs": [True]}),
+                          ("null item", {"songs": [None]}), ("empty object 422", {"songs": {}})]],
+
+    # Removing
+    ps_write(PS, "DELETE", json={"songs": ["{{song.sakamoto}}"]}, name="destroy"),
+    ps_write(PS, "DELETE", json={"songs": ["{{song.sakamoto}}", "{{song.sigur}}", "{{song.sakamoto}}"]},
+             name="destroy several"),
+    ps_write(PS, "DELETE", json={"songs": ["{{song.noyear}}"]}, name="destroy a song not in the playlist"),
+    ps_write(PS, "DELETE", form={"songs[]": "{{song.sigur}}"}, name="destroy form body"),
+    ps_write(PS, "DELETE", json={"songs": {"x": "{{song.sigur}}"}}, name="destroy an object"),
+    ps_write(PS, "DELETE", json={"songs": [["{{song.sigur}}"]]}, name="destroy a nested list of one"),
+    ps_write(PS, "DELETE", json={"songs": [["{{song.sigur}}", "{{song.motor}}"]]}, name="destroy a nested list of two",
+             env=NO_DEBUG),
+    ps_write(PS, "DELETE", json={"songs": ["{{song.sigur}}", ["{{song.motor}}"]]}, name="destroy a list beside an id",
+             env=NO_DEBUG),
+    ps_write(PS_SHARED, "DELETE", json={"songs": ["{{song.alice_public}}"]}, name="destroy as collaborator"),
+    ps_write(PS, "DELETE", json={"songs": ["{{song.sigur}}"]}, auth="bob", name="destroy as stranger", env=NO_DEBUG),
+    ps_write(PS_SMART, "DELETE", json={"songs": ["{{song.sigur}}"]}, name="destroy on a smart playlist", env=NO_DEBUG),
+    ps_write(UNKNOWN_PLAYLIST, "DELETE", json={"songs": ["{{song.sigur}}"]}, name="destroy unknown playlist",
+             env=NO_DEBUG),
+    ps_write(PS, "DELETE", json={"songs": ["{{song.sigur}}"]}, auth=None, name="destroy guest 401"),
+    *[ps_write(PS, "DELETE", json=body, name=f"destroy {label}", env=NO_DEBUG)
+      for label, body in [("missing 422", {}), ("empty 422", {"songs": []}), ("text 422", {"songs": "{{song.sigur}}"}),
+                          ("unknown song 422", {"songs": [UNKNOWN_SONG]}),
+                          ("one unknown song 422", {"songs": ["{{song.sigur}}", UNKNOWN_SONG]}),
+                          ("integer item", {"songs": [1]}), ("true item", {"songs": [True]}),
+                          ("true 422", {"songs": True})]],
+
+    # Reordering
+    ps_write(PS_MOVE, json={"songs": ["{{song.motor}}"], "target": "{{song.sigur}}", "placement": "before"},
+             name="move before"),
+    ps_write(PS_MOVE, json={"songs": ["{{song.sigur}}", "{{song.sakamoto}}"], "target": "{{song.motor}}",
+                            "placement": "after"}, name="move after"),
+    ps_write(PS_MOVE, json={"songs": ["{{song.motor}}", "{{song.sigur}}"], "target": "{{song.sakamoto}}",
+                            "placement": "before"}, name="move from both sides of the target"),
+    ps_write(PS_MOVE, json={"songs": ["{{song.motor}}", "{{song.motor}}"], "target": "{{song.sigur}}",
+                            "placement": "after"}, name="move a repeated song once"),
+    ps_write(PS_MOVE, json={"songs": ["{{song.noyear}}", "{{song.motor}}"], "target": "{{song.sigur}}",
+                            "placement": "before"}, name="move ignores songs not in the playlist"),
+    ps_write(PS_MOVE, json={"songs": ["{{song.sigur}}"], "target": "{{song.sigur}}", "placement": "after"},
+             name="move onto itself"),
+    ps_write(PS_MOVE, json={"songs": ["{{song.sigur}}"], "target": "{{song.alice_public}}", "placement": "after"},
+             name="move after a song of another playlist"),
+    ps_write(PS_MOVE, form={"songs[]": "{{song.motor}}", "target": "{{song.sigur}}", "placement": "before"},
+             name="move form body"),
+    ps_write(PS_MOVE, json={"songs": {"k": "{{song.motor}}"}, "target": "{{song.sigur}}", "placement": "before"},
+             name="move an object"),
+    ps_write(PS_MOVE, json={"songs": [["{{song.motor}}"]], "target": "{{song.sigur}}", "placement": "before"},
+             name="move a nested list of one", env=NO_DEBUG),
+    ps_write(PS_MOVE, json={"songs": [["{{song.noyear}}"]], "target": "{{song.sigur}}", "placement": "before"},
+             name="move a nested list of one not in the playlist"),
+    ps_write(PS_MOVE, json={"songs": [["{{song.motor}}"]], "target": "{{song.alice_public}}", "placement": "before"},
+             name="move a nested list of one before another playlist's song"),
+    ps_write(PS_MOVE, json={"songs": [[["{{song.motor}}"]]], "target": "{{song.sigur}}", "placement": "before"},
+             name="move a list nested twice", env=NO_DEBUG),
+    ps_write(PS_MOVE, json={"songs": ["{{song.motor}}"], "target": ["{{song.sigur}}"], "placement": "before"},
+             name="move with a list target", env=NO_DEBUG),
+    ps_write(PS_MOVE, json={"songs": ["{{song.motor}}"], "target": 1, "placement": "before"},
+             name="move with an integer target", env=NO_DEBUG),
+    ps_write(PS_MOVE, json={"songs": [1], "target": "{{song.sigur}}", "placement": "after"},
+             name="move an integer item", env=NO_DEBUG),
+    ps_write("/api/playlists/{{playlist.alice_shared}}/songs/move",
+             json={"songs": ["{{song.alice_public}}"], "target": "{{song.motor}}", "placement": "before"},
+             sql=[playlist_song("alice_shared", "song.motor", "admin", 2)], name="move as collaborator"),
+    ps_write(PS_MOVE, json={"songs": ["{{song.motor}}"], "target": "{{song.sigur}}", "placement": "before"},
+             auth="bob", name="move as stranger", env=NO_DEBUG),
+    ps_write(PS_MOVE, json={"songs": [UNKNOWN_SONG], "target": "{{song.sigur}}", "placement": "before"},
+             auth="bob", name="move invalid as stranger", env=NO_DEBUG),
+    ps_write("/api/playlists/{{playlist.smart}}/songs/move",
+             json={"songs": ["{{song.motor}}"], "target": "{{song.sigur}}", "placement": "before"},
+             name="move on a smart playlist", env=NO_DEBUG),
+    ps_write("/api/playlists/9b1e2c3d-0000-4000-8000-0000000000ff/songs/move",
+             json={"songs": ["{{song.motor}}"], "target": "{{song.sigur}}", "placement": "before"},
+             name="move unknown playlist", env=NO_DEBUG),
+    ps_write(PS_MOVE, json={"songs": ["{{song.motor}}"], "target": "{{song.sigur}}", "placement": "before"},
+             auth=None, name="move guest 401"),
+    *[ps_write(PS_MOVE, json=body, name=f"move {label}", env=NO_DEBUG)
+      for label, body in [
+          ("missing everything 422", {}),
+          ("sideways 422", {"songs": ["{{song.sigur}}"], "target": "{{song.motor}}", "placement": "sideways"}),
+          ("placement a number 422", {"songs": ["{{song.sigur}}"], "target": "{{song.motor}}", "placement": 1}),
+          ("placement a list 422", {"songs": ["{{song.sigur}}"], "target": "{{song.motor}}", "placement": ["after"]}),
+          ("placement in capitals 422", {"songs": ["{{song.sigur}}"], "target": "{{song.motor}}",
+                                         "placement": "AFTER"}),
+          ("unknown target 422", {"songs": ["{{song.sigur}}"], "target": UNKNOWN_SONG, "placement": "after"}),
+          ("target in no playlist 422", {"songs": ["{{song.sigur}}"], "target": "{{song.noyear}}",
+                                         "placement": "after"}),
+          ("unknown song 422", {"songs": [UNKNOWN_SONG], "target": "{{song.motor}}", "placement": "after"}),
+          ("songs text 422", {"songs": "{{song.sigur}}", "target": "{{song.motor}}", "placement": "after"}),
+          ("songs a list beside an id", {"songs": ["{{song.sigur}}", ["{{song.motor}}"]], "target": "{{song.motor}}",
+                                         "placement": "after"}),
+      ]],
+
+    # Methods and paths the controllers don't serve, which stay in PHP.
+    write(PS, "PUT", name="playlist songs/other methods/PUT 405", env=NO_DEBUG),
+    write(PS_MOVE, "DELETE", name="playlist songs/other methods/move DELETE 405", env=NO_DEBUG),
+    Case(PS_MOVE, name="playlist songs/other methods/move GET is show 500", env=NO_DEBUG),
+    Case(PS + "/{{song.sigur}}", name="playlist songs/other methods/show 500", env=NO_DEBUG),
+]
+
 CASES = [
     # Favorites and the deprecated likes
     Case("/api/songs/favorites", name="songs/favorites"),
@@ -734,10 +912,6 @@ CASES = [
     # Playlists
     Case("/api/playlists", name="playlists"),
     Case("/api/playlists", auth="alice", name="playlists as alice"),
-    Case("/api/playlists/{{playlist.regular}}/songs", name="playlists/songs"),
-    Case("/api/playlists/{{playlist.alice_shared}}/songs", name="playlists/songs as collaborator"),
-    Case("/api/playlists/{{playlist.alice_shared}}/songs", auth="alice", name="playlists/songs as owner of shared"),
-    Case("/api/playlists/{{playlist.regular}}/songs", auth="bob", name="playlists/songs as stranger"),
     write("/api/playlists", json={"name": "Parity New", "songs": ["{{song.sigur}}", "{{song.motor}}"],
                                   "description": "made by the parity check"},
           name="playlists store", masked=NEW_PLAYLIST, ignore=["id"]),
@@ -863,29 +1037,7 @@ CASES = [
     Case("/api/playlists/{{playlist.regular}}", name="playlists show 500", env=NO_DEBUG),
     write("/api/playlists", "DELETE", name="playlists other methods/DELETE 405", env=NO_DEBUG),
     write("/api/playlists/{{playlist.regular}}", "POST", name="playlists other methods/POST 405", env=NO_DEBUG),
-    write("/api/playlists/{{playlist.regular}}/songs", json={"songs": ["{{song.noyear}}", "{{song.bob_public}}"]},
-          name="playlists/songs store"),
-    write("/api/playlists/{{playlist.regular}}/songs", json={"songs": ["{{song.sigur}}"]},
-          name="playlists/songs store a duplicate"),
-    write("/api/playlists/{{playlist.alice_shared}}/songs", json={"songs": ["{{song.motor}}"]},
-          name="playlists/songs store as collaborator"),
-    write("/api/playlists/{{playlist.smart}}/songs", json={"songs": ["{{song.motor}}"]},
-          name="playlists/songs store on a smart playlist"),
-    write("/api/playlists/{{playlist.regular}}/songs", json={"songs": ["{{song.motor}}"]}, auth="bob",
-          name="playlists/songs store as stranger"),
-    write("/api/playlists/{{playlist.regular}}/songs", "DELETE", json={"songs": ["{{song.sakamoto}}"]},
-          name="playlists/songs destroy"),
-    write("/api/playlists/{{playlist.regular}}/songs", "DELETE", json={"songs": []},
-          name="playlists/songs destroy 422"),
-    write("/api/playlists/{{playlist.regular}}/songs/move",
-          json={"songs": ["{{song.motor}}"], "target": "{{song.sigur}}", "placement": "before"},
-          name="playlists/songs/move before"),
-    write("/api/playlists/{{playlist.regular}}/songs/move",
-          json={"songs": ["{{song.sigur}}", "{{song.sakamoto}}"], "target": "{{song.motor}}", "placement": "after"},
-          name="playlists/songs/move after"),
-    write("/api/playlists/{{playlist.regular}}/songs/move",
-          json={"songs": ["{{song.sigur}}"], "target": "{{song.motor}}", "placement": "sideways"},
-          name="playlists/songs/move 422"),
+    *PLAYLIST_SONGS,
 
     # Collaboration (Plus)
     Case("/api/playlists/{{playlist.alice_shared}}/collaborators", name="playlists/collaborators"),
@@ -937,5 +1089,5 @@ SMART_RULES = [
     "length.isBetween", "created_at.inLast", "created_at.notInLast", "created_at.isBetween", "groups.or",
     "episodes.excluded",
 ]
-CASES += [Case(f"/api/playlists/{{{{playlist.smart.{key}}}}}/songs", name=f"smart playlist {key}")
+CASES += [Case(f"/api/playlists/{{{{playlist.smart.{key}}}}}/songs", name=f"playlist songs/smart {key}")
           for key in SMART_RULES]

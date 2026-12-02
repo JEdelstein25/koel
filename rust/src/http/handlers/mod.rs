@@ -24,6 +24,7 @@ pub mod media_browser;
 pub mod object_storage;
 pub mod play;
 pub mod playlist_folders;
+pub mod playlist_songs;
 pub mod playlists;
 pub mod profile;
 pub mod queue;

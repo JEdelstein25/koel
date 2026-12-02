@@ -130,6 +130,24 @@ pub(crate) async fn exists(
     query: db::Builder,
     column: &str,
 ) -> laravel::Result<Option<Vec<db::Value<'static>>>> {
+    let (expected, ids) = where_in_bindings(items)?;
+    let found = if ids.is_empty() {
+        0
+    } else {
+        query
+            .filter(col(column).is_in(ids.clone()))
+            .distinct()
+            .pluck::<String>(column)
+            .await?
+            .len()
+    };
+
+    Ok((found >= expected).then_some(ids))
+}
+
+/// How many distinct ids `array_unique` leaves of an array value's items, and what `whereIn`
+/// binds for them (see [`exists`]), or PHP's 500 for a list item it can't take.
+pub(crate) fn where_in_bindings(items: &[&Value]) -> laravel::Result<(usize, Vec<db::Value<'static>>)> {
     let (expected, ids) = match items {
         [only] => {
             if let Some(inner) = children(only)
@@ -152,19 +170,7 @@ pub(crate) async fn exists(
         }
     };
 
-    let ids = bindings(&ids)?;
-    let found = if ids.is_empty() {
-        0
-    } else {
-        query
-            .filter(col(column).is_in(ids.clone()))
-            .distinct()
-            .pluck::<String>(column)
-            .await?
-            .len()
-    };
-
-    Ok((found >= expected).then_some(ids))
+    Ok((expected, bindings(&ids)?))
 }
 
 /// The values bound as Laravel binds them on the default connection (see [`binding`]).
