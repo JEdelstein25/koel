@@ -426,32 +426,55 @@ async fn sort_values<'a>(keys: &'a [SortKey], table: &str, cursor: &Cursor) -> l
     keys.iter()
         .map(|key| {
             let value = cursor.parameter(&key.name)?;
-            let is_time = postgres
-                && column(&key.name).is_some_and(|column| {
-                    let type_name = column.type_name.to_lowercase();
-                    type_name.starts_with("timestamp") || type_name.starts_with("date")
-                });
+            let type_name = column(&key.name)
+                .map(|column| column.type_name.to_lowercase())
+                .unwrap_or_default();
+            let kind = if !postgres {
+                Bound::AsIs
+            } else if type_name.starts_with("timestamp") || type_name.starts_with("date") {
+                Bound::Time
+            } else if ["int", "bigint", "smallint"]
+                .iter()
+                .any(|prefix| type_name.starts_with(prefix))
+            {
+                Bound::AsIs
+            } else {
+                Bound::Float
+            };
 
             Ok(KeyValue {
                 key,
-                value: bound(value, is_time),
+                value: bound(value, kind),
                 nulls_come_after: sorts_nulls_last(key) && column(&key.name).is_none_or(|column| column.nullable),
             })
         })
         .collect()
 }
 
+/// How a cursor value binds on PostgreSQL, from the type of the column it's for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Bound {
+    AsIs,
+    Time,
+    /// Any number as a double: every key but the table's integer columns, such as
+    /// `songs.length` or an album's summed length.
+    Float,
+}
+
 /// A cursor value as a bound parameter. PostgreSQL won't compare a timestamp column with text,
-/// which PHP's untyped parameters avoid, so a time column's value binds as a time.
-fn bound(value: &Json, is_time: bool) -> Value<'static> {
+/// which PHP's untyped parameters avoid, so a time column's value binds as a time. A number for
+/// a key that isn't an integer column binds as a double, even a whole one (`json_encode` writes
+/// 110.0 as 110): the statement cache reuses the statement a fractional value prepared, whose
+/// float8 parameter would read an integer's bytes as a tiny double.
+fn bound(value: &Json, kind: Bound) -> Value<'static> {
     match value {
         Json::Null => Value::Text(None),
         Json::Bool(value) => Value::Boolean(Some(*value)),
         Json::Number(number) => match number.as_i64() {
-            Some(integer) => Value::BigInteger(Some(integer)),
-            None => Value::Double(number.as_f64()),
+            Some(integer) if kind != Bound::Float => Value::BigInteger(Some(integer)),
+            _ => Value::Double(number.as_f64()),
         },
-        Json::String(text) if is_time => match text.parse::<DateTime>() {
+        Json::String(text) if kind == Bound::Time => match text.parse::<DateTime>() {
             Ok(time) => Value::DateTime(Some(time)),
             Err(_) => Value::Text(Some(text.clone().into())),
         },

@@ -166,6 +166,41 @@ async fn previous_cursor_returns_the_previous_page(_app: Application) -> laravel
 }
 
 #[laravel::test]
+async fn a_whole_number_in_a_cursor_compares_with_a_float_column(_app: Application) -> laravel::Result<()> {
+    // json_encode writes 200.0 as 200, so a cursor on a whole length holds an integer.
+    let album = Album::factory().create().await?;
+    for length in [300.5, 200.0, 150.25, 100.0, 50.75] {
+        create!(Song::factory() { album: &album, length: length }).await?;
+    }
+    let ids =
+        |page: &pagination::CursorPage<Song>| page.items.iter().map(|song| song.id.to_string()).collect::<Vec<_>>();
+
+    // A column, and an alias no schema describes, as an album's summed length.
+    for keys in [true, false].into_iter().flat_map(|descending| {
+        [
+            [SortKey::column("songs.length", descending)],
+            [SortKey::alias("doubled", "songs.length * 2", descending, true)],
+        ]
+    }) {
+        assert_eq!(walk_all_pages(&keys).await?, expected_ids(&keys).await?);
+
+        let first_page = cursor_page(&keys, None, 2).await?;
+        let second_page = cursor_page(&keys, first_page.next_cursor(), 2).await?;
+        let third_page = cursor_page(&keys, second_page.next_cursor(), 2).await?;
+        assert_eq!(
+            ids(&cursor_page(&keys, third_page.prev_cursor(), 2).await?),
+            ids(&second_page)
+        );
+        assert_eq!(
+            ids(&cursor_page(&keys, second_page.prev_cursor(), 2).await?),
+            ids(&first_page)
+        );
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn offset_pages_break_ties_by_id_so_pages_stay_stable(_app: Application) -> laravel::Result<()> {
     seed().await?;
     let keys = vec![SortKey::column("songs.title", false)];
