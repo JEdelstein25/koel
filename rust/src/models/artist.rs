@@ -2,6 +2,8 @@ use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, mod
 use laravel::time::civil::DateTime;
 
 use super::{Album, Song, UlidKey, User};
+use crate::enums::Edition;
+use crate::helpers::encoding::bom;
 use crate::helpers::{TestableIdentifier, Ulid, html_entity_decode, php};
 
 #[model(hooks, morph = "artist", searchable)]
@@ -61,6 +63,46 @@ impl Artist {
 
     pub fn belongs_to_user(&self, user_id: i64) -> bool {
         self.user_id == Some(user_id)
+    }
+
+    /// `Artist::getOrCreate`: the artist with this name, or a new one owned by `user_id`. Plus
+    /// keeps artists per user, so there the lookup is by owner too; Community shares them.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database fails.
+    pub async fn get_or_create(user_id: i64, name: &str, edition: Edition) -> laravel::Result<Self> {
+        let name = Self::normalize_name(name);
+        let mut query = Self::query().filter(Self::raw_name.eq(name.as_str()));
+        if edition.is_plus() {
+            query = query.filter(Self::user_id.eq(user_id));
+        }
+
+        if let Some(artist) = query.first().await? {
+            return Ok(artist);
+        }
+
+        create!(Artist {
+            user_id: Some(user_id),
+            raw_name: name,
+        })
+        .await
+    }
+
+    /// `normalizeName`: without a BOM and surrounding whitespace, "Unknown Artist" when empty, and
+    /// "Various Artists" for its common spellings.
+    fn normalize_name(name: &str) -> String {
+        let stripped = bom::strip(name.as_bytes());
+        let stripped = String::from_utf8_lossy(&stripped);
+        let name = Some(php::trim(&stripped))
+            .filter(|name| php::truthy(name))
+            .unwrap_or(Self::UNKNOWN_NAME);
+
+        if matches!(name.to_lowercase().as_str(), "various artists" | "va") {
+            Self::VARIOUS_NAME.to_owned()
+        } else {
+            name.to_owned()
+        }
     }
 }
 

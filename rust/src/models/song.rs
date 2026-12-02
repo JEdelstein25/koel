@@ -130,6 +130,29 @@ impl Song {
         names.join(", ")
     }
 
+    /// `syncGenres`: links the song to exactly the genres of a comma-separated list, creating
+    /// those that don't exist yet. Blank names (and PHP's falsy `"0"`) are left out.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database fails.
+    pub async fn sync_genres(&self, genres: &str) -> laravel::Result<()> {
+        let mut names: Vec<&str> = Vec::new();
+        for name in genres.split(',').map(php::trim).filter(|name| php::truthy(name)) {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+
+        let mut ids = Vec::with_capacity(names.len());
+        for name in names {
+            ids.push(Genre::get(name).await?.id);
+        }
+        self.genres().sync(ids).await?;
+
+        Ok(())
+    }
+
     pub fn owned_by(&self, user_id: i64) -> bool {
         self.owner_id == Some(user_id)
     }

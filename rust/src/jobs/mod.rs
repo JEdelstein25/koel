@@ -5,11 +5,15 @@
 //! table and the Redis server while both backends run, and neither can run the other's payloads.
 //! Jobs that fail for good land in PHP's `failed_jobs` table.
 
+mod album_covers;
 pub mod database;
 mod delete_podcast_if_no_subscribers;
+mod extract_song_folder_structure;
 mod run_command;
 
+pub use album_covers::{GenerateAlbumSmallCover, GenerateAlbumThumbnail};
 pub use delete_podcast_if_no_subscribers::DeletePodcastIfNoSubscribers;
+pub use extract_song_folder_structure::ExtractSongFolderStructure;
 pub use run_command::RunCommand;
 
 use laravel::config::queue::ConnectionConfig;
@@ -18,6 +22,31 @@ use laravel::event::{Event, listener};
 use laravel::queue::Attempt;
 use laravel::queue::events::JobFailed;
 use laravel::time::Timestamp;
+
+/// Whether koel's `Dispatcher` (app/Services/Dispatcher.php) queues jobs: only when a queue other
+/// than `sync` is set and broadcasting is on (neither `log` nor `null`), since a queued job's
+/// result reaches the browser only by broadcast. Otherwise it runs them inline, so the caller can
+/// use the result.
+pub fn should_queue() -> bool {
+    let config = laravel::config();
+
+    config.queue.default != "sync" && !matches!(config.broadcasting.default.as_str(), "log" | "null")
+}
+
+/// `Dispatcher::dispatch`: queues the job when [`should_queue`], otherwise runs it now.
+///
+/// # Errors
+///
+/// Fails when the job can't be queued, or when it runs now and fails.
+pub async fn dispatch<J: laravel::queue::Job>(job: J) -> laravel::Result<()> {
+    if should_queue() {
+        laravel::queue::dispatch(job).await?;
+
+        Ok(())
+    } else {
+        laravel::queue::dispatch_sync(job).await
+    }
+}
 
 /// Whether a worker took the job from a queue, as PHP's `QueuedJob::wasQueued()` says. It's
 /// `false` when the job ran inline (the `sync` connection or `dispatch_sync`): the caller then

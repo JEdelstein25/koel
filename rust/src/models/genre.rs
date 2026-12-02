@@ -1,6 +1,7 @@
 use laravel::model::{BelongsToMany, Faker, IntoCreate, create, factory, model};
 
 use super::Song;
+use crate::helpers::php;
 
 #[model(hooks, route_key = "public_id", searchable)]
 pub struct Genre {
@@ -18,6 +19,21 @@ impl Genre {
     /// The route key of songs without a genre.
     pub const NO_GENRE_PUBLIC_ID: &str = "no-genre";
     pub const NO_GENRE_NAME: &str = "";
+
+    /// `Genre::get`: the genre with this name, created when there is none.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database fails.
+    pub async fn get(name: &str) -> laravel::Result<Self> {
+        let name = php::trim(name);
+
+        if let Some(genre) = Self::query().filter(Self::name.eq(name)).first().await? {
+            return Ok(genre);
+        }
+
+        create!(Genre { name, .. }).await
+    }
 }
 
 /// database/factories/GenreFactory.php.

@@ -81,6 +81,40 @@ impl Album {
     pub fn belongs_to_user(&self, user_id: i64) -> bool {
         self.user_id == Some(user_id)
     }
+
+    /// `Album::getOrCreate`: the artist's album with this name, or a new one owned by the artist's
+    /// owner. An empty name is "Unknown Album".
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database fails.
+    pub async fn get_or_create(artist: &Artist, name: &str) -> laravel::Result<Self> {
+        let name = Some(php::trim(name))
+            .filter(|name| php::truthy(name))
+            .unwrap_or(Self::UNKNOWN_NAME);
+        let artist_name = artist.name();
+        let query = Self::query().filter(
+            Self::artist_id.eq(artist.id.clone())
+                & Self::artist_name.eq(artist_name.as_str())
+                & Self::raw_name.eq(name),
+        );
+        let query = match artist.user_id {
+            Some(user_id) => query.filter(Self::user_id.eq(user_id)),
+            None => query.filter(Self::user_id.is_null()),
+        };
+
+        if let Some(album) = query.first().await? {
+            return Ok(album);
+        }
+
+        create!(Album {
+            user_id: artist.user_id,
+            artist: artist,
+            artist_name: Some(artist_name),
+            raw_name: name,
+        })
+        .await
+    }
 }
 
 /// database/factories/AlbumFactory.php. `artist_name` is the artist's name unless the create sets

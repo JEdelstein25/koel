@@ -13,14 +13,16 @@
 //! The image files `ModelImageObserver` deletes go when a cover or image changes, in the updating
 //! hooks, as PHP deletes them in `updating`, and when the model is deleted, in `Deleted` listeners.
 //!
-//! Not here: the thumbnail and small-cover jobs `AlbumObserver::saved` queues (#111).
+//! `AlbumObserver::saved` dispatches the jobs that make an album's thumbnail and small cover from
+//! its cover after each create and update, through koel's dispatcher (`jobs::dispatch`).
 
 use laravel::event::{Dispatcher, Event};
-use laravel::model::{Changes, Deleted, Draft, Hooks, Updated, update};
+use laravel::model::{Changes, Created, Deleted, Draft, Hooks, Updated, update};
 
 use super::{Album, Artist, Folder, Genre, Song, now, song::title_or_file_name, stamp_new};
 use crate::helpers::{TestableIdentifier, Ulid, html_entity_decode, php, simple_hash, sort_title};
-use crate::media::image::{ModelImage, delete_model_image};
+use crate::jobs::{GenerateAlbumSmallCover, GenerateAlbumThumbnail};
+use crate::media::image::{ImageStorage, ModelImage, delete_model_image};
 
 const ALBUM_COVER: ModelImage = ModelImage {
     column: "cover",
@@ -38,6 +40,7 @@ const ARTIST_IMAGE: ModelImage = ModelImage {
 /// Registers the rules that run after a write. [`super::writes::listen`] calls it.
 pub(super) fn listen(events: &mut Dispatcher) {
     events
+        .listen_at_dispatch(album_created)
         .listen_at_dispatch(album_updated)
         .listen_at_dispatch(album_deleted)
         .listen_at_dispatch(artist_updated)
@@ -157,8 +160,33 @@ impl Hooks for Album {
     }
 }
 
-/// `AlbumObserver::updated`: a new name is copied to the album's songs.
+/// `AlbumObserver::saved` after a create.
+async fn album_created(event: Event<Created<Album>>) -> laravel::Result<()> {
+    album_saved(&event.model).await
+}
+
+/// `AlbumObserver::saved`: an album with a cover gets a thumbnail when its file is missing, and a
+/// small cover when it has none.
+async fn album_saved(album: &Album) -> laravel::Result<()> {
+    if !album.cover.as_deref().is_some_and(php::truthy) {
+        return Ok(());
+    }
+
+    let storage = laravel::resolve::<ImageStorage>().await?;
+    if !storage.exists(album.thumbnail().as_deref()).await {
+        crate::jobs::dispatch(GenerateAlbumThumbnail { album: album.clone() }).await?;
+    }
+    if !album.small_cover.as_deref().is_some_and(php::truthy) {
+        crate::jobs::dispatch(GenerateAlbumSmallCover { album: album.clone() }).await?;
+    }
+
+    Ok(())
+}
+
+/// `AlbumObserver::saved` and `updated`: a new name is copied to the album's songs.
 async fn album_updated(event: Event<Updated<Album>>) -> laravel::Result<()> {
+    album_saved(&event.model).await?;
+
     if !event.changes.has(Album::raw_name) {
         return Ok(());
     }

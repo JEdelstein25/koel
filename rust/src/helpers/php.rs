@@ -24,6 +24,84 @@ pub(crate) fn trim(value: &str) -> &str {
     value.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0B'])
 }
 
+/// PHP's `strnatcasecmp()` (`SORT_NATURAL | SORT_FLAG_CASE`): runs of digits compare as numbers,
+/// letters regardless of ASCII case, and whitespace is skipped. A port of ext/standard/strnatcmp.c.
+pub(crate) fn strnatcasecmp(a: &str, b: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering::{Equal, Greater, Less};
+
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.is_empty() || b.is_empty() {
+        return a.len().cmp(&b.len());
+    }
+    let at = |bytes: &[u8], index: usize| bytes.get(index).copied().unwrap_or(0);
+    let digit = |bytes: &[u8], index: usize| index < bytes.len() && bytes[index].is_ascii_digit();
+
+    let (mut ai, mut bi) = (0, 0);
+    let mut leading = true;
+    loop {
+        if leading {
+            while at(a, ai) == b'0' && digit(a, ai + 1) {
+                ai += 1;
+            }
+            while at(b, bi) == b'0' && digit(b, bi + 1) {
+                bi += 1;
+            }
+            leading = false;
+        }
+        while ai < a.len() && a[ai].is_ascii_whitespace() {
+            ai += 1;
+        }
+        while bi < b.len() && b[bi].is_ascii_whitespace() {
+            bi += 1;
+        }
+
+        if digit(a, ai) && digit(b, bi) {
+            let fractional = a[ai] == b'0' || b[bi] == b'0';
+            let mut bias = Equal;
+            let result = loop {
+                match (digit(a, ai), digit(b, bi)) {
+                    (false, false) => break bias,
+                    (false, true) => break Less,
+                    (true, false) => break Greater,
+                    (true, true) => {
+                        let order = a[ai].cmp(&b[bi]);
+                        if fractional && order != Equal {
+                            break order;
+                        }
+                        if bias == Equal {
+                            bias = order;
+                        }
+                    }
+                }
+                ai += 1;
+                bi += 1;
+            };
+            if result != Equal {
+                return result;
+            }
+            match (ai >= a.len(), bi >= b.len()) {
+                (true, true) => return Equal,
+                (true, false) => return Less,
+                (false, true) => return Greater,
+                (false, false) => {}
+            }
+        }
+
+        let order = at(a, ai).to_ascii_uppercase().cmp(&at(b, bi).to_ascii_uppercase());
+        if order != Equal {
+            return order;
+        }
+        ai += 1;
+        bi += 1;
+        match (ai >= a.len(), bi >= b.len()) {
+            (true, true) => return Equal,
+            (true, false) => return Less,
+            (false, true) => return Greater,
+            (false, false) => {}
+        }
+    }
+}
+
 /// PHP's `trim()` with its default characters, on bytes.
 pub(crate) fn trim_bytes(value: &[u8]) -> &[u8] {
     const TRIMMED: [u8; 6] = *b" \t\n\r\0\x0B";
