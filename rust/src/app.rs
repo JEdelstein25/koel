@@ -2,7 +2,7 @@ use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 
 use crate::mail::smtp::{SmtpSettings, SmtpTransport};
-use crate::{http, routes};
+use crate::{http, jobs, routes};
 
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
@@ -16,6 +16,13 @@ pub fn configure() -> ApplicationBuilder {
             app.mail().extend("smtp", async |_, mailer| {
                 SmtpTransport::new(mailer.settings::<SmtpSettings>()?)
             });
+            app.queue()
+                .extend("database", jobs::database::Jobs::connect)
+                .extend("beanstalkd", async |_, _| -> laravel::Result<jobs::database::Jobs> {
+                    Err(laravel::Error::msg(
+                        "koel's Rust backend has no beanstalkd queue driver; set QUEUE_CONNECTION to sync, database, redis or sqs",
+                    ))
+                });
         })
 }
 

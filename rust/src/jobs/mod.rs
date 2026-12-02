@@ -1,1 +1,87 @@
 //! Queued jobs.
+//!
+//! Jobs go to `QUEUE_CONNECTION` (`sync`, `database`, `redis` or `sqs`, as in config/queue.php),
+//! on the queue `config::queue::RUST_QUEUE`, never PHP's: PHP and Rust workers share the `jobs`
+//! table and the Redis server while both backends run, and neither can run the other's payloads.
+//! Jobs that fail for good land in PHP's `failed_jobs` table.
+
+pub mod database;
+mod run_command;
+
+pub use run_command::RunCommand;
+
+use laravel::config::queue::ConnectionConfig;
+use laravel::db::{Builder, values};
+use laravel::event::{Event, listener};
+use laravel::queue::Attempt;
+use laravel::queue::events::JobFailed;
+use laravel::time::Timestamp;
+
+/// Whether a worker took the job from a queue, as PHP's `QueuedJob::wasQueued()` says. It's
+/// `false` when the job ran inline (the `sync` connection or `dispatch_sync`): the caller then
+/// returns the result over HTTP, and broadcasting it too would deliver it twice.
+pub fn was_queued(attempt: &Attempt) -> bool {
+    !matches!(
+        laravel::config().queue.connections.get(attempt.connection()),
+        None | Some(ConnectionConfig::Sync)
+    )
+}
+
+/// Keeps a job that failed for good in PHP's `failed_jobs` table, keyed by its `uuid`.
+async fn record_failure(
+    failed_jobs: &Builder,
+    uuid: &str,
+    connection: &str,
+    queue: &str,
+    payload: &str,
+    exception: &str,
+) -> laravel::Result<()> {
+    failed_jobs
+        .clone()
+        .insert(values! {
+            uuid: uuid,
+            connection: connection,
+            queue: queue,
+            payload: payload,
+            exception: exception,
+            failed_at: Timestamp::now(),
+        })
+        .await?;
+
+    Ok(())
+}
+
+/// Keeps jobs that failed on the `redis` and `sqs` connections in `failed_jobs`. Their drivers
+/// would hand them to the framework's failed job store, whose columns PHP's table doesn't have,
+/// so that store is off (`FailedJobs::Discard`). The worker doesn't pass the payload to this
+/// event, so these rows hold the job's name and ID rather than its data. The `database` driver
+/// records its own failures, payload included, before this event fires.
+#[listener]
+pub async fn record_failed_job(event: Event<JobFailed>) -> laravel::Result<()> {
+    let failed_jobs = laravel::db::table("failed_jobs");
+    let uuid = event.job.id.to_string();
+    if failed_jobs
+        .clone()
+        .filter(laravel::db::col("uuid").eq(&uuid))
+        .exists()
+        .await?
+    {
+        return Ok(());
+    }
+
+    let payload = serde_json::json!({
+        "uuid": uuid,
+        "displayName": event.job.name,
+        "job": event.job.name,
+        "attempts": event.job.attempt,
+    });
+    record_failure(
+        &failed_jobs,
+        &uuid,
+        &event.job.connection,
+        &event.job.queue,
+        &payload.to_string(),
+        &event.error.to_string(),
+    )
+    .await
+}

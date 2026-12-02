@@ -5,5 +5,6 @@ mod database;
 pub mod integrations;
 pub mod koel;
 mod mail;
+pub mod queue;
 mod redis;
 pub mod services;
