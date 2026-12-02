@@ -37,6 +37,9 @@ NO_DEBUG = {"APP_DEBUG": "false"}
 AUDIO = {"t": "{{audio.admin}}"}
 # An episode koel streams is downloaded by each side, so its Last-Modified is the second of that download.
 DOWNLOADED = [h for h in BYTE_HEADERS if h != "last-modified"]
+# Rust sends a redirect's page with Content-Length, which PHP's server leaves out (RUST_FRAMEWORK_HEADERS).
+REDIRECT = [h for h in BYTE_HEADERS if h != "content-length"]
+BOOST = [r'(?s)\s*(<script id="browser-logger-active">.*?</script>\s*)?</head>']
 PODCAST = "/api/podcasts/{{podcast.subscribed}}"
 STATION = "/api/radio/stations/{{radio.admin_public}}"
 PRIVATE_STATION = "/api/radio/stations/{{radio.alice_private}}"
@@ -135,12 +138,27 @@ CASES = [
     podcast_write(f"{PODCAST}/subscriptions", method="DELETE", auth=None, name="unsubscribe as a guest"),
 
     # Playing an episode: koel redirects to a host that allows CORS, else downloads the file and streams it.
-    Case("/play/{{episode.1}}", query=AUDIO, compare="bytes", name="play/episode on a CORS host"),
+    Case("/play/{{episode.1}}", query=AUDIO, compare="bytes", compare_headers=REDIRECT,
+         name="play/episode on a CORS host"),
     Case("/play/{{episode.2}}", query=AUDIO, compare="bytes", compare_headers=DOWNLOADED, write=True,
          name="play/episode koel streams"),
     Case("/play/{{episode.2}}", query=AUDIO, headers={"Range": "bytes=100-199"}, compare="bytes",
          compare_headers=DOWNLOADED, write=True, name="play/episode koel streams, range"),
     Case("/play/{{episode.1}}", auth=None, compare="status", name="play/episode without a token"),
+    # Only subscribers may play an episode, with Plus (alice isn't subscribed); Community lets everyone play it.
+    # (Plus answers koel's 403 page, which Laravel Boost, a dev dependency, injects a script into on PHP's side.)
+    Case("/play/{{episode.1}}", query={"t": "{{audio.alice}}"}, auth=None, scrub=BOOST, env=NO_DEBUG,
+         name="play/episode as a non-subscriber"),
+    Case("/play/{{episode.2}}", query={"t": "{{audio.alice}}"}, auth=None, compare="status", write=True, env=NO_DEBUG,
+         name="play/episode koel streams, as a non-subscriber"),
+    # The redirect goes to where the CORS host's redirects end.
+    Case("/play/{{episode.1}}", query=AUDIO, compare="bytes", compare_headers=REDIRECT,
+         name="play/episode on a CORS host behind a redirect",
+         sql=[f"UPDATE songs SET path = '{FEEDS}/cors/redirect/episode-1.mp3' WHERE id = '{{{{episode.1}}}}'"]),
+    # A host answering 404 fails the download (PHP's RequestException) after writing its body to the file.
+    Case("/play/{{episode.2}}", query=AUDIO, compare="status", env=NO_DEBUG,
+         name="play/episode whose host answers 404",
+         sql=[f"UPDATE songs SET path = '{FEEDS}/missing-episode' WHERE id = '{{{{episode.2}}}}'"]),
 
     # Radio stations: listing
     Case("/api/radio/stations", name="stations"),

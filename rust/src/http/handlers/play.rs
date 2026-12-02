@@ -29,11 +29,7 @@ pub async fn show(
     let Some(song) = Song::find(UuidKey::new(song_id.clone())).await? else {
         return model_not_found(&request, "Song", &song_id);
     };
-    // Episodes stream through the podcast adapter, which PHP has, along with their access check
-    // (PHP loads the podcast first).
-    if song.is_episode() {
-        return Ok(crate::http::proxy::forward(request).await);
-    }
+    // An episode is accessible to the podcast's subscribers (with Plus).
     user.authorize(SongPolicy::access, &song).await?;
 
     // `?bool $transcode`: PHP casts the segment, so any segment but `0` forces a transcode.

@@ -1,7 +1,7 @@
 //! `GET play/{songId}/{transcode?}/{bitRate?}` and the Streamer: tests/Feature/SongPlayTest.php and
 //! the local cases of tests/Integration/Services/Streamer/StreamerTest.php. Requests for adapters
-//! Rust doesn't have yet (episodes, cloud storage and its transcodes) must reach PHP. Local
-//! transcodes are in transcoding.rs.
+//! Rust doesn't have yet (cloud storage and its transcodes) must reach PHP. Local transcodes are
+//! in transcoding.rs, episodes in episode_playback.rs.
 
 use std::io::{Read, Write};
 use std::sync::{Arc, Mutex};
@@ -281,7 +281,6 @@ fn with_legacy_stand_in() -> Application {
 #[laravel::test(app = with_legacy_stand_in)]
 async fn send_the_adapters_rust_lacks_to_php(app: Application) -> laravel::Result<()> {
     let (_, mp3, token) = song_at(BLANK).await?;
-    let episode = Song::factory().as_episode().create().await?;
     let on_s3 = create!(Song::factory() { storage: SongStorageType::S3, path: "s3://koel/song.mp3" }).await?;
 
     let reaches_php = async |path: String| {
@@ -292,10 +291,8 @@ async fn send_the_adapters_rust_lacks_to_php(app: Application) -> laravel::Resul
         let last = PHP_REQUESTS.lock().unwrap().last().cloned();
         assert_eq!(last, Some(format!("GET {path}?t={token} HTTP/1.1")));
     };
-    // Episodes stream through the podcast adapter...
-    reaches_php(format!("/play/{}", episode.id)).await;
 
-    // ...and S3 redirects, with Plus. Community refuses the storage itself.
+    // S3 redirects, with Plus. Community refuses the storage itself.
     let requests = PHP_REQUESTS.lock().unwrap().len();
     app.get(format!("/play/{}?t={token}", on_s3.id)).await.assert_server_error();
     plus(&app);

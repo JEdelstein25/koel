@@ -1,13 +1,14 @@
 //! Port of `app/Services/Streamer`: which adapter streams a song, and the local adapters.
 //!
-//! Rust streams locally stored songs with the three `STREAMING_METHOD`s ([`local`]) and their
-//! transcodes ([`transcoding`]). The other adapters (podcast episodes, S3, Dropbox, SFTP and
-//! WebDAV, and transcodes of songs on that storage) aren't ported yet:
+//! Rust streams locally stored songs with the three `STREAMING_METHOD`s ([`local`]), their
+//! transcodes ([`transcoding`]) and podcast episodes ([`podcast`]). The other adapters (S3,
+//! Dropbox, SFTP and WebDAV, and transcodes of songs on that storage) aren't ported yet:
 //! [`Streamer::stream`] sends their requests to PHP as they came (`app::http::proxy::forward`),
 //! which picks the same adapter. Subsonic's `stream` endpoint builds a [`Streamer`] the same way.
 
 pub mod audio_url_signer;
 pub mod local;
+pub mod podcast;
 pub mod transcoding;
 
 use std::path::Path;
@@ -182,6 +183,7 @@ impl Streamer {
             Adapter::XSendFile => local::x_sendfile(path),
             Adapter::XAccelRedirect => local::x_accel_redirect(path).await,
             Adapter::Transcoding => transcoding::stream(&self.song, self.config.as_ref(), request).await,
+            Adapter::Podcast => podcast::stream(&self.song, &request).await,
             _ => Ok(crate::http::proxy::forward(request).await),
         }
     }
