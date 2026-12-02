@@ -2,13 +2,17 @@
 //! column names; [`make`] returns that storage and [`configured`] the one `STORAGE_DRIVER` picks for
 //! new uploads.
 //!
-//! Local and S3-compatible storage (with S3 Lambda's song entries) are here. SFTP, WebDAV and
-//! Dropbox come with #110: until then [`make`] refuses them with [`StorageError::NotPorted`], and
-//! [`reusable_local_copy`] is the lock-and-reuse part of PHP's `RemoteDiskStorage` they build on.
+//! Local, S3-compatible (with S3 Lambda's song entries), SFTP, WebDAV and Dropbox storage are
+//! here. Laravel Rust has no SFTP, WebDAV or Dropbox disks, so those drivers speak their protocols
+//! themselves; SFTP and WebDAV share [`RemoteDiskStorage`].
 
+mod dropbox;
 mod local;
 mod presigner;
+mod remote;
 mod s3;
+mod sftp;
+mod webdav;
 
 use std::fmt;
 use std::future::Future;
@@ -22,9 +26,15 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
 
+pub use dropbox::{
+    ACCESS_TOKEN_CACHE_KEY as DROPBOX_ACCESS_TOKEN_CACHE_KEY, BadRequest as DropboxBadRequest, DropboxStorage,
+};
 pub use local::LocalStorage;
 pub use presigner::S3UploadUrlSigner;
+pub use remote::{RemoteDisk, RemoteDiskStorage};
 pub use s3::{LambdaCover, LambdaSongEntry, S3CompatibleStorage, S3LambdaStorage};
+pub use sftp::{SftpDisk, SftpStorage};
+pub use webdav::{WebDavDisk, WebDavStorage};
 
 use crate::config::koel::Koel;
 use crate::enums::SongStorageType;
@@ -45,8 +55,6 @@ pub enum StorageError {
     UploadFailed(String),
     /// `MethodNotImplementedException`.
     NotImplemented(&'static str),
-    /// A driver the Rust app doesn't have yet (SFTP, WebDAV and Dropbox, #110).
-    NotPorted(SongStorageType),
 }
 
 impl fmt::Display for StorageError {
@@ -57,11 +65,6 @@ impl fmt::Display for StorageError {
             Self::NonCloudStorage(storage) => write!(f, "Not a cloud storage type: {}.", storage.value()),
             Self::UploadFailed(message) => f.write_str(message),
             Self::NotImplemented(message) => f.write_str(message),
-            Self::NotPorted(storage) => write!(
-                f,
-                "The {} storage driver is not available in the Rust app yet.",
-                storage.value()
-            ),
         }
     }
 }
@@ -217,19 +220,20 @@ pub trait IssuesPresignedUploadUrls: Send + Sync {
     async fn move_upload_out_of_pending(&self, key: &str) -> laravel::Result<()>;
 }
 
-/// `SongStorageFactory::make`: the storage a song's `storage` column names.
+/// `SongStorageFactory::make`: the storage a song's `storage` column names. Nothing connects
+/// until the storage is used.
 ///
 /// # Errors
 ///
-/// Fails with [`StorageError::NotPorted`] for SFTP, WebDAV and Dropbox until #110 adds them.
+/// Never fails today; the `Result` matches [`make_cloud`].
 pub fn make(storage: SongStorageType) -> laravel::Result<Box<dyn SongStorage>> {
     Ok(match storage {
         SongStorageType::Local => Box::new(LocalStorage),
         SongStorageType::S3 => Box::new(S3CompatibleStorage::new()),
         SongStorageType::S3Lambda => Box::new(S3LambdaStorage::new()),
-        SongStorageType::Sftp | SongStorageType::WebDav | SongStorageType::Dropbox => {
-            return Err(StorageError::NotPorted(storage).into());
-        }
+        SongStorageType::Sftp => Box::new(SftpStorage::new()),
+        SongStorageType::WebDav => Box::new(WebDavStorage::new()),
+        SongStorageType::Dropbox => Box::new(DropboxStorage::new()),
     })
 }
 
@@ -237,13 +241,12 @@ pub fn make(storage: SongStorageType) -> laravel::Result<Box<dyn SongStorage>> {
 ///
 /// # Errors
 ///
-/// Fails with [`StorageError::NonCloudStorage`] for local and SFTP (and WebDAV) storage, and with
-/// [`StorageError::NotPorted`] for Dropbox until #110 adds it.
+/// Fails with [`StorageError::NonCloudStorage`] for local, SFTP and WebDAV storage.
 pub fn make_cloud(storage: SongStorageType) -> laravel::Result<Box<dyn CloudStorage>> {
     Ok(match storage {
         SongStorageType::S3 => Box::new(S3CompatibleStorage::new()),
         SongStorageType::S3Lambda => Box::new(S3LambdaStorage::new()),
-        SongStorageType::Dropbox => return Err(StorageError::NotPorted(storage).into()),
+        SongStorageType::Dropbox => Box::new(DropboxStorage::new()),
         SongStorageType::Local | SongStorageType::Sftp | SongStorageType::WebDav => {
             return Err(StorageError::NonCloudStorage(storage).into());
         }

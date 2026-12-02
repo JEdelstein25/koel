@@ -88,6 +88,7 @@ const SERVED_BY_RUST: &[(&str, &[Method])] = &[
     ("/play/{song_id}", &[Method::GET]),
     ("/play/{song_id}/{transcode}", &[Method::GET]),
     ("/play/{song_id}/{transcode}/{bit_rate}", &[Method::GET]),
+    ("/dropbox/authorize/{key}", &[Method::GET]),
     ("/api/settings/youtube", &[Method::PUT]),
     ("/api/settings/ai", &[Method::PUT]),
     ("/api/youtube/search/song/{song}", &[Method::GET]),
@@ -193,6 +194,18 @@ pub async fn php_unless_song_uuid(request: Request, next: Next) -> Response {
         next.run(request).await
     } else {
         proxy(request.into_http()).await
+    }
+}
+
+/// Sends a request to PHP when its path has an encoded slash (`%2F`). PHP matches routes against
+/// the decoded path, so such a segment fills no route parameter there and PHP answers its
+/// route-not-found `404`; Rust's router would match it as one segment.
+#[middleware]
+pub async fn php_if_encoded_slash(request: Request, next: Next) -> Response {
+    if request.path().to_ascii_lowercase().contains("%2f") {
+        proxy(request.into_http()).await
+    } else {
+        next.run(request).await
     }
 }
 

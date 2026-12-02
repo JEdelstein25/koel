@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use laravel::config::filesystems::{DiskConfig, Filesystems, LocalDisk, S3Disk};
-use laravel::config::{self, Env};
+use laravel::config::{self, Env, Section};
 
 use crate::media::image::storage::DISK as IMAGES;
 
@@ -72,4 +72,84 @@ fn s3(env: &Env, bucket: String) -> S3Disk {
     }
 
     disk
+}
+
+/// config/filesystems.php's `sftp` disk, where SFTP song storage keeps files. Laravel Rust has no
+/// SFTP driver, so `app::media::storage` connects itself.
+#[derive(Clone, Debug, Section)]
+pub struct SftpDisk {
+    #[env("SFTP_HOST", default = "")]
+    pub host: String,
+    /// Not in PHP's config, whose disk always connects on 22; Rust reads it so a server on another
+    /// port (such as the orb's and CI's test server on 2022) works without a redirect.
+    #[env("SFTP_PORT", default = 22)]
+    pub port: u16,
+    /// `SFTP_ROOT` without trailing slashes; empty means the login directory.
+    #[env(with = sftp_root)]
+    pub root: String,
+    #[env("SFTP_USERNAME", default = "")]
+    pub username: String,
+    #[env("SFTP_PASSWORD", default = "")]
+    pub password: String,
+    /// A private key's contents, or the path of a file holding it.
+    #[env("SFTP_PRIVATE_KEY")]
+    pub private_key: Option<String>,
+    #[env("SFTP_PASSPHRASE")]
+    pub passphrase: Option<String>,
+}
+
+fn sftp_root(env: &Env) -> Option<String> {
+    Some(
+        env.get::<String>("SFTP_ROOT")
+            .unwrap_or_default()
+            .trim_end_matches(['/', '\\'])
+            .to_owned(),
+    )
+}
+
+/// config/filesystems.php's `webdav` disk.
+#[derive(Clone, Debug, Section)]
+pub struct WebDavDisk {
+    /// `WEBDAV_BASE_URL`, trimmed, ending in a slash.
+    #[env(with = webdav_base_uri)]
+    pub base_uri: String,
+    #[env("WEBDAV_USERNAME", default = "")]
+    pub username: String,
+    #[env("WEBDAV_PASSWORD", default = "")]
+    pub password: String,
+    /// `WEBDAV_PATH_PREFIX` without leading or trailing slashes.
+    #[env(with = webdav_path_prefix)]
+    pub path_prefix: String,
+}
+
+fn webdav_base_uri(env: &Env) -> Option<String> {
+    let base = env.get::<String>("WEBDAV_BASE_URL").unwrap_or_default();
+    let base = base.trim();
+
+    Some(if base.ends_with('/') {
+        base.to_owned()
+    } else {
+        format!("{base}/")
+    })
+}
+
+fn webdav_path_prefix(env: &Env) -> Option<String> {
+    Some(
+        env.get::<String>("WEBDAV_PATH_PREFIX")
+            .unwrap_or_default()
+            .trim()
+            .trim_matches('/')
+            .to_owned(),
+    )
+}
+
+/// config/filesystems.php's `dropbox` disk.
+#[derive(Clone, Debug, Section)]
+pub struct DropboxDisk {
+    #[env("DROPBOX_APP_KEY", default = "")]
+    pub app_key: String,
+    #[env("DROPBOX_APP_SECRET", default = "")]
+    pub app_secret: String,
+    #[env("DROPBOX_REFRESH_TOKEN", default = "")]
+    pub refresh_token: String,
 }

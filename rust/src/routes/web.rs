@@ -4,8 +4,9 @@ use laravel::prelude::*;
 
 use crate::config::integrations::ITunes;
 use crate::http::auth::{ApiTokenOrQuery, AudioRequest};
-use crate::http::handlers::{itunes, lastfm, play};
-use crate::http::middleware::add_request_context;
+use crate::http::handlers::{dropbox, itunes, lastfm, play};
+use crate::http::middleware::{add_request_context, requires_plus};
+use crate::http::proxy::php_if_encoded_slash;
 
 /// The web routes Rust serves. Every other request goes to PHP through the front door
 /// (`app::http::proxy`), so register a route here only once it answers like PHP's.
@@ -16,6 +17,11 @@ use crate::http::middleware::add_request_context;
 pub fn routes(route: &mut Router, config: &Config) {
     route.middleware(add_request_context).group(|route| {
         route.get("/lastfm/callback", lastfm::callback);
+        // `#[RequiresPlus]`.
+        route
+            .get("/dropbox/authorize/{key}", dropbox::authorize)
+            .middleware(php_if_encoded_slash)
+            .middleware(requires_plus(404));
         // `ITunes::used()` decides at boot whether PHP registers the route; without it, the request
         // goes on to PHP, which doesn't have it either.
         if config.section::<ITunes>().enabled {

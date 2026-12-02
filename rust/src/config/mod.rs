@@ -3,7 +3,7 @@ mod app;
 pub mod broadcasting;
 mod cache;
 mod database;
-mod filesystems;
+pub mod filesystems;
 pub mod integrations;
 pub mod koel;
 pub mod logging;

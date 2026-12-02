@@ -158,10 +158,11 @@ fn empty_body(response: &mut Response) {
 fn redirect_page(response: &mut Response) {
     use axum::body::HttpBody as _;
 
+    // The redirect's URL, non-ASCII (UTF-8) bytes included.
     let Some(location) = response
         .headers()
         .get(header::LOCATION)
-        .and_then(|value| value.to_str().ok())
+        .map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned())
     else {
         return;
     };

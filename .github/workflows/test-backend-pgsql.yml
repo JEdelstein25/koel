@@ -83,6 +83,15 @@ jobs:
           workspaces: rust
       - name: Install dav1d (AVIF decoding)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libdav1d-dev libmagic-dev
+      - name: Start the SFTP and WebDAV test servers
+        # rust/tests/it/remote_song_storage.rs stores songs on them, on the orb's ports with its credentials.
+        run: |
+          sudo apt-get install -y -qq --no-install-recommends rclone
+          mkdir -p "$RUNNER_TEMP/sftp" "$RUNNER_TEMP/webdav"
+          nohup rclone serve sftp "$RUNNER_TEMP/sftp" --addr 127.0.0.1:2022 --user koel --pass koel-sftp > "$RUNNER_TEMP/sftp.log" 2>&1 &
+          nohup rclone serve webdav "$RUNNER_TEMP/webdav" --addr 127.0.0.1:8300 --user koel --pass koel-webdav > "$RUNNER_TEMP/webdav.log" 2>&1 &
+          for _ in $(seq 30); do nc -z 127.0.0.1 2022 && nc -z 127.0.0.1 8300 && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/sftp.log" "$RUNNER_TEMP/webdav.log"; exit 1
       - name: Check the php-final fixture
         run: ../scripts/php-final-fixtures/check.sh postgres
       - name: Upgrade the php-final fixture

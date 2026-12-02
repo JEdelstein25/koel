@@ -51,6 +51,8 @@ tracing = "=0.1.44"
 tracing-subscriber = { version = "=0.3.23", default-features = false, features = ["env-filter", "registry", "std"] }
 url = "=2.5.9"
 xxhash-rust = { version = "=0.8.21", features = ["xxh3"] }
+russh = { version = "=0.65.4", default-features = false, features = ["ring", "rsa", "flate2"] }
+russh-sftp = "=4.0.0"
 
 [dev-dependencies]
 tempfile = "=3.27.0"

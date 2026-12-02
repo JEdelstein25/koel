@@ -88,24 +88,25 @@ fn original_file_names_lose_the_storage_key_prefix() {
 
 #[laravel::test]
 async fn the_factory_makes_the_storage_a_song_names(_app: Application) {
-    for storage_type in [SongStorageType::Local, SongStorageType::S3, SongStorageType::S3Lambda] {
+    for storage_type in [
+        SongStorageType::Local,
+        SongStorageType::S3,
+        SongStorageType::S3Lambda,
+        SongStorageType::Sftp,
+        SongStorageType::WebDav,
+        SongStorageType::Dropbox,
+    ] {
         assert_eq!(storage::make(storage_type).unwrap().storage_type(), storage_type);
-    }
-
-    // SFTP, WebDAV and Dropbox come with #110.
-    for storage_type in [SongStorageType::Sftp, SongStorageType::WebDav, SongStorageType::Dropbox] {
-        let error = storage::make(storage_type).err().unwrap();
-        assert_eq!(storage_error(&error), Some(StorageError::NotPorted(storage_type)));
     }
 }
 
 #[laravel::test]
 async fn the_cloud_factory_makes_only_cloud_storages(_app: Application) {
-    for storage_type in [SongStorageType::S3Lambda, SongStorageType::S3] {
+    for storage_type in [SongStorageType::S3Lambda, SongStorageType::S3, SongStorageType::Dropbox] {
         assert_eq!(storage::make_cloud(storage_type).unwrap().storage_type(), storage_type);
     }
 
-    for storage_type in [SongStorageType::Sftp, SongStorageType::Local] {
+    for storage_type in [SongStorageType::Sftp, SongStorageType::WebDav, SongStorageType::Local] {
         let error = storage::make_cloud(storage_type).err().unwrap();
         assert_eq!(storage_error(&error), Some(StorageError::NonCloudStorage(storage_type)));
         assert_eq!(error.to_string(), format!("Not a cloud storage type: {}.", storage_type.value()));
@@ -120,6 +121,8 @@ async fn storage_driver_picks_the_configured_storage() {
         ("nonsense", SongStorageType::Local),
         ("s3", SongStorageType::S3),
         ("sftp", SongStorageType::Sftp),
+        ("webdav", SongStorageType::WebDav),
+        ("dropbox", SongStorageType::Dropbox),
     ] {
         let app = app::testing::configure().with_env("STORAGE_DRIVER", driver).create();
         app.scope(async || assert_eq!(storage::configured_type(), expected, "{driver}"))
@@ -133,12 +136,16 @@ async fn drivers_other_than_local_and_lambda_need_plus(app: Application) {
 
     storage::make(SongStorageType::Local).unwrap().assert_supported().await.unwrap();
     storage::make(SongStorageType::S3Lambda).unwrap().assert_supported().await.unwrap();
-    let error = storage::make(SongStorageType::S3).unwrap().assert_supported().await.unwrap_err();
-    assert_eq!(storage_error(&error), Some(StorageError::PlusRequired));
-    assert_eq!(error.to_string(), "The storage driver is only supported in Koel Plus.");
+    for storage_type in [SongStorageType::S3, SongStorageType::Sftp, SongStorageType::WebDav, SongStorageType::Dropbox] {
+        let error = storage::make(storage_type).unwrap().assert_supported().await.unwrap_err();
+        assert_eq!(storage_error(&error), Some(StorageError::PlusRequired));
+        assert_eq!(error.to_string(), "The storage driver is only supported in Koel Plus.");
+    }
 
     app.swap_as(Arc::new(Edition::Plus) as Arc<dyn LicenseStatus>);
-    storage::make(SongStorageType::S3).unwrap().assert_supported().await.unwrap();
+    for storage_type in [SongStorageType::S3, SongStorageType::Sftp, SongStorageType::WebDav, SongStorageType::Dropbox] {
+        storage::make(storage_type).unwrap().assert_supported().await.unwrap();
+    }
 }
 
 #[laravel::test]

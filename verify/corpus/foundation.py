@@ -39,6 +39,27 @@ CASES = [
          scrub=[r"expires=\d+", r"signature=\w+"]),
 ]
 
+# Rust serves GET dropbox/authorize/{key} (#110): Plus redirects to Dropbox with the key as it came, Community
+# answers koel's 404 (run with and without --plus). An encoded slash and the other methods go to PHP. JSON 404s
+# and the 405 run as in production, since PHP's debug mode adds the trace.
+NO_DEBUG = {"APP_DEBUG": "false"}
+# Laravel Boost (a dev dependency) injects its browser logger into some of PHP's HTML pages.
+BOOST_LOGGER = r'(?s)<script id="browser-logger-active">.*?</script>\s*'
+CASES += [
+    Case(f"/dropbox/authorize/{key}", method=method, auth=auth, headers=headers, env=env, compare="exact",
+         ignore_headers=RUST_FRAMEWORK_HEADERS, scrub=[BOOST_LOGGER], name=f"dropbox/authorize/{name}/{auth or 'guest'}")
+    for key, name in [("foo", "plain"), ("a%20b", "encoded space"), ("%D0%BA%D0%BB%D1%8E%D1%87", "non-ascii"),
+                      ("a%2Fb", "encoded slash"), ("a&b=c+d", "query characters"), ("a%3Fb%23c", "encoded ? and #")]
+    for method, auth, headers, env in [("GET", None, {}, None),
+                                       ("GET", "admin", {"Accept": "application/json"}, NO_DEBUG)]
+] + [
+    Case("/dropbox/authorize/foo", method="HEAD", auth=None, compare="exact", ignore_headers=RUST_FRAMEWORK_HEADERS,
+         name="dropbox/authorize/head"),
+    Case("/dropbox/authorize/foo", method="POST", auth=None, env=NO_DEBUG, compare="exact",
+         scrub=[BOOST_LOGGER], name="dropbox/authorize/post (PHP's 405)"),
+    Case("/dropbox/authorize", auth=None, compare="exact", scrub=[BOOST_LOGGER], name="dropbox/authorize/no key"),
+]
+
 # Every legacy route, as the seeded admin and as a guest. Route parameters take a seeded model where one
 # exists and an unknown ID otherwise, so these also pass through 404s, 401s and 422s; writes send an empty
 # JSON body. With --strict this is the passthrough check (#64): Rust must hand back PHP's exact response.
@@ -168,7 +189,9 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               # #36: streaming local songs.
               "GET play/{songId}/{transcode?}/{bitRate?}",
               # #159: queue state and playback status.
-              "GET api/queue/state", "PUT api/queue/state", "PUT api/queue/playback-status"]:
+              "GET api/queue/state", "PUT api/queue/state", "PUT api/queue/playback-status",
+              # #110: Dropbox authorization.
+              "GET dropbox/authorize/{key}"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 
