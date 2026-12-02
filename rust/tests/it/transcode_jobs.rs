@@ -23,6 +23,10 @@ use laravel::process::{self, Invocation, ProcessFake};
 use laravel::queue::{self, Job};
 use laravel::testing::prelude::*;
 
+/// `Streamer::shouldTranscode` needs an executable ffmpeg, which CI doesn't install; the tests
+/// fake every process, so any executable will do.
+const ANY_EXECUTABLE: &str = "/bin/sh";
+
 const FLAC: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/songs/full-vorbis-comments.flac");
 
 fn arguments(process: &Invocation) -> Vec<String> {
@@ -65,6 +69,7 @@ fn queueing() -> Application {
         .with_envs([
             ("QUEUE_CONNECTION", "database"),
             ("BROADCAST_CONNECTION", "reverb"),
+            ("FFMPEG_PATH", ANY_EXECUTABLE),
             ("REVERB_APP_ID", "koel"),
             ("REVERB_APP_KEY", "koel-reverb-key"),
             ("REVERB_APP_SECRET", "koel-reverb-secret"),
@@ -169,6 +174,7 @@ fn on_s3() -> Application {
             ("AWS_BUCKET", "koel"),
             ("AWS_ENDPOINT", "http://127.0.0.1:9000"),
             ("AWS_USE_PATH_STYLE_ENDPOINT", "true"),
+            ("FFMPEG_PATH", ANY_EXECUTABLE),
         ])
         .create()
 }
@@ -325,8 +331,12 @@ async fn keep_the_scan_going_when_the_transcode_fails(app: Application) -> larav
     Ok(())
 }
 
+fn with_any_ffmpeg() -> Application {
+    app::testing::configure().with_env("FFMPEG_PATH", ANY_EXECUTABLE).create()
+}
+
 /// Without a queue, the Dispatcher runs the job now; its failure stays inside.
-#[laravel::test]
+#[laravel::test(app = with_any_ffmpeg)]
 async fn keep_the_scan_going_when_an_inline_job_fails(_app: Application) -> laravel::Result<()> {
     assert!(!jobs::should_queue());
     let processes = fake_ffmpeg();
@@ -420,6 +430,7 @@ fn previews_on_scan() -> Application {
             ("PREVIEWS_ON_SCAN", "true"),
             ("QUEUE_CONNECTION", "database"),
             ("BROADCAST_CONNECTION", "reverb"),
+            ("FFMPEG_PATH", ANY_EXECUTABLE),
             ("REVERB_APP_ID", "koel"),
             ("REVERB_APP_KEY", "koel-reverb-key"),
             ("REVERB_APP_SECRET", "koel-reverb-secret"),
