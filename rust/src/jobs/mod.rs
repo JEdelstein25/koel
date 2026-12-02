@@ -14,6 +14,7 @@ mod delete_transcode_files;
 mod extract_song_folder_structure;
 mod run_command;
 mod scrobble;
+mod transcode_song;
 
 pub use album_covers::{GenerateAlbumSmallCover, GenerateAlbumThumbnail};
 pub use analyze_song_audio::AnalyzeSongAudio;
@@ -23,6 +24,7 @@ pub use delete_transcode_files::DeleteTranscodeFiles;
 pub use extract_song_folder_structure::ExtractSongFolderStructure;
 pub use run_command::RunCommand;
 pub use scrobble::Scrobble;
+pub use transcode_song::{CreateSongPreview, TranscodeSong, transcode_job_timeout};
 
 use laravel::config::queue::ConnectionConfig;
 use laravel::db::{Builder, values};

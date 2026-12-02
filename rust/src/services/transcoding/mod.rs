@@ -7,6 +7,7 @@
 
 mod cloud;
 mod local;
+mod on_scan;
 mod remote;
 mod transcoder;
 
@@ -17,6 +18,7 @@ use laravel::db::{self, col, values};
 use laravel::prelude::*;
 use laravel::task;
 
+pub use on_scan::TranscodeOnScan;
 pub use transcoder::{Transcoder, TranscodingFailed};
 
 use crate::enums::SongStorageType;

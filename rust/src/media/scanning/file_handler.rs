@@ -18,6 +18,7 @@ use crate::media::analysis::AnalyzeAudioOnScan;
 use crate::models::Song;
 use crate::repositories::{duplicate_uploads, songs};
 use crate::services::song_service::SongService;
+use crate::services::transcoding::TranscodeOnScan;
 
 /// Scans one file and writes it into the library. One handler serves a whole scan, so the
 /// artists, albums and folders it resolves are remembered across files.
@@ -114,8 +115,10 @@ async fn awaits_duplicate_decision(path: &str) -> laravel::Result<bool> {
 }
 
 /// What runs after a song is scanned or uploaded: transcoding it when koel transcodes on scan
-/// (`TranscodeOnScan`, #45, not ported yet) and queueing its audio analysis when that's on
-/// (`AnalyzeAudioOnScan`).
-pub(crate) async fn transcode_and_analyze_song(song: &Song, _path: &Path) {
+/// (`TranscodeOnScan`) and queueing its audio analysis when that's on (`AnalyzeAudioOnScan`).
+pub(crate) async fn transcode_and_analyze_song(song: &Song, path: &Path) {
+    TranscodeOnScan::from_config()
+        .transcode_song_if_needed(song, path)
+        .await;
     AnalyzeAudioOnScan::from_config().analyze_song_if_enabled(song).await;
 }

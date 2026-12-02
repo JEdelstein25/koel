@@ -7,6 +7,8 @@
  *   php legacy.php <song id> <bit rate>   Prints the location PHP's LocalTranscodingStrategy gives
  *                                         the song's transcode. Its Transcoder fails, so PHP must
  *                                         reuse the transcode it finds.
+ *   php legacy.php <song id> preview      The same for the song's preview, which PHP's embed stream
+ *                                         (PreviewStreamerAdapter) serves.
  */
 
 use App\Models\Song;
@@ -32,4 +34,11 @@ app()->instance(Transcoder::class, new class extends Transcoder {
     }
 });
 
-echo app(LocalTranscodingStrategy::class)->getTranscodeLocation(Song::query()->findOrFail($songId), (int) $bitRate);
+$song = Song::query()->findOrFail($songId);
+$strategy = app(LocalTranscodingStrategy::class);
+
+if ($bitRate === 'preview') {
+    echo $strategy->getPreviewLocation($song);
+} else {
+    echo $strategy->getTranscodeLocation($song, (int) $bitRate);
+}
