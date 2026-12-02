@@ -242,3 +242,18 @@ pub(crate) fn float_to_string(value: f64) -> String {
         formatted
     }
 }
+
+/// PHP's `rawurlencode()`: letters, digits, and `-_.~` stay, and every other byte is
+/// percent-encoded, a space included.
+pub(crate) fn rawurlencode(value: &str) -> String {
+    let mut encoded = String::with_capacity(value.len());
+
+    for byte in value.bytes() {
+        match byte {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => encoded.push(char::from(byte)),
+            _ => encoded.push_str(&format!("%{byte:02X}")),
+        }
+    }
+
+    encoded
+}

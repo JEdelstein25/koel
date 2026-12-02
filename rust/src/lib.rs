@@ -13,6 +13,7 @@ pub mod logging;
 pub mod mail;
 pub mod media;
 pub mod models;
+pub mod pipelines;
 pub mod queries;
 pub mod routes;
 pub mod rules;
