@@ -25,7 +25,8 @@ CASES = [
     Case("/api/data", name="gzip response", headers={"Accept-Encoding": "gzip"}),
     Case("/sanctum/csrf-cookie", auth=None, name="set-cookie"),
     Case("/auth/google/redirect", auth=None, name="redirect", location="path", scrub=[r"state=\w+"]),
-    Case("/api/me", method="PUT", name="validation error 422", json={"name": ""}, rows=["users"]),
+    Case("/api/me", method="PUT", name="validation error 422", json={"name": ""}, rows=["users"],
+         ignore_headers=RUST_FRAMEWORK_HEADERS),
     Case("/play/{{song.file.full}}", query={"t": "{{audio.admin}}"}, headers={"Range": "bytes=0-1"},
          compare="bytes", name="range request on a stream"),
     Case("/api/upload", method="POST", files={"file": "verify/fixtures/upload.mp3"}, name="multipart upload",
@@ -105,6 +106,8 @@ OVERRIDES: dict[str, dict] = {
     # Rust serves them (#118); without `appKey` PHP aborts with 401, whose trace debug mode adds.
     **{f"{route}/{auth}": {"env": {"APP_DEBUG": "false"}}
        for route in ["POST api/os/s3/song", "DELETE api/os/s3/song"] for auth in ["admin", "guest"]},
+    # Rust serves it (#180); PHP's debug mode adds the trace to the invalid signature's 403.
+    **{f"POST api/email-change/confirm/{{user}}/{auth}": {"env": {"APP_DEBUG": "false"}} for auth in ["admin", "guest"]},
 }
 # Routes Rust serves aren't passed through, so --strict leaves out the headers only the frameworks differ in.
 for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key", "DELETE api/lastfm/disconnect",
@@ -154,7 +157,9 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               # #37
               "GET api/songs/{song}/play-url", "GET api/songs/{song}/download-url",
               # #118: the S3 Lambda song routes.
-              "POST api/os/s3/song", "DELETE api/os/s3/song"]:
+              "POST api/os/s3/song", "DELETE api/os/s3/song",
+              # #180: profile, preferences and email change.
+              "PUT api/me", "PATCH api/me/preferences", "POST api/email-change/confirm/{user}"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 

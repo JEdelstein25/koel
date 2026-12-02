@@ -20,8 +20,8 @@
 //! | [`Filter::LIBRARY_STATISTICS`] | `Vec<LibraryStatistic>` | `User` |
 //! | [`Action::APPLICATION_BOOTED`] | | `()` |
 //!
-//! [`Filter::INITIAL_DATA_FETCHED`] and [`Filter::EMAIL_CHANGE_URL`] have no Rust call site until
-//! the initial data route and the email change service move to Rust.
+//! [`Filter::INITIAL_DATA_FETCHED`] has no Rust call site until the initial data route moves to
+//! Rust.
 
 use std::any::{Any, type_name};
 use std::collections::{BTreeMap, HashMap};

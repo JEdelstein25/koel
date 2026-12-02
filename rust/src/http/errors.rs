@@ -41,6 +41,14 @@ fn respond(mut response: Response, error: &laravel::Error, request: &Request, de
         return super::subsonic::response::error(&super::subsonic::format_of(request), &subsonic);
     }
 
+    // An `abort(204)`, such as `#[DisabledInDemo(204)]`'s, has no body in PHP.
+    if status == StatusCode::NO_CONTENT {
+        response.headers_mut().remove(header::CONTENT_TYPE);
+        response.headers_mut().remove(header::CONTENT_LENGTH);
+        *response.body_mut() = axum::body::Body::empty();
+        return response;
+    }
+
     if is_unauthenticated(error) {
         let mut response = if expects_json(request) {
             Response::new((StatusCode::UNAUTHORIZED, Json(json!({ "error": "Unauthenticated." }))))

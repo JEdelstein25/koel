@@ -78,19 +78,19 @@ async fn unrouted_requests_reach_php_unchanged_and_come_back_unchanged() {
     assert_eq!(body, "_method=PUT&id=3&id=4");
 }
 
-/// Rust serves `GET`, `POST` and `DELETE api/me`, but the profile update on the same path stays in
-/// PHP, as do its CORS preflight and PHP's answer to a method it has no route for (such as the
-/// media browser's paths, which PHP serves with one method each).
+/// Rust serves `GET`, `POST`, `PUT` and `DELETE api/me`, but its CORS preflight stays in PHP, as
+/// does PHP's answer to a method it has no route for (such as the media browser's paths, which PHP
+/// serves with one method each).
 #[tokio::test]
 async fn methods_rust_does_not_serve_on_a_path_it_serves_reach_php() {
     let cases = [
-        ("/api/me", &["PUT", "PATCH", "OPTIONS"][..]),
+        ("/api/me", &["PATCH", "OPTIONS"][..]),
         ("/api/me/password", &["GET", "POST", "PATCH", "DELETE", "OPTIONS"]),
         ("/api/browse/folders", &["POST", "PUT", "PATCH", "DELETE", "OPTIONS"]),
         ("/api/songs/by-folders", &["GET", "PUT", "PATCH", "DELETE", "OPTIONS"]),
     ];
     for (path, methods) in cases {
-        for method in methods {
+        for &method in methods {
             let (url, received) = legacy("HTTP/1.1 418 I'm a teapot\r\nContent-Length: 3\r\n\r\nphp").await;
             let app = app::testing::configure().with_env("KOEL_LEGACY_URL", &url).create();
 

@@ -68,8 +68,9 @@ CORE_HEADERS = ["content-type", "location", "content-disposition", "content-rang
                 "content-encoding", "www-authenticate", "allow", "cache-control"]
 BYTE_HEADERS = CORE_HEADERS + ["content-length", "etag", "last-modified"]
 # Settings both sides get. The media browser is off by default and needs Plus too (MediaBrowser::used).
-# The dev .env files broadcast to the `reverb` service; parity runs without it, on the log broadcaster.
-SHARED_ENV = {"MEDIA_BROWSER_ENABLED": "true", "BROADCAST_CONNECTION": "log"}
+# The dev .env files broadcast to the `reverb` service; parity runs without it, on the log broadcaster. The legacy .env
+# names the log mailer and rust/.env none (config/mail.php's default is smtp), so both get it; MAIL_ENV sends mail.
+SHARED_ENV = {"MEDIA_BROWSER_ENABLED": "true", "BROADCAST_CONNECTION": "log", "MAIL_MAILER": "log"}
 # Columns masked (only null vs set is compared) in row diffs unless a case says otherwise.
 VOLATILE_COLUMNS = {"created_at", "updated_at", "last_used_at"}
 
@@ -601,8 +602,10 @@ def build_request(case: Case, manifest: dict[str, Any],
 
 
 MAILPIT = "http://127.0.0.1:8025"
-# Settings for cases whose steps read mail: both apps send through the orb's Mailpit (see AGENTS.md).
-MAIL_ENV = {"MAIL_MAILER": "smtp", "MAIL_HOST": "127.0.0.1", "MAIL_PORT": "1025", "MAIL_FROM_ADDRESS": "koel@parity.test"}
+# Settings for cases whose steps read mail: both apps send through the orb's Mailpit (see AGENTS.md). Rust queues mail
+# (on its database queue by default, which no worker reads here), so it sends inline like the legacy app's sync queue.
+MAIL_ENV = {"MAIL_MAILER": "smtp", "MAIL_HOST": "127.0.0.1", "MAIL_PORT": "1025", "MAIL_FROM_ADDRESS": "koel@parity.test",
+            "QUEUE_CONNECTION": "sync"}
 
 
 def read_mail(to: str, since: float, timeout: float = 10) -> Response:

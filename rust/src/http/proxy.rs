@@ -52,13 +52,15 @@ pub struct Proxied(pub header::HeaderMap);
 #[derive(Clone)]
 struct ClientMethod(Method);
 
-/// Paths Rust serves only some methods of, with those methods, such as `api/me` (`PUT` updates the
-/// profile in PHP), or the 405 of a path PHP serves with only the methods Rust took. The router
+/// Paths Rust serves only some methods of, with those methods, such as `api/me` (`PATCH` is PHP's
+/// 405), or the 405 of a path PHP serves with only the methods Rust took. The router
 /// answers a method a path has no route for with its own 405 instead of falling back, so the other
 /// methods are sent to PHP here, which answers them as before: CORS preflights, PHP's 404 for a
 /// `GET` of a path it has only other routes on, and its own 405s. A `GET` route answers `HEAD` too.
 const SERVED_BY_RUST: &[(&str, &[Method])] = &[
-    ("/api/me", &[Method::GET, Method::POST, Method::DELETE]),
+    ("/api/me", &[Method::GET, Method::POST, Method::PUT, Method::DELETE]),
+    ("/api/me/preferences", &[Method::PATCH]),
+    ("/api/email-change/confirm/{user}", &[Method::POST]),
     ("/api/me/otp", &[Method::POST]),
     ("/api/me/subsonic-api-key/regenerate", &[Method::POST]),
     ("/api/one-time-token", &[Method::GET]),

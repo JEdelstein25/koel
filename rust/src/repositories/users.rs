@@ -88,3 +88,7 @@ pub async fn get_one_locked_for_update(id: i64) -> laravel::Result<User> {
 pub async fn get_one_by_public_id(public_id: &str) -> laravel::Result<User> {
     User::query().filter(col("public_id").eq(public_id)).sole().await
 }
+
+pub async fn find_one_by_public_id(public_id: &str) -> laravel::Result<Option<User>> {
+    User::query().filter(col("public_id").eq(public_id)).first().await
+}
