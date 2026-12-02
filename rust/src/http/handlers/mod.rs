@@ -21,6 +21,7 @@ pub mod object_storage;
 pub mod play;
 pub mod playlist_folders;
 pub mod profile;
+pub mod queue;
 pub mod ratings;
 pub mod scrobble;
 pub mod song_urls;

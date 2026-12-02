@@ -686,6 +686,31 @@ pub async fn count_accessible_by_ids(ids: &[String], viewer: &Viewer) -> laravel
     queries::count_where_in_chunks(&query::accessible(db::table("songs"), viewer), "songs.id", ids).await
 }
 
+/// [`get_many`], unordered, for distinct ids bound as PHP binds a decoded array's items, which
+/// may be integers (`app::services::queue_service::where_in`).
+pub async fn get_many_bound(ids: &[db::Value<'static>], viewer: &Viewer) -> laravel::Result<Vec<SongRow>> {
+    let mut rows = Vec::new();
+    for chunk in ids.chunks(WHERE_IN_CHUNK_SIZE) {
+        let query = in_context(viewer, None).filter(col("songs.id").is_in(chunk.to_vec()));
+        rows.extend(query.get::<SongRow>().await?);
+    }
+
+    hydrate(rows, viewer).await
+}
+
+/// [`count_accessible_by_ids`] for distinct ids bound as PHP binds a decoded array's items.
+pub async fn count_accessible_by_bound_ids(ids: &[db::Value<'static>], viewer: &Viewer) -> laravel::Result<u64> {
+    let mut count = 0;
+    for chunk in ids.chunks(WHERE_IN_CHUNK_SIZE) {
+        count += query::accessible(db::table("songs"), viewer)
+            .filter(col("songs.id").is_in(chunk.to_vec()))
+            .count()
+            .await?;
+    }
+
+    Ok(count)
+}
+
 /// The song in the viewer's context; fails with a 404 when there's none or the viewer may not
 /// see it.
 pub async fn get_one(id: &str, viewer: &Viewer) -> laravel::Result<SongRow> {

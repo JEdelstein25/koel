@@ -8,8 +8,10 @@ use super::{JsonText, Later, Song, User, UuidKey};
 pub struct QueueState {
     pub id: i64,
     pub user_id: i64,
-    /// The queued songs' IDs, in order.
-    pub song_ids: JsonText<Vec<String>>,
+    /// The queued songs' IDs, in order: the list (or object) the client sent, as PHP's `array`
+    /// cast stores it, so items may be other than text. `Null` when the text isn't JSON, such as
+    /// the `''` MariaDB stores for a row inserted without it.
+    pub song_ids: JsonText<serde_json::Value>,
     pub current_song_id: Option<UuidKey>,
     /// Seconds into the current song.
     #[default]

@@ -40,6 +40,7 @@ use crate::enums::Edition;
 use crate::models::{Album, Artist, Permission, Song, User};
 use crate::queries::InUserContext;
 use crate::repositories::pagination::{CursorPage, Page};
+use crate::services::queue_service::QueueStateView;
 
 /// Who a resource renders for, which PHP reads from the request, `auth()` and the `License`
 /// facade.
@@ -337,6 +338,16 @@ fn cast_value(cast: Cast, value: &Value) -> Value {
         },
         Cast::Bool => Value::from(crate::helpers::php::truthy_value(value)),
     }
+}
+
+/// `QueueStateResource`: the user's saved queue as the Vue app restores it.
+pub fn queue_state(state: &QueueStateView, context: &ResourceContext) -> Value {
+    json!({
+        "type": "queue-states",
+        "songs": state.songs.iter().map(|row| song(row, context)).collect::<Vec<_>>(),
+        "current_song": state.current_song.as_ref().map(|row| song(row, context)),
+        "playback_position": state.playback_position,
+    })
 }
 
 /// A date as Laravel serializes it to JSON: ISO 8601 in UTC with microseconds, such as

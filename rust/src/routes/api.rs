@@ -7,7 +7,8 @@ use crate::http::auth::ApiToken;
 use crate::http::handlers::{
     ai_settings, albums, artist_events, artists, auth, broadcasting, email_change, embed, favorites, genres,
     hidden_songs, interactions, lastfm, library_statistics, listenbrainz, media_browser, object_storage,
-    playlist_folders, profile, ratings, scrobble, song_urls, song_waveform, songs, subsonic_api_key, themes, youtube,
+    playlist_folders, profile, queue, ratings, scrobble, song_urls, song_waveform, songs, subsonic_api_key, themes,
+    youtube,
 };
 use crate::http::middleware::{disabled_in_demo, embeds_enabled, embeds_throttle, requires_plus, strict_throttle};
 use crate::http::proxy::php_unless_song_uuid;
@@ -121,6 +122,9 @@ pub fn routes(route: &mut Router, config: &Config) {
         route.post("/interaction/batch/unlike", favorites::unlike_many);
         route.get("/songs/favorite", favorites::songs);
         route.get("/songs/favorites", favorites::songs);
+        route.get("/queue/state", queue::show);
+        route.put("/queue/state", queue::update);
+        route.put("/queue/playback-status", queue::update_playback_status);
     });
 
     // Public, as in PHP; its other methods go to PHP (`app::http::proxy`). PHP's middleware priority

@@ -166,7 +166,9 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               # #180: profile, preferences and email change.
               "PUT api/me", "PATCH api/me/preferences", "POST api/email-change/confirm/{user}",
               # #36: streaming local songs.
-              "GET play/{songId}/{transcode?}/{bitRate?}"]:
+              "GET play/{songId}/{transcode?}/{bitRate?}",
+              # #159: queue state and playback status.
+              "GET api/queue/state", "PUT api/queue/state", "PUT api/queue/playback-status"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 

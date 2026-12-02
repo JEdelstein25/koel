@@ -128,6 +128,8 @@ const SERVED_BY_RUST: &[(&str, &[Method])] = &[
     ("/api/songs/favorite", &[Method::GET]),
     ("/api/songs/favorites", &[Method::GET]),
     ("/api/os/s3/song", &[Method::POST, Method::DELETE]),
+    ("/api/queue/state", &[Method::GET, Method::PUT]),
+    ("/api/queue/playback-status", &[Method::PUT]),
     // The Subsonic dispatch (`app::http::subsonic`)...
     ("/rest/{endpoint}", &[Method::GET, Method::POST]),
     ("/api/broadcasting/auth", &[Method::POST]),
