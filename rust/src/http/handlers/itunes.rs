@@ -62,7 +62,7 @@ fn not_found(request: &Request, message: &str) -> laravel::Result<Response> {
 }
 
 /// `url()->previous()` without a session: the `Referer`, or the app's root URL.
-fn previous_url(request: &Request) -> String {
+pub(crate) fn previous_url(request: &Request) -> String {
     match request.header("referer").filter(|referer| !referer.is_empty()) {
         Some(referer) if referer.contains("://") || referer.starts_with("//") => referer.to_owned(),
         Some(referer) => crate::http::url(&format!("/{}", referer.trim_start_matches('/'))),

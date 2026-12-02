@@ -25,7 +25,7 @@ jobs:
         working-directory: rust
         run: rustup toolchain install && rustup show active-toolchain
       - name: Install dav1d (AVIF decoding) and zip
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libdav1d-dev zip
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libdav1d-dev libmagic-dev zip
       - name: Build the release binary
         working-directory: rust
         run: cargo build --release --locked --bin koel

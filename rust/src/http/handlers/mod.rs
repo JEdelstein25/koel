@@ -18,6 +18,7 @@ pub mod library_statistics;
 pub mod listenbrainz;
 pub mod media_browser;
 pub mod object_storage;
+pub mod play;
 pub mod playlist_folders;
 pub mod profile;
 pub mod ratings;

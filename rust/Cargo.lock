@@ -2826,6 +2826,7 @@ dependencies = [
  "laravel-rust",
  "lettre",
  "lofty",
+ "magic",
  "md-5",
  "mimalloc",
  "percent-encoding",
@@ -3631,6 +3632,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ef9ac18847474e638e3702b76c65d4eb93428471a74778ef0f1be711717f89b5"
 dependencies = [
  "hashbrown 0.17.2",
+]
+
+[[package]]
+name = "magic"
+version = "0.17.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e62384b6d418facf4c49135ce70d492e550acd5de6e425e380a5d21e8a3c3817"
+dependencies = [
+ "bitflags",
+ "magic-sys",
+]
+
+[[package]]
+name = "magic-sys"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9a7813c89073ddea0d1979d29786cfb5bd5c8bfe19fdede15a9e6e27fe919b23"
+dependencies = [
+ "pkg-config",
+ "vcpkg",
 ]
 
 [[package]]

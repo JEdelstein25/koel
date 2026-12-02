@@ -61,7 +61,7 @@ jobs:
         with:
           workspaces: rust
       - name: Install dav1d (AVIF decoding)
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libdav1d-dev
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libdav1d-dev libmagic-dev
       - name: Check the php-final fixture
         run: ../scripts/php-final-fixtures/check.sh sqlite
       - name: Upgrade the php-final fixture

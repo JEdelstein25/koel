@@ -3,8 +3,8 @@ use laravel::config::Config;
 use laravel::prelude::*;
 
 use crate::config::integrations::ITunes;
-use crate::http::auth::ApiTokenOrQuery;
-use crate::http::handlers::{itunes, lastfm};
+use crate::http::auth::{ApiTokenOrQuery, AudioRequest};
+use crate::http::handlers::{itunes, lastfm, play};
 use crate::http::middleware::add_request_context;
 
 /// The web routes Rust serves. Every other request goes to PHP through the front door
@@ -23,5 +23,9 @@ pub fn routes(route: &mut Router, config: &Config) {
                 .get("/itunes/song/{album}", itunes::view_song)
                 .middleware(Authenticate::via::<ApiTokenOrQuery>());
         }
+        // `audio.auth`, without the session.
+        route
+            .get("/play/{song_id}/{transcode?}/{bit_rate?}", play::show)
+            .middleware(Authenticate::via::<AudioRequest>());
     });
 }

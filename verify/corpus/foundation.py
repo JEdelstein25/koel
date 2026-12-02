@@ -27,8 +27,9 @@ CASES = [
     Case("/auth/google/redirect", auth=None, name="redirect", location="path", scrub=[r"state=\w+"]),
     Case("/api/me", method="PUT", name="validation error 422", json={"name": ""}, rows=["users"],
          ignore_headers=RUST_FRAMEWORK_HEADERS),
+    # Rust streams it (#36).
     Case("/play/{{song.file.full}}", query={"t": "{{audio.admin}}"}, headers={"Range": "bytes=0-1"},
-         compare="bytes", name="range request on a stream"),
+         compare="bytes", name="range request on a stream", ignore_headers=RUST_FRAMEWORK_HEADERS),
     Case("/api/upload", method="POST", files={"file": "verify/fixtures/upload.mp3"}, name="multipart upload",
          ignore=["id", "**.id", "**.album_id", "**.artist_id", "**.created_at", "**.album_cover",
                  "**.album_artist_id"],
@@ -108,6 +109,10 @@ OVERRIDES: dict[str, dict] = {
        for route in ["POST api/os/s3/song", "DELETE api/os/s3/song"] for auth in ["admin", "guest"]},
     # Rust serves it (#180); PHP's debug mode adds the trace to the invalid signature's 403.
     **{f"POST api/email-change/confirm/{{user}}/{auth}": {"env": {"APP_DEBUG": "false"}} for auth in ["admin", "guest"]},
+    # Rust answers it (#36): Laravel's errors.401 page, into which Laravel Boost (a PHP dev dependency) injects
+    # its browser logger on PHP's side.
+    "GET play/{songId}/{transcode?}/{bitRate?}/guest": {
+        "scrub": [r'(?s)\s*(<script id="browser-logger-active">.*?</script>\s*)?</head>']},
 }
 # Routes Rust serves aren't passed through, so --strict leaves out the headers only the frameworks differ in.
 for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key", "DELETE api/lastfm/disconnect",
@@ -159,7 +164,9 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               # #118: the S3 Lambda song routes.
               "POST api/os/s3/song", "DELETE api/os/s3/song",
               # #180: profile, preferences and email change.
-              "PUT api/me", "PATCH api/me/preferences", "POST api/email-change/confirm/{user}"]:
+              "PUT api/me", "PATCH api/me/preferences", "POST api/email-change/confirm/{user}",
+              # #36: streaming local songs.
+              "GET play/{songId}/{transcode?}/{bitRate?}"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 

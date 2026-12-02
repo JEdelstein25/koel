@@ -23,7 +23,7 @@ install_system_packages() {
     php8.4-cli php8.4-sqlite3 php8.4-mysql php8.4-pgsql php8.4-gd php8.4-xml php8.4-mbstring
     php8.4-zip php8.4-curl php8.4-intl php8.4-bcmath
     mariadb-server postgresql redis-server rclone pkg-config ffmpeg libssl-dev libsqlite3-dev build-essential
-    libdav1d-dev
+    libdav1d-dev libmagic-dev
   )
   local missing=()
   for package in "${packages[@]}"; do

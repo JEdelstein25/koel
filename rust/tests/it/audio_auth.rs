@@ -1,9 +1,15 @@
 //! PHP's `audio.auth` (`app::http::auth::AudioRequest`) on `song.play`, `radio.stream` and
 //! `songs.download`: tests/Feature/SignedAudioUrlTest.php's signature cases and the token cases of
-//! tests/Feature/SongPlayTest.php, against stand-in routes until those routes move to Rust.
+//! tests/Feature/SongPlayTest.php, on the real `song.play` (#36) and stand-in routes for the others
+//! until they move to Rust. Under Plus, `song.play` plays a private song only for its owner, so a
+//! `200` shows the guard found the right user.
 
+use std::sync::Arc;
+
+use app::enums::Edition;
 use app::http::auth::AudioRequest;
 use app::models::{RadioStation, Song, User};
+use app::services::license::LicenseStatus;
 use app::services::streamer::audio_url_signer;
 use app::services::token_manager;
 use laravel::auth::{Authenticate, Authenticated};
@@ -16,8 +22,6 @@ fn test_routes(route: &mut Router) {
     let acting_as = async |user: Authenticated<User>| Json(json!({ "id": user.id }));
 
     route.middleware(Authenticate::via::<AudioRequest>()).group(|route| {
-        route.get("/play/{song}", acting_as);
-        route.get("/play/{song}/{transcode}", acting_as);
         route.get("/radio/stream/{station}", acting_as);
         route.get("/download/songs", acting_as);
     });
@@ -26,6 +30,8 @@ fn test_routes(route: &mut Router) {
 fn testing() -> Application {
     app::testing::configure()
         .with_env("APP_URL", "http://localhost")
+        // No PHP: a request `song.play` hands to PHP (a transcode) gets the front door's `502`.
+        .with_env("KOEL_LEGACY_URL", "http://127.0.0.1:9")
         .with_routing(|routing, _| {
             routing.web(test_routes);
         })
@@ -45,23 +51,38 @@ fn assert_acts_as(response: TestResponse, user: &User) {
     response.assert_ok().assert_json(json!({ "id": user.id }));
 }
 
+/// A private song of `user`'s, which only `user` may play, with Plus.
+async fn private_song_of(app: &Application, user: &User) -> laravel::Result<Song> {
+    app.swap_as(Arc::new(Edition::Plus) as Arc<dyn LicenseStatus>);
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/songs/blank.mp3");
+
+    create!(Song::factory().private() { owner: user, path: path }).await
+}
+
+/// `song.play` streamed the song: the guard authenticated its owner.
+fn assert_plays(response: TestResponse) {
+    response.assert_ok().assert_header("content-type", "audio/mpeg");
+}
+
 #[laravel::test(app = testing)]
 async fn play_with_signed_url(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let song = Song::factory().create().await?;
+    let song = private_song_of(&app, &user).await?;
 
-    for transcode in [false, true] {
-        let url = audio_url_signer::sign_song_play_url(&song, &user, transcode, &[]);
-        assert_acts_as(get(&app, &url).await, &user);
-        // `time` (the player's position) may be added or changed...
-        assert_acts_as(get(&app, &format!("{url}&time=42")).await, &user);
-    }
+    let url = audio_url_signer::sign_song_play_url(&song, &user, false, &[]);
+    assert_plays(get(&app, &url).await);
+    // `time` (the player's position) may be added or changed...
+    assert_plays(get(&app, &format!("{url}&time=42")).await);
+    // A transcode passes the guard, then goes to PHP.
+    let url = audio_url_signer::sign_song_play_url(&song, &user, true, &[]);
+    get(&app, &url).await.assert_status(502);
+    get(&app, &format!("{url}&time=42")).await.assert_status(502);
     let url = audio_url_signer::sign_song_play_url(&song, &user, false, &[("0", "flac"), ("1", "alac")]);
-    assert_acts_as(get(&app, &url).await, &user);
+    assert_plays(get(&app, &url).await);
 
     // A signed URL needs no token, and a wrong one doesn't spoil it...
     let url = audio_url_signer::sign_song_play_url(&song, &user, false, &[]);
-    assert_acts_as(app.get(relative(&url)).token("1|nope").await, &user);
+    assert_plays(app.get(relative(&url)).token("1|nope").await);
     Ok(())
 }
 
@@ -115,11 +136,12 @@ async fn reject_signed_url_edited_to_another_song(app: Application) -> laravel::
 #[laravel::test(app = testing)]
 async fn keep_signed_url_valid_for_the_whole_song_plus_half_an_hour(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let song = create!(Song::factory() { length: 3600.0 }).await?;
+    let mut song = private_song_of(&app, &user).await?;
+    update!(song { length: 3600.0 }).await?;
     let url = audio_url_signer::sign_song_play_url(&song, &user, false, &[]);
 
     app.travel(89.minutes());
-    assert_acts_as(get(&app, &url).await, &user);
+    assert_plays(get(&app, &url).await);
 
     app.travel(2.minutes());
     get(&app, &url).await.assert_unauthorized();
@@ -147,15 +169,18 @@ async fn signed_url_of_a_deleted_user_is_not_found(app: Application) -> laravel:
 #[laravel::test(app = testing)]
 async fn play_with_audio_or_api_token(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let song = Song::factory().create().await?;
+    let song = private_song_of(&app, &user).await?;
     let token = token_manager::create_composite_token(&user).await?;
     let play = format!("/play/{}", song.id);
 
     for query in [format!("t={}", token.audio_token), format!("api_token={}", token.audio_token)] {
-        assert_acts_as(app.get(format!("{play}?{query}")).await, &user);
+        assert_plays(app.get(format!("{play}?{query}")).await);
     }
-    assert_acts_as(app.get(format!("{play}?t={}", token.token)).await, &user);
-    assert_acts_as(app.get(&play).token(&token.audio_token).await, &user);
+    assert_plays(app.get(format!("{play}?t={}", token.token)).await);
+    assert_plays(app.get(&play).token(&token.audio_token).await);
+    // Another user's token authenticates them, who may not play it.
+    let other = token_manager::create_composite_token(&User::factory().create().await?).await?;
+    app.get(format!("{play}?t={}", other.audio_token)).await.assert_forbidden();
     assert_acts_as(
         app.get(format!("/download/songs?songs[]={}&t={}", song.id, token.audio_token)).await,
         &user,

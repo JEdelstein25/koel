@@ -17,6 +17,8 @@ PLAY = "/play/{{song.file.full}}"
 FLAC = "/play/{{song.file.full-vorbis-comments}}"
 AUDIO = {"t": "{{audio.admin}}"}
 NO_DEBUG = {"APP_DEBUG": "false"}
+# Laravel Boost (a PHP dev dependency) injects its browser logger into PHP's HTML error pages.
+BOOST = [r'(?s)\s*(<script id="browser-logger-active">.*?</script>\s*)?</head>']
 # A transcode writes a transcodes row and a file; restoring before each side makes each backend transcode itself.
 TRANSCODES = {"transcodes": ["id", "location", "hash", "file_size"]}
 S3_ENV = {"AWS_ACCESS_KEY_ID": "koel", "AWS_SECRET_ACCESS_KEY": "koel-secret", "AWS_REGION": "us-east-1",
@@ -201,6 +203,46 @@ CASES = [
     Case(PLAY, query=AUDIO, headers={"Range": "bytes=0-1,5-6"}, compare="bytes", expect=200,
          name="stream multiple ranges"),
     Case(PLAY, query=AUDIO, headers={"Range": "items=0-1"}, compare="bytes", expect=200, name="stream other range unit"),
+    # If-Range that names neither the ETag (none) nor Last-Modified: the whole file.
+    Case(PLAY, query=AUDIO, headers={"Range": "bytes=0-1", "If-Range": '"parity"'}, compare="bytes", expect=200,
+         name="stream range with a stale If-Range"),
+    Case(PLAY, method="HEAD", query=AUDIO, headers={"Range": "bytes=0-1"}, compare="bytes", expect=200,
+         name="stream HEAD with a range"),
+    # STREAMING_METHOD x-sendfile and x-accel-redirect: PHP sends only the adapter's headers (it exits before any
+    # middleware), with no body, so every header but the frameworks' own must match.
+    Case(PLAY, query=AUDIO, env={"STREAMING_METHOD": "x-sendfile"}, compare="exact",
+         ignore_headers=RUST_FRAMEWORK_HEADERS, expect=200, name="stream with x-sendfile"),
+    Case(PLAY, query=AUDIO, headers={"Range": "bytes=0-1"}, env={"STREAMING_METHOD": "x-sendfile"}, compare="exact",
+         ignore_headers=RUST_FRAMEWORK_HEADERS, expect=200, name="stream with x-sendfile and a range"),
+    Case("/play/{{song.file.back-in-black}}", query=AUDIO, env={"STREAMING_METHOD": "x-sendfile"}, compare="exact",
+         ignore_headers=RUST_FRAMEWORK_HEADERS, expect=200, name="stream Ogg Vorbis with x-sendfile"),
+    Case(PLAY, query=AUDIO, env={"STREAMING_METHOD": "x-accel-redirect"}, compare="exact",
+         ignore_headers=RUST_FRAMEWORK_HEADERS, expect=200, name="stream with x-accel-redirect"),
+    Case("/play/{{song.alice_private}}", query={"t": "{{audio.alice}}"}, auth=None,
+         env={"STREAMING_METHOD": "x-accel-redirect"}, compare="exact", ignore_headers=RUST_FRAMEWORK_HEADERS,
+         expect=200, name="stream an uploaded song with x-accel-redirect"),
+    # A transcode under x-sendfile still streams the transcode itself.
+    Case(FLAC, query=AUDIO, env={"STREAMING_METHOD": "x-sendfile"}, compare="probe", rows=TRANSCODES,
+         check=aac(128, at_most=True), name="transcode FLAC with x-sendfile"),
+    # SongPlayRequest: lossless must be a list of flac, alac, wav or aiff.
+    Case(FLAC, query={**AUDIO, "lossless[]": "FLAC"}, headers={"Accept": "application/json"}, env=NO_DEBUG,
+         expect=422, name="stream with an unknown lossless format"),
+    Case(FLAC, query={**AUDIO, "lossless": "flac"}, headers={"Accept": "application/json"}, env=NO_DEBUG,
+         expect=422, name="stream with lossless not a list"),
+    Case(FLAC + "?lossless[]=FLAC&lossless[x][]=wav&lossless[]=&lossless[7]=flac&lossless[]=x&lossless[]=wav",
+         query=AUDIO, headers={"Accept": "application/json"}, env=NO_DEBUG, expect=422,
+         name="stream with lossless keys, nested lists and blanks"),
+    Case(FLAC, query={**AUDIO, "lossless[]": "mp3"}, headers={"Referer": "http://parity.koel.test/#/queue"},
+         env=NO_DEBUG, expect=302, name="stream with an unknown lossless format from a browser"),
+    # Generated songs have no file: 404 (in Community, before that the access check passes; with Plus it fails).
+    Case("/play/{{song.alice_private}}", query=AUDIO, env=NO_DEBUG, name="stream another user's private song"),
+    Case("/play/{{song.alice_private}}", query={"t": "{{audio.alice}}"}, headers={"Accept": "application/json"},
+         auth=None, env=NO_DEBUG, expect=404, name="stream a song whose file is missing as JSON"),
+    Case("/play/not-a-song", query=AUDIO, env=NO_DEBUG, expect=404, name="stream a song ID that isn't a UUID"),
+    Case("/play/not-a-song", query=AUDIO, headers={"Accept": "application/json"}, env=NO_DEBUG, expect=404,
+         name="stream a song ID that isn't a UUID as JSON"),
+    Case(PLAY, method="POST", query=AUDIO, env=NO_DEBUG, expect=405, name="stream other methods/POST"),
+    Case(f"{PLAY}/0", query=AUDIO, compare="bytes", expect=200, name="stream with transcode 0 in the path"),
     Case(PLAY, query={"t": "{{audio.alice}}"}, auth=None, compare="bytes", name="stream as another user"),
     Case(PLAY, query={"t": "{{audio.carol}}"}, auth=None, env=NO_DEBUG, name="stream another organization's song"),
     Case(FLAC, query={**AUDIO, "lossless[]": "flac"}, compare="bytes", name="stream FLAC to a client that plays it"),
@@ -410,3 +452,8 @@ CASES = [
          scrub=[r"\?X-Amz-[^'\"<\s]*&amp;[^'\"<\s]*"], check=same_query_names, name="redirect to S3"),
     Case(PLAY, query=AUDIO, plus=False, sql=ON_S3, env={**S3_ENV, **NO_DEBUG}, name="S3 song in Community"),
 ]
+
+# The error cases (run without debug mode) may answer with an HTML page.
+for case in CASES:
+    if case.env and case.env.get("APP_DEBUG") == "false":
+        case.scrub = case.scrub + BOOST

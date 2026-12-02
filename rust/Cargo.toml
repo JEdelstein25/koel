@@ -31,6 +31,9 @@ axum = { version = "=0.8.9", default-features = false }
 lettre = { version = "=0.11.24", default-features = false, features = ["smtp-transport", "tokio1", "tokio1-rustls", "ring", "rustls-platform-verifier", "hostname"] }
 futures-util = "=0.3.34"
 lofty = "=0.25.5"
+# PHP's `File::mimeType` is finfo, libmagic with its own copy of the magic database; the system
+# libmagic (libmagic-dev to build, libmagic1 to run) types audio files the same.
+magic = "=0.17.0"
 md-5 = "=0.11.0"
 mimalloc = "=0.1.52"
 percent-encoding = "=2.3.2"
