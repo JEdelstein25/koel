@@ -1,4 +1,4 @@
-use laravel::model::{BelongsTo, Changes, Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::time::civil::DateTime;
 
 use super::{Album, Song, UlidKey, User};
@@ -75,21 +75,5 @@ impl ArtistFactory {
             image: format!("{}.jpg", Ulid::generate()),
             ..
         })
-    }
-}
-
-impl Hooks for Artist {
-    async fn creating(artist: &mut Draft<Self>) -> laravel::Result<()> {
-        super::stamp_new(artist, Self::created, Self::updated);
-
-        Ok(())
-    }
-
-    async fn updating(&mut self, changes: &Changes<Self>) -> laravel::Result<()> {
-        if !changes.has(Self::updated) {
-            self.updated = Some(super::now());
-        }
-
-        Ok(())
     }
 }

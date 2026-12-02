@@ -1,14 +1,12 @@
 use std::sync::LazyLock;
 
-use laravel::model::{
-    BelongsTo, BelongsToMany, Changes, Draft, Faker, HasOne, Hooks, IntoCreate, create, factory, model,
-};
+use laravel::model::{BelongsTo, BelongsToMany, Faker, HasOne, IntoCreate, create, factory, model};
 use laravel::time::civil::DateTime;
 use regex::Regex;
 
 use super::{Album, Artist, Folder, Genre, Podcast, SongAnalysis, Transcode, UlidKey, User, UuidKey, fake};
 use crate::enums::{PlayableType, SongStorageType};
-use crate::helpers::{html_entity_decode, php, simple_hash, sort_title};
+use crate::helpers::php;
 use crate::values::{EpisodeMetadata, SongStorageMetadata};
 
 static LINE_BREAK: LazyLock<Regex> =
@@ -147,7 +145,7 @@ impl Song {
 }
 
 /// `SongTitleCast::get`.
-fn title_or_file_name(title: &str, path: &str) -> String {
+pub(super) fn title_or_file_name(title: &str, path: &str) -> String {
     if php::truthy(title) {
         return title.to_owned();
     }
@@ -221,75 +219,5 @@ impl SongFactory {
                 .mime_type(None::<String>)
                 .file_size(None::<i64>)
         })
-    }
-}
-
-impl Hooks for Song {
-    async fn creating(song: &mut Draft<Self>) -> laravel::Result<()> {
-        super::stamp_new(song, Self::created, Self::updated);
-
-        // The album's names, artist and owner, for a create that names the album but not them, as
-        // factories do.
-        let unset = [
-            song.get(Self::album_name).is_none(),
-            song.get(Self::artist_id).is_none(),
-            song.get(Self::artist_name).is_none(),
-            song.get(Self::owner_id).is_none(),
-        ];
-        if unset.contains(&true)
-            && let Some(Some(album_id)) = song.get(Self::album_id).cloned()
-            && let Some(album) = Album::find(album_id).await?
-        {
-            if unset[0] {
-                song.set(Self::album_name, Some(album.name()));
-            }
-            if unset[1] {
-                song.set(Self::artist_id, album.artist_id.clone());
-            }
-            if unset[2] {
-                song.set(Self::artist_name, album.artist_name.clone());
-            }
-            if unset[3] {
-                song.set(Self::owner_id, album.user_id);
-            }
-        }
-
-        if let Some(path) = song.get(Self::path).cloned() {
-            song.set(Self::path_hash, Some(simple_hash(Some(&path))));
-        }
-        if let Some(title) = song.get(Self::raw_title).cloned() {
-            let title = html_entity_decode(&title);
-            song.set(Self::raw_title, title.clone());
-
-            if song.get(Self::title_sort).is_none() {
-                let path = song.get(Self::path).cloned().unwrap_or_default();
-                song.set(
-                    Self::title_sort,
-                    sort_title::from_title(&title_or_file_name(&title, &path)),
-                );
-            }
-        }
-
-        Ok(())
-    }
-
-    async fn updating(&mut self, changes: &Changes<Self>) -> laravel::Result<()> {
-        if !changes.has(Self::updated) {
-            self.updated = Some(super::now());
-        }
-        if changes.has(Self::path) {
-            self.path_hash = Some(simple_hash(Some(&self.path)));
-        }
-        if changes.has(Self::raw_title) {
-            self.raw_title = html_entity_decode(&self.raw_title);
-
-            let previous = title_or_file_name(changes.old(Self::raw_title), &self.path);
-            let tagged = php::truthy(&self.title_sort) && self.title_sort != sort_title::from_title(&previous);
-            if !changes.has(Self::title_sort) && !tagged {
-                self.title_sort = sort_title::from_title(&self.title());
-            }
-        }
-
-        Ok(())
     }
 }

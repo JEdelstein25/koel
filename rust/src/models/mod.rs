@@ -34,6 +34,7 @@ mod genre;
 mod hidden_song;
 mod interaction;
 mod json_text;
+mod library_writes;
 mod license;
 mod organization;
 mod passkey;

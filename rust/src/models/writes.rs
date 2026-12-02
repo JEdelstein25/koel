@@ -76,8 +76,10 @@ impl Written for User {
 
 impl Written for Podcast {}
 
-/// Registers the write hook for every [`Written`] model.
+/// Registers the write hook for every [`Written`] model, and the library write rules that run
+/// after a write.
 pub fn listen(events: &mut Dispatcher) {
+    super::library_writes::listen(events);
     on::<Album>(events);
     on::<Artist>(events);
     on::<Song>(events);

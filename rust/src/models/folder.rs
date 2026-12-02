@@ -1,10 +1,10 @@
 use std::sync::LazyLock;
 
-use laravel::model::{BelongsTo, Changes, Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model};
 use regex::Regex;
 
 use super::{Song, UuidKey};
-use crate::helpers::{TestableIdentifier, Ulid, simple_hash};
+use crate::helpers::{TestableIdentifier, Ulid};
 
 /// A user's uploads folder, `__KOEL_UPLOADS_$<user id>__`, at the root of the media folder.
 static UPLOADS_FOLDER: LazyLock<Regex> =
@@ -64,20 +64,5 @@ impl FolderFactory {
             path: format!("{}/{}", fake.alphanumeric(10), Ulid::generate()),
             ..
         })
-    }
-}
-
-impl Hooks for Folder {
-    async fn creating(folder: &mut Draft<Self>) -> laravel::Result<()> {
-        if folder.get(Self::hash).is_none_or(Option::is_none) {
-            let hash = simple_hash(folder.get(Self::path).map(String::as_str));
-            folder.set(Self::hash, Some(hash));
-        }
-
-        Ok(())
-    }
-
-    async fn updating(&mut self, _: &Changes<Self>) -> laravel::Result<()> {
-        Ok(())
     }
 }

@@ -1,0 +1,204 @@
+//! The rules PHP's library observers keep on every write of a song, album, artist, folder or genre
+//! (app/Observers/{Song,Album,Artist,Folder,Genre}Observer.php), in one place, so every writer
+//! (the scanner, uploads, the editing routes) keeps them by writing through the models.
+//!
+//! The rules that fill or fix the row being written are the models' [`Hooks`], which run before
+//! the write, as PHP's `creating`, `updating` and `saving` callbacks do. The rules that write other
+//! rows after an update, as PHP's `updated` callbacks do, listen to the model's `Updated` event at
+//! dispatch, so they commit or roll back with the write; like PHP's observers, they don't run for
+//! quiet writes (`quietly()`, `without_events`) or bulk query writes. The song and album hooks
+//! also fill the names a create leaves out from the album or artist it names, as the factories
+//! need.
+//!
+//! Not here: the image files that `ModelImageObserver` deletes when a cover or image changes or
+//! its model is deleted (#108), and the thumbnail and small-cover jobs `AlbumObserver::saved`
+//! queues (#111).
+
+use laravel::event::{Dispatcher, Event};
+use laravel::model::{Changes, Draft, Hooks, Updated, update};
+
+use super::{Album, Artist, Folder, Genre, Song, now, song::title_or_file_name, stamp_new};
+use crate::helpers::{TestableIdentifier, Ulid, html_entity_decode, php, simple_hash, sort_title};
+
+/// Registers the rules that run after a write. [`super::writes::listen`] calls it.
+pub(super) fn listen(events: &mut Dispatcher) {
+    events
+        .listen_at_dispatch(album_updated)
+        .listen_at_dispatch(artist_updated);
+}
+
+/// `SongObserver::saving`: `path_hash` follows `path`, and `title_sort` follows the title unless
+/// the write sets it or it came from a sort-title tag. A title written is HTML-entity-decoded, as
+/// `SongTitleCast::set` does.
+impl Hooks for Song {
+    async fn creating(song: &mut Draft<Self>) -> laravel::Result<()> {
+        stamp_new(song, Self::created, Self::updated);
+
+        // The album's names, artist and owner, for a create that names the album but not them, as
+        // factories do.
+        let unset = [
+            song.get(Self::album_name).is_none(),
+            song.get(Self::artist_id).is_none(),
+            song.get(Self::artist_name).is_none(),
+            song.get(Self::owner_id).is_none(),
+        ];
+        if unset.contains(&true)
+            && let Some(Some(album_id)) = song.get(Self::album_id).cloned()
+            && let Some(album) = Album::find(album_id).await?
+        {
+            if unset[0] {
+                song.set(Self::album_name, Some(album.name()));
+            }
+            if unset[1] {
+                song.set(Self::artist_id, album.artist_id.clone());
+            }
+            if unset[2] {
+                song.set(Self::artist_name, album.artist_name.clone());
+            }
+            if unset[3] {
+                song.set(Self::owner_id, album.user_id);
+            }
+        }
+
+        if let Some(path) = song.get(Self::path).cloned() {
+            song.set(Self::path_hash, Some(simple_hash(Some(&path))));
+        }
+        if let Some(title) = song.get(Self::raw_title).cloned() {
+            let title = html_entity_decode(&title);
+            song.set(Self::raw_title, title.clone());
+
+            if song.get(Self::title_sort).is_none() {
+                let path = song.get(Self::path).cloned().unwrap_or_default();
+                song.set(
+                    Self::title_sort,
+                    sort_title::from_title(&title_or_file_name(&title, &path)),
+                );
+            }
+        }
+
+        Ok(())
+    }
+
+    async fn updating(&mut self, changes: &Changes<Self>) -> laravel::Result<()> {
+        if !changes.has(Self::updated) {
+            self.updated = Some(now());
+        }
+        if changes.has(Self::path) {
+            self.path_hash = Some(simple_hash(Some(&self.path)));
+        }
+        if changes.has(Self::raw_title) {
+            self.raw_title = html_entity_decode(&self.raw_title);
+
+            // `hasTaggedSortTitle`: a sort title other than the one the old title gives.
+            let previous = title_or_file_name(changes.old(Self::raw_title), &self.path);
+            let tagged = php::truthy(&self.title_sort) && self.title_sort != sort_title::from_title(&previous);
+            if !changes.has(Self::title_sort) && !tagged {
+                self.title_sort = sort_title::from_title(&self.title());
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `AlbumObserver::updating`: a new cover drops the small cover made from the old one.
+impl Hooks for Album {
+    async fn creating(album: &mut Draft<Self>) -> laravel::Result<()> {
+        stamp_new(album, Self::created, Self::updated);
+
+        // The artist's name, for a create that names the artist but not its name, as factories do.
+        if album.get(Self::artist_name).is_none()
+            && let Some(Some(artist_id)) = album.get(Self::artist_id).cloned()
+            && let Some(artist) = Artist::find(artist_id).await?
+        {
+            album.set(Self::artist_name, Some(artist.name()));
+        }
+
+        Ok(())
+    }
+
+    async fn updating(&mut self, changes: &Changes<Self>) -> laravel::Result<()> {
+        if !changes.has(Self::updated) {
+            self.updated = Some(now());
+        }
+        if changes.has(Self::cover) {
+            self.small_cover = None;
+        }
+
+        Ok(())
+    }
+}
+
+/// `AlbumObserver::updated`: a new name is copied to the album's songs.
+async fn album_updated(event: Event<Updated<Album>>) -> laravel::Result<()> {
+    if !event.changes.has(Album::raw_name) {
+        return Ok(());
+    }
+    let album = &event.model;
+    update!(album.songs() {
+        album_name: Some(album.raw_name.clone()),
+        updated: Some(now()),
+    })
+    .await?;
+
+    Ok(())
+}
+
+impl Hooks for Artist {
+    async fn creating(artist: &mut Draft<Self>) -> laravel::Result<()> {
+        stamp_new(artist, Self::created, Self::updated);
+
+        Ok(())
+    }
+
+    async fn updating(&mut self, changes: &Changes<Self>) -> laravel::Result<()> {
+        if !changes.has(Self::updated) {
+            self.updated = Some(now());
+        }
+
+        Ok(())
+    }
+}
+
+/// `ArtistObserver::updated`: a new name is copied to the artist's songs and albums.
+async fn artist_updated(event: Event<Updated<Artist>>) -> laravel::Result<()> {
+    if !event.changes.has(Artist::raw_name) {
+        return Ok(());
+    }
+    let artist = &event.model;
+    update!(artist.songs() {
+        artist_name: Some(artist.raw_name.clone()),
+        updated: Some(now()),
+    })
+    .await?;
+    update!(artist.albums() {
+        artist_name: Some(artist.raw_name.clone()),
+        updated: Some(now()),
+    })
+    .await?;
+
+    Ok(())
+}
+
+/// `FolderObserver::creating`: `hash` is `simple_hash` of the path unless the create sets it.
+impl Hooks for Folder {
+    async fn creating(folder: &mut Draft<Self>) -> laravel::Result<()> {
+        if folder.get(Self::hash).is_none_or(Option::is_none) {
+            let hash = simple_hash(folder.get(Self::path).map(String::as_str));
+            folder.set(Self::hash, Some(hash));
+        }
+
+        Ok(())
+    }
+}
+
+/// `GenreObserver::creating`: `public_id` is a new lowercase ULID unless the create sets it.
+impl Hooks for Genre {
+    async fn creating(genre: &mut Draft<Self>) -> laravel::Result<()> {
+        if genre.get(Self::public_id).is_none() {
+            genre.set(Self::public_id, Ulid::generate());
+        }
+
+        Ok(())
+    }
+}

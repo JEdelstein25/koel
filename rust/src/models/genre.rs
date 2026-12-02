@@ -1,7 +1,6 @@
-use laravel::model::{BelongsToMany, Changes, Draft, Faker, Hooks, IntoCreate, create, factory, model};
+use laravel::model::{BelongsToMany, Faker, IntoCreate, create, factory, model};
 
 use super::Song;
-use crate::helpers::{TestableIdentifier, Ulid};
 
 #[model(hooks, route_key = "public_id")]
 pub struct Genre {
@@ -30,19 +29,5 @@ impl GenreFactory {
             name: fake.unique().name(),
             ..
         })
-    }
-}
-
-impl Hooks for Genre {
-    async fn creating(genre: &mut Draft<Self>) -> laravel::Result<()> {
-        if genre.get(Self::public_id).is_none() {
-            genre.set(Self::public_id, Ulid::generate());
-        }
-
-        Ok(())
-    }
-
-    async fn updating(&mut self, _: &Changes<Self>) -> laravel::Result<()> {
-        Ok(())
     }
 }
