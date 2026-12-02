@@ -828,14 +828,19 @@ def log(msg: str) -> None:
 
 # -------------------------------------------------------------------------------------------- route coverage
 
-def coverage(cases: list[Case]) -> int:
+def legacy_routes() -> list[dict[str, Any]]:
+    """The frozen legacy app's routes (`route:list --json`, cached), without dev tooling and the SPA fallback."""
     routes_file = STATE / "routes.json"
     if not routes_file.exists():
         STATE.mkdir(exist_ok=True)
         routes_file.write_text(run(["php", "artisan", "route:list", "--json"], cwd=LEGACY, capture=True))
     # Dev tooling routes (Boost, log viewer) and the SPA fallback are not part of the contract.
-    routes = [r for r in json.loads(routes_file.read_text())
-              if not r["uri"].startswith(("_boost", "log-viewer", "sanctum", "storage/", "{fallback"))]
+    return [r for r in json.loads(routes_file.read_text())
+            if not r["uri"].startswith(("_boost", "log-viewer", "sanctum", "storage/", "{fallback"))]
+
+
+def coverage(cases: list[Case]) -> int:
+    routes = legacy_routes()
     patterns = []
     for r in routes:
         pattern = re.sub(r"/\\\{[^}]*\?\\\}", r"(/[^/]+)?", re.escape(r["uri"]))

@@ -1,9 +1,12 @@
 """Section #1: what the Rust front door must pass through unchanged (#64 runs these with --strict).
 
-Web pages, guests, errors, cookies, gzip, redirects, a Range request, a multipart upload and a signed URL.
+Web pages, guests, errors, cookies, gzip, redirects, a Range request, a multipart upload and signed URLs, then
+every legacy route (Subsonic endpoints included) as the admin and as a guest.
 """
 
-from parity import Case
+import re
+
+from parity import Case, legacy_routes, same_length
 
 CASES = [
     Case("/", auth=None, name="index page"),
@@ -30,3 +33,78 @@ CASES = [
          # The expiry is "now + 1 year" in seconds, so the two sides differ when a second passes between them.
          scrub=[r"expires=\d+", r"signature=\w+"]),
 ]
+
+# Every legacy route, as the seeded admin and as a guest. Route parameters take a seeded model where one
+# exists and an unknown ID otherwise, so these also pass through 404s, 401s and 422s; writes send an empty
+# JSON body. With --strict this is the passthrough check (#64): Rust must hand back PHP's exact response.
+PARAMS = {
+    "album": "{{album.sigur}}", "artist": "{{artist.motor}}", "song": "{{song.sigur}}",
+    "songId": "{{song.file.full}}", "playlist": "{{playlist.regular}}",
+    "playlist_folder": "{{playlist_folder.admin}}", "playlistFolder": "{{playlist_folder.admin}}",
+    "podcast": "{{podcast.subscribed}}", "radioStation": "{{radio.admin_public}}",
+    "station": "{{radio.admin_public}}", "theme": "{{theme.admin}}", "user": "{{user.alice.public_id}}",
+    "genre": "{{genre.rock}}", "embed": "{{embed.song}}", "options": "{{embed.options}}",
+}
+UNKNOWN_ID = "00000000-0000-0000-0000-000000000000"
+# Subsonic endpoints that write. They are GET requests, so mark them to restore the snapshot around them.
+SUBSONIC_WRITES = re.compile(r"rest/(create|delete|update|save|star|unstar|scrobble|setRating|refresh)")
+# Per-route overrides of the generated cases, keyed by "METHOD uri" or, for one of the two, "METHOD uri/admin".
+OVERRIDES: dict[str, dict] = {
+    "GET embeds/{embed}/stream/{song}/{options}": {
+        "path": "/embeds/{{embed.song}}/stream/{{song.file.full}}/default",
+        "query": {"signature": "{{embed.stream_signature}}"}, "compare": "bytes"},
+    # PHP picks these at random or generates them fresh on every request.
+    "GET api/albums/random": {"compare": "shape"},
+    "GET api/artists/random": {"compare": "shape"},
+    "GET api/overview": {"compare": "shape"},
+    # Random songs carry different optional keys (year, genre), so only the count is stable.
+    "GET rest/getRandomSongs{format?}/admin": {"compare": "status",
+                                               "check": same_length("subsonic-response.randomSongs.song")},
+    "GET api/me/passkey-login-options": {"scrub": [r'"(challenge|login_token)":"[^"]+"']},
+    "GET api/me/passkeys/confirmation-options": {"scrub": [r'"challenge":"[^"]+"']},
+    "POST api/me/subsonic-api-key/regenerate": {"scrub": [r'"subsonic_api_key":"[^"]+"']},
+    "POST api/me/two-factor": {"scrub": [r"secret=\w+"]},
+    "GET api/one-time-token": {"scrub": [r'"token":"[^"]+"']},
+    "GET auth/google/redirect": {"scrub": [r"state=\w+"]},
+    # Its embed_stream_url expires "now + 1 day" in seconds, so the sides differ when a second passes.
+    "GET api/embeds/{embed}/{options}": {"scrub": [r"expires=\d+", r"signature=\w+"]},
+    # OIDC isn't configured, so PHP answers with its debug error page, which lists query timings and the
+    # request headers (a proxy's X-Forwarded-* headers change it); compare the status only.
+    "GET auth/oidc/redirect": {"compare": "status"},
+}
+
+
+def route_case(route: dict, auth: str | None) -> Case:
+    method = route["method"].split("|")[0]
+    uri = route["uri"]
+
+    def param(m: re.Match) -> str:
+        name = m.group(1)
+        if name == "format?":
+            return ".view"
+        if name.endswith("?") and name[:-1] not in PARAMS:
+            return ""  # leave optional segments out, with their slash
+        return m.group(0)[:-len(name) - 2] + PARAMS.get(name.rstrip("?"), UNKNOWN_ID)
+
+    path = "/" + re.sub(r"/?\{([^}]+)\}", param, uri)
+    key = f"{method} {uri}"
+    middleware = " ".join(route["middleware"])
+    if "ThrottleRequests" in middleware:
+        # Rate-limit headers count requests, so each side starts from the snapshot's empty counters.
+        write = True
+    elif auth is None and "Authenticate" in middleware:
+        write = False  # a guest is turned away before anything is written
+    else:
+        write = True if SUBSONIC_WRITES.match(uri) else None  # None: writes are the methods but GET
+    options: dict = {"json": None if method == "GET" else {}, "write": write}
+    if uri.startswith("rest/"):
+        # The Subsonic dispatch authenticates with query parameters: the admin's API key, or none for a guest.
+        options.update(json=None, query={"v": "1.16.1", "c": "parity", "f": "json",
+                                         **({"apiKey": "{{subsonic.admin}}"} if auth else {})})
+    options.update(OVERRIDES.get(key, {}), **OVERRIDES.get(f"{key}/{auth or 'guest'}", {}))
+    path = options.pop("path", path)
+    return Case(path, method=method, auth=None if uri.startswith("rest/") else auth,
+                name=f"route/{key}/{auth or 'guest'}", **options)
+
+
+CASES += [route_case(route, auth) for route in legacy_routes() for auth in ("admin", None)]

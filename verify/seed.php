@@ -14,9 +14,11 @@
  */
 
 use App\Enums\Acl\Role;
+use App\Enums\EmbeddableType;
 use App\Facades\License as LicenseFacade;
 use App\Models\Album;
 use App\Models\Artist;
+use App\Models\Embed;
 use App\Models\Favorite;
 use App\Models\Genre;
 use App\Models\Interaction;
@@ -32,11 +34,13 @@ use App\Models\Song;
 use App\Models\Theme;
 use App\Models\User;
 use App\Services\Subsonic\AuthenticationService;
+use App\Values\EmbedOptions;
 use App\Values\License\LicenseStatus;
 use Carbon\Carbon;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
 
 $legacy = getenv('KOEL_LEGACY_DIR') ?: dirname(__DIR__, 2) . '/koel-legacy';
 chdir($legacy);
@@ -110,7 +114,9 @@ foreach (Song::query()->whereNull('podcast_id')->orderBy('path')->get() as $song
     $m['song.file.' . pathinfo($song->path, PATHINFO_FILENAME)] = $song->id;
 }
 
-$compilation = Album::query()->whereHas('songs', static fn ($q) => $q->where('path', 'like', '%compilation%'))->first();
+$compilation = Album::query()
+    ->whereHas('songs', static fn ($q) => $q->where('path', 'like', '%compilation%'))
+    ->first();
 if ($compilation) {
     $m['album.compilation'] = $compilation->id;
 }
@@ -120,7 +126,10 @@ $jazz = Genre::query()->firstOrCreate(['name' => 'Jazz']);
 $m['genre.rock'] = $rock->public_id;
 $m['genre.jazz'] = $jazz->public_id;
 
-$makeArtist = static fn (User $owner, string $name) => Artist::factory()->create(['user_id' => $owner->id, 'name' => $name]);
+$makeArtist = static fn (User $owner, string $name) => Artist::factory()->create([
+    'user_id' => $owner->id,
+    'name' => $name,
+]);
 $makeAlbum = static fn (Artist $artist, string $name, ?int $year) => Album::factory()->create([
     'user_id' => $artist->user_id,
     'artist_id' => $artist->id,
@@ -133,15 +142,15 @@ $lrc = "[00:01.00]First line of the song\n[00:05.50]Second line, with ünïcöd�
 
 $catalog = [
     // key, owner, artist, album, year, track, public, genre, title
-    ['sigur', 'admin', 'Sigur Rós', 'Ágætis byrjun', 1999, 1, true, $rock, 'Svefn-g-englar'],
-    ['sakamoto', 'admin', '坂本龍一', '音楽図鑑', 1984, 2, true, $jazz, 'Tibetan Dance'],
-    ['motor', 'admin', 'Motörhead', 'Ace of Spades', 1980, null, true, null, 'Ace of Spades'],
-    ['noyear', 'admin', 'Unknown Year Band', 'Undated', null, null, true, null, 'No Year No Track'],
-    ['alice_private', 'alice', 'Alice Band', 'Alice Private Album', 2020, 1, false, $rock, 'Alice Secret'],
-    ['alice_public', 'alice', 'Alice Band', 'Alice Private Album', 2020, 2, true, $rock, 'Alice Shared'],
-    ['bob_public', 'bob', 'Bob Duo', 'Bob Album', 2015, 1, true, $jazz, 'Bob Public'],
-    ['bob_private', 'bob', 'Bob Duo', 'Bob Album', 2015, 2, false, $jazz, 'Bob Private'],
-    ['carol', 'carol', 'Carol Elsewhere', 'Other Org Album', 2010, 1, true, null, 'Carol Elsewhere Song'],
+    ['sigur',         'admin', 'Sigur Rós',         'Ágætis byrjun',       1999, 1,    true,  $rock, 'Svefn-g-englar'],
+    ['sakamoto',      'admin', '坂本龍一',          '音楽図鑑',            1984, 2,    true,  $jazz, 'Tibetan Dance'],
+    ['motor',         'admin', 'Motörhead',         'Ace of Spades',       1980, null, true,  null,  'Ace of Spades'],
+    ['noyear',        'admin', 'Unknown Year Band', 'Undated',             null, null, true,  null,  'No Year No Track'],
+    ['alice_private', 'alice', 'Alice Band',        'Alice Private Album', 2020, 1,    false, $rock, 'Alice Secret'],
+    ['alice_public',  'alice', 'Alice Band',        'Alice Private Album', 2020, 2,    true,  $rock, 'Alice Shared'],
+    ['bob_public',    'bob',   'Bob Duo',           'Bob Album',           2015, 1,    true,  $jazz, 'Bob Public'],
+    ['bob_private',   'bob',   'Bob Duo',           'Bob Album',           2015, 2,    false, $jazz, 'Bob Private'],
+    ['carol',         'carol', 'Carol Elsewhere',   'Other Org Album',     2010, 1,    true,  null,  'Carol Elsewhere Song'],
 ];
 
 $artists = [];
@@ -181,9 +190,23 @@ foreach (['sigur', 'sakamoto'] as $key) {
         'favoriteable_id' => $m["song.$key"],
     ]);
 }
-Favorite::query()->create(['user_id' => $admin->id, 'favoriteable_type' => 'album', 'favoriteable_id' => $m['album.sigur']]);
-Rating::query()->create(['user_id' => $admin->id, 'rateable_type' => 'playable', 'rateable_id' => $m['song.sigur'], 'rating' => 5]);
-Rating::query()->create(['user_id' => $admin->id, 'rateable_type' => 'album', 'rateable_id' => $m['album.motor'], 'rating' => 3]);
+Favorite::query()->create([
+    'user_id' => $admin->id,
+    'favoriteable_type' => 'album',
+    'favoriteable_id' => $m['album.sigur'],
+]);
+Rating::query()->create([
+    'user_id' => $admin->id,
+    'rateable_type' => 'playable',
+    'rateable_id' => $m['song.sigur'],
+    'rating' => 5,
+]);
+Rating::query()->create([
+    'user_id' => $admin->id,
+    'rateable_type' => 'album',
+    'rateable_id' => $m['album.motor'],
+    'rating' => 3,
+]);
 foreach (['sigur' => 7, 'motor' => 2, 'bob_public' => 1] as $key => $count) {
     Interaction::query()->create([
         'user_id' => $admin->id,
@@ -192,7 +215,12 @@ foreach (['sigur' => 7, 'motor' => 2, 'bob_public' => 1] as $key => $count) {
         'last_played_at' => now()->subDays($count),
     ]);
 }
-DB::table('hidden_songs')->insert(['user_id' => $admin->id, 'song_id' => $m['song.noyear'], 'created_at' => now(), 'updated_at' => now()]);
+DB::table('hidden_songs')->insert([
+    'user_id' => $admin->id,
+    'song_id' => $m['song.noyear'],
+    'created_at' => now(),
+    'updated_at' => now(),
+]);
 
 // Playlists: a folder with a regular playlist, a smart playlist, and a playlist alice shares with admin.
 $folder = PlaylistFolder::query()->create(['name' => 'Parity Folder', 'user_id' => $admin->id]);
@@ -206,7 +234,10 @@ $makePlaylist = static function (User $owner, string $name, ?array $rules = null
 };
 
 $regular = $makePlaylist($admin, 'Parity Mix');
-$regular->addPlayables(Song::query()->whereIn('id', [$m['song.sigur'], $m['song.sakamoto'], $m['song.motor']])->get(), $admin);
+$regular->addPlayables(
+    Song::query()->whereIn('id', [$m['song.sigur'], $m['song.sakamoto'], $m['song.motor']])->get(),
+    $admin,
+);
 $folder->playlists()->attach($regular);
 $m['playlist.regular'] = $regular->id;
 
@@ -234,13 +265,15 @@ $podcast = Podcast::factory()->create([
 ]);
 $admin->podcasts()->attach($podcast);
 foreach ([1, 2] as $n) {
-    $episode = Song::factory()->asEpisode()->create([
-        'podcast_id' => $podcast->id,
-        'title' => "Parity Episode $n",
-        'episode_guid' => "parity-episode-$n",
-        'path' => "http://127.0.0.1:8401/episode-$n.mp3",
-        'created_at' => now()->subDays(3 - $n),
-    ]);
+    $episode = Song::factory()
+        ->asEpisode()
+        ->create([
+            'podcast_id' => $podcast->id,
+            'title' => "Parity Episode $n",
+            'episode_guid' => "parity-episode-$n",
+            'path' => "http://127.0.0.1:8401/episode-$n.mp3",
+            'created_at' => now()->subDays(3 - $n),
+        ]);
     $m["episode.$n"] = $episode->id;
 }
 $m['podcast.subscribed'] = $podcast->id;
@@ -251,13 +284,38 @@ $m['podcast.unsubscribed'] = Podcast::factory()->create([
 ])->id;
 
 $m['radio.admin_public'] = RadioStation::factory()->create([
-    'user_id' => $admin->id, 'name' => 'Parity FM', 'url' => 'http://127.0.0.1:8402/stream', 'is_public' => true,
+    'user_id' => $admin->id,
+    'name' => 'Parity FM',
+    'url' => 'http://127.0.0.1:8402/stream',
+    'is_public' => true,
 ])->id;
 $m['radio.alice_private'] = RadioStation::factory()->create([
-    'user_id' => $users['alice']->id, 'name' => 'Alice Radio', 'url' => 'http://127.0.0.1:8402/alice', 'is_public' => false,
+    'user_id' => $users['alice']->id,
+    'name' => 'Alice Radio',
+    'url' => 'http://127.0.0.1:8402/alice',
+    'is_public' => false,
 ])->id;
 
 $m['theme.admin'] = Theme::factory()->create(['user_id' => $admin->id, 'name' => 'Parity Theme'])->id;
+
+// A song embed. The payload route takes encrypted options; the stream ignores options it cannot decrypt, so
+// its signed URL uses "default" to keep the path URL-safe. The signature is for APP_URL and has no expiry.
+$embed = Embed::query()->create([
+    'embeddable_type' => EmbeddableType::PLAYABLE,
+    'embeddable_id' => $m['song.file.full'],
+    'user_id' => $admin->id,
+]);
+$m['embed.song'] = $embed->id;
+$m['embed.options'] = EmbedOptions::make()->encrypt();
+parse_str(
+    (string) parse_url(URL::signedRoute('embeds.stream', [
+        'embed' => $embed->id,
+        'song' => $m['song.file.full'],
+        'options' => 'default',
+    ]), PHP_URL_QUERY),
+    $signed,
+);
+$m['embed.stream_signature'] = $signed['signature'];
 
 QueueState::query()->create([
     'user_id' => $admin->id,
