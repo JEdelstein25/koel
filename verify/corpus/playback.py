@@ -1,18 +1,243 @@
-"""Section #5 starter: streaming, ranges and downloads. #33 adds redirects, transcodes and signed URLs."""
+"""Section #5 (#33): audio responses. Streams and downloads compare byte for byte (status, BYTE_HEADERS, length and
+SHA-256) on full files and every kind of Range request; transcodes and previews compare with ffprobe, because
+ffmpeg output is not byte-stable, and must also be AAC at the target bit rate (within 10%) and at most 48 kHz;
+redirects compare Location's scheme, host and path plus the names of its query parameters, not the presigned
+signature; signed URLs are issued by one backend and played on the other (`cross/...`), and a tampered or expired
+signature must be rejected by both."""
 
-from parity import Case
+import hashlib
+import hmac
+import subprocess
+import time
+import urllib.parse
+
+from parity import LEGACY, STATE, Case, probe, read_env_value
 
 PLAY = "/play/{{song.file.full}}"
+FLAC = "/play/{{song.file.full-vorbis-comments}}"
 AUDIO = {"t": "{{audio.admin}}"}
+NO_DEBUG = {"APP_DEBUG": "false"}
+# A transcode writes a transcodes row and a file; restoring before each side makes each backend transcode itself.
+TRANSCODES = {"transcodes": ["id", "location", "hash", "file_size"]}
+S3_ENV = {"AWS_ACCESS_KEY_ID": "koel", "AWS_SECRET_ACCESS_KEY": "koel-secret", "AWS_REGION": "us-east-1",
+          "AWS_BUCKET": "koel", "AWS_ENDPOINT": "http://127.0.0.1:9000", "AWS_USE_PATH_STYLE_ENDPOINT": "true"}
+# The fixtures in tests/songs are mono at 48 kb/s or less, which ffmpeg's AAC encoder turns into about 64 kb/s at
+# any target, so the bit rate and sample rate cases transcode a generated 96 kHz stereo FLAC of pink noise
+# (deterministic, 10 s, 2.4 MB) instead: the FLAC song points at it for the case.
+HIRES = STATE / "fixtures" / "hires-96k-stereo.flac"
+if not HIRES.exists():
+    HIRES.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                    "anoisesrc=color=pink:sample_rate=96000:duration=10:seed=1:amplitude=0.5", "-ac", "2",
+                    "-c:a", "flac", "-y", str(HIRES)], check=True)
+ON_HIRES = [f"UPDATE songs SET path = '{HIRES}' WHERE id = '{{{{song.file.full-vorbis-comments}}}}'"]
+ON_S3 = ["UPDATE songs SET storage = 's3', path = 's3://koel/parity/full.mp3' WHERE id = '{{song.file.full}}'"]
+
+
+# ------------------------------------------------------------------------------------------------ checks
+
+def aac(kbps: int, max_seconds: float | None = None, at_most: bool = False):
+    """Both sides answer 200 with AAC at kbps (within 10%, or at most 10% above it for the mono fixtures, which
+    never reach it), at most 48 kHz, and no longer than max_seconds."""
+    def check(a, b) -> list[str]:
+        problems = []
+        for side, res in (("A", a), ("B", b)):
+            if res.status != 200:
+                problems.append(f"{side} answered {res.status}, not a transcode")
+                continue
+            p = probe(res.body)
+            if p["codec"] != "aac":
+                problems.append(f"{side} codec {p['codec']}, expected aac")
+            if p["bit_rate"] - kbps * 1000 > kbps * 100 or (not at_most and kbps * 1000 - p["bit_rate"] > kbps * 100):
+                problems.append(f"{side} bit rate {p['bit_rate']}, expected {kbps}k within 10%")
+            if not 0 < p["sample_rate"] <= 48000:
+                problems.append(f"{side} sample rate {p['sample_rate']}, expected at most 48 kHz")
+            if max_seconds is not None and p["duration"] > max_seconds + 0.05:
+                problems.append(f"{side} lasts {p['duration']} s, expected at most {max_seconds} s")
+        return problems
+    return check
+
+
+def partial(first: int, last: int):
+    """A Range request on output that differs per transcode: both sides send those bytes of their own file."""
+    def check(a, b) -> list[str]:
+        problems = []
+        for side, res in (("A", a), ("B", b)):
+            if not (res.header("content-range") or "").startswith(f"bytes {first}-{last}/") \
+                    or len(res.body) != last - first + 1:
+                problems.append(f"{side}: Content-Range {res.header('content-range')}, {len(res.body)} bytes")
+        return problems
+    return check
+
+
+def same_query_names(a, b) -> list[str]:
+    """Presigned redirects: the same query parameter names (algorithm, credential, expiry, signature)."""
+    def names(res):
+        return sorted(k for k, _ in urllib.parse.parse_qsl(urllib.parse.urlsplit(res.header("location") or "").query))
+    return [] if names(a) == names(b) and names(a) else [f"Location query: A {names(a)}, B {names(b)}"]
+
+
+# ------------------------------------------------------------------------------------------------ signed URLs
+
+def relative(url: str) -> str:
+    u = urllib.parse.urlsplit(url)
+    return f"{u.path}?{u.query}"
+
+
+def play_url(res) -> str:
+    return relative(res.json()["url"])
+
+
+def embed_url(res) -> str:
+    return relative(res.json()["embed"]["embeddable"]["embed_stream_url"])
+
+
+def resign(url: str, *, expires: int | None = None, absolute: bool = False) -> str:
+    """Re-signs a URL as Laravel's URL::temporarySignedRoute does (HMAC-SHA256 with the raw APP_KEY over the URL
+    without its signature, relative or with APP_URL), with another expiry; parameter order stays."""
+    u = urllib.parse.urlsplit(url)
+    pairs = [p for p in u.query.split("&") if p and not p.startswith("signature=")]
+    if expires is not None:
+        pairs = [f"expires={expires}" if p.startswith("expires=") else p for p in pairs]
+    unsigned = f"{u.path}?{'&'.join(pairs)}"
+    key = read_env_value(LEGACY / ".env", "APP_KEY")
+    signature = hmac.new(key.encode(), (("http://parity.koel.test" if absolute else "") + unsigned).encode(),
+                         hashlib.sha256).hexdigest()
+    return f"{unsigned}&signature={signature}"
+
+
+def expired(how):
+    return lambda res: resign(how(res), expires=int(time.time()) - 60, absolute=how is embed_url)
+
+
+def tampered(how):
+    def change(res):
+        url = how(res)
+        return url[:-1] + ("0" if url[-1] != "0" else "1")
+    return change
+
+
+def issued_by_other(path: str, how=play_url, auth: str | None = "admin") -> list[Case]:
+    """A step that asks the other side's backend for a signed URL and saves it as {{url}}."""
+    return [Case(path, auth=auth, on="other", expect=200, save={"url": how})]
+
+
+SONG_PLAY_URL = "/api/songs/{{song.file.full}}/play-url"
+EMBED = "/api/embeds/{{embed.song}}/{{embed.options}}"
+EMBED_PREVIEW = "/api/embeds/{{embed.song}}/{{embed.preview_options}}"
 
 CASES = [
+    # ---------------------------------------------------------------- local streams, byte for byte
     Case(PLAY, query=AUDIO, compare="bytes", name="stream whole file"),
+    Case(PLAY, method="HEAD", query=AUDIO, compare="bytes", name="stream HEAD"),
     Case(PLAY, query=AUDIO, headers={"Range": "bytes=0-1"}, compare="bytes", name="stream Safari probe range"),
     Case(PLAY, query=AUDIO, headers={"Range": "bytes=1000-2999"}, compare="bytes", name="stream mid range"),
-    Case(PLAY, query=AUDIO, headers={"Range": "bytes=99999999-"}, compare="bytes", name="stream range past end"),
-    Case(PLAY, auth=None, compare="status", name="stream without a token"),
+    Case(PLAY, query=AUDIO, headers={"Range": "bytes=70000-"}, compare="bytes", name="stream open-ended range"),
+    Case(PLAY, query=AUDIO, headers={"Range": "bytes=-500"}, compare="bytes", name="stream suffix range"),
+    # PHP (Symfony's BinaryFileResponse) answers 416 with Content-Length 0 only for a bounded range past the end; an
+    # open-ended one, a reversed one and several ranges get the whole file with 200.
+    Case(PLAY, query=AUDIO, headers={"Range": "bytes=99999999-99999999"}, compare="bytes", expect=416,
+         name="stream range past end"),
+    Case(PLAY, query=AUDIO, headers={"Range": "bytes=99999999-"}, compare="bytes", expect=200,
+         name="stream open-ended range past end"),
+    Case(PLAY, query=AUDIO, headers={"Range": "bytes=5-2"}, compare="bytes", expect=200, name="stream reversed range"),
+    Case(PLAY, query=AUDIO, headers={"Range": "bytes=0-1,5-6"}, compare="bytes", expect=200,
+         name="stream multiple ranges"),
+    Case(PLAY, query=AUDIO, headers={"Range": "items=0-1"}, compare="bytes", expect=200, name="stream other range unit"),
+    Case(PLAY, query={"t": "{{audio.alice}}"}, auth=None, compare="bytes", name="stream as another user"),
+    Case(PLAY, query={"t": "{{audio.carol}}"}, auth=None, env=NO_DEBUG, name="stream another organization's song"),
+    Case(FLAC, query={**AUDIO, "lossless[]": "flac"}, compare="bytes", name="stream FLAC to a client that plays it"),
+    Case("/play/{{song.file.back-in-black}}", query=AUDIO, compare="bytes", name="stream Ogg Vorbis"),
+    Case(PLAY, auth=None, env=NO_DEBUG, expect=401, name="stream without a token"),
+    Case(PLAY, query={"t": "1|wrong"}, auth=None, env=NO_DEBUG, expect=401, name="stream with a wrong token"),
     Case(PLAY, query={"t": "{{token.admin}}"}, compare="status", name="stream with an api token"),
+    Case("/play/01a2366f-0000-7000-8000-000000000000", query=AUDIO, env=NO_DEBUG, name="stream an unknown song"),
+    # Episode URLs point at loopback, which koel refuses to fetch or redirect to: PHP answers 500.
+    Case("/play/{{episode.1}}", query=AUDIO, compare="status", name="stream an episode on an unsafe host"),
+
+    # ---------------------------------------------------------------- downloads
     Case("/download/songs", query={"songs[]": "{{song.file.full}}", **AUDIO}, compare="bytes",
          name="download one song"),
-    Case("/play/{{song.file.full}}/1/128", query=AUDIO, compare="probe", name="transcode to 128k"),
+    Case("/download/songs", query={"songs[]": "{{song.file.full-vorbis-comments}}", **AUDIO}, compare="bytes",
+         name="download FLAC"),
+    Case("/download/songs", query={"songs[]": "{{song.file.full}}", **AUDIO}, headers={"Range": "bytes=0-1"},
+         compare="bytes", name="download range"),
+    Case("/download/songs", query={"songs[]": "{{song.file.full}}"}, auth=None, env=NO_DEBUG, expect=401,
+         name="download without a token"),
+    Case("/download/songs", query={"songs[]": "{{song.file.full}}", "t": "{{audio.carol}}"}, auth=None,
+         env=NO_DEBUG, name="download another organization's song"),
+
+    # ---------------------------------------------------------------- transcodes (ffprobe)
+    Case(FLAC, query=AUDIO, compare="probe", rows=TRANSCODES, check=aac(128, at_most=True), name="transcode FLAC"),
+    Case(FLAC, query=AUDIO, compare="probe", rows=TRANSCODES, check=aac(128), sql=ON_HIRES,
+         name="transcode hi-res FLAC"),
+    Case(FLAC, query=AUDIO, compare="probe", rows=TRANSCODES, check=aac(256), sql=ON_HIRES,
+         env={"TRANSCODE_BIT_RATE": "256"}, name="transcode hi-res FLAC at 256k"),
+    Case(FLAC, query={**AUDIO, "lossless[]": "flac"}, compare="bytes", sql=ON_HIRES,
+         name="stream hi-res FLAC to a client that plays it"),
+    Case(f"{PLAY}/1", query=AUDIO, compare="probe", rows=TRANSCODES, check=aac(128, at_most=True),
+         name="transcode to 128k"),
+    Case(f"{PLAY}/1/320", query=AUDIO, compare="probe", rows=TRANSCODES, check=aac(128, at_most=True),
+         name="transcode ignores the bit rate in the path"),
+    Case(f"{FLAC}/1", query={"t": "{{audio.alice}}"}, auth=None, compare="probe", rows=TRANSCODES, check=aac(64),
+         sql=ON_HIRES,
+         steps=[Case("/api/me/preferences", method="PATCH", auth="alice", expect=204,
+                     json={"key": "transcode_quality", "value": 64})],
+         name="transcode at the user's quality"),
+    Case(f"{PLAY}/1", query=AUDIO, headers={"Range": "bytes=0-1"}, compare="status", write=True, check=partial(0, 1),
+         name="transcode range"),
+
+    # ---------------------------------------------------------------- signed URLs, across backends
+    Case("{{url}}", auth=None, compare="bytes", steps=issued_by_other(SONG_PLAY_URL),
+         name="cross/play URL issued by the other backend"),
+    Case("{{url}}", auth=None, compare="bytes", headers={"Range": "bytes=0-1"}, steps=issued_by_other(SONG_PLAY_URL),
+         name="cross/play URL with a range"),
+    Case("{{url}}&time=5", auth=None, compare="bytes", steps=issued_by_other(SONG_PLAY_URL),
+         name="cross/play URL with a start time, which the signature ignores"),
+    Case("{{url}}", auth=None, compare="probe", rows=TRANSCODES, check=aac(128, at_most=True), write=True,
+         steps=issued_by_other("/api/songs/{{song.file.full}}/play-url?transcode=1"),
+         name="cross/transcoding play URL"),
+    Case("{{url}}", auth=None, compare="bytes",
+         steps=issued_by_other("/api/songs/{{song.file.full-vorbis-comments}}/play-url?lossless[]=flac"),
+         name="cross/lossless play URL"),
+    Case("{{url}}", auth=None, compare="bytes", steps=issued_by_other("/api/songs/{{song.file.full}}/download-url"),
+         name="cross/download URL issued by the other backend"),
+    Case("{{url}}", auth=None, env=NO_DEBUG, expect=401,
+         steps=issued_by_other(SONG_PLAY_URL, tampered(play_url)), name="cross/tampered play URL"),
+    Case("{{url}}", auth=None, env=NO_DEBUG, expect=401,
+         steps=issued_by_other(SONG_PLAY_URL, lambda res: play_url(res).replace("/play/", "/play/0", 1)),
+         name="cross/play URL signed for another song"),
+    Case("{{url}}", auth=None, env=NO_DEBUG, expect=401, steps=issued_by_other(SONG_PLAY_URL, expired(play_url)),
+         name="cross/expired play URL"),
+    Case("{{url}}", auth=None, compare="bytes", expect=200,
+         steps=issued_by_other(SONG_PLAY_URL, lambda res: resign(play_url(res), expires=int(time.time()) + 600)),
+         name="control/play URL re-signed by the harness"),
+    Case("{{url}}", auth=None, env=NO_DEBUG, expect=401,
+         steps=issued_by_other("/api/songs/{{song.file.full}}/download-url", expired(play_url)),
+         name="cross/expired download URL"),
+
+    # ---------------------------------------------------------------- embeds and previews
+    Case("/embeds/{{embed.song}}/stream/{{song.file.full}}/default", query={"signature": "{{embed.stream_signature}}"},
+         auth=None, compare="bytes", name="embed stream"),
+    Case("{{url}}", auth=None, compare="bytes", steps=issued_by_other(EMBED, embed_url, auth=None),
+         name="cross/embed stream URL issued by the other backend"),
+    Case("{{url}}", auth=None, compare="bytes", headers={"Range": "bytes=0-1"},
+         steps=issued_by_other(EMBED, embed_url, auth=None), name="cross/embed stream with a range"),
+    # Preview mode needs Plus: Community streams the whole song, Plus the 30-second preview the seed made.
+    Case("{{url}}", auth=None, compare="bytes", plus=False, steps=issued_by_other(EMBED_PREVIEW, embed_url, auth=None),
+         name="cross/embed preview stream in Community"),
+    Case("{{url}}", auth=None, compare="bytes", plus=True, check=aac(64, max_seconds=30, at_most=True),
+         steps=issued_by_other(EMBED_PREVIEW, embed_url, auth=None), name="cross/embed preview stream"),
+    Case("{{url}}", auth=None, env=NO_DEBUG, expect=403, steps=issued_by_other(EMBED, tampered(embed_url), auth=None),
+         name="cross/tampered embed stream URL"),
+    Case("{{url}}", auth=None, env=NO_DEBUG, expect=403, steps=issued_by_other(EMBED, expired(embed_url), auth=None),
+         name="cross/expired embed stream URL"),
+
+    # ---------------------------------------------------------------- redirects
+    # A song on S3 redirects to a presigned URL (versitygw's endpoint; nothing is fetched). Plus only: Community
+    # refuses the storage.
+    Case(PLAY, query=AUDIO, plus=True, sql=ON_S3, env=S3_ENV, location="path", expect=302,
+         # the presigned query in the redirect page's HTML-escaped URLs (Location keeps it, for the check)
+         scrub=[r"\?X-Amz-[^'\"<\s]*&amp;[^'\"<\s]*"], check=same_query_names, name="redirect to S3"),
+    Case(PLAY, query=AUDIO, plus=False, sql=ON_S3, env={**S3_ENV, **NO_DEBUG}, name="S3 song in Community"),
 ]

@@ -113,6 +113,7 @@ class Case:
     write: bool | None = None  # restore the snapshot before each side; defaults to method not GET/HEAD
     plus: bool | None = None  # run only with (True) or without (False) --plus
     env: dict[str, str] | None = None  # extra environment for both apps; they restart with it, after other cases
+    sql: list[str] = dataclasses.field(default_factory=list)  # run on the restored database before each side (a write)
     known_diff: str = ""  # an approved difference: reported as KNOWN, not as a failure
     approved: Callable[["Response", "Response"], list[str]] | None = None  # with known_diff: what B must do instead
     check: Callable[["Response", "Response"], list[str]] | None = None  # extra problems to report
@@ -135,7 +136,8 @@ class Case:
     def is_write(self) -> bool:
         if self.write is not None:
             return self.write
-        return any(s.mail or s.is_write for s in self.steps) or self.method.upper() not in ("GET", "HEAD", "OPTIONS")
+        return bool(self.sql) or any(s.mail or s.is_write for s in self.steps) \
+            or self.method.upper() not in ("GET", "HEAD", "OPTIONS")
 
 
 def subsonic(endpoint: str, params: dict[str, Any] | None = None, *, user: str | None = "admin",
@@ -313,6 +315,9 @@ class Environment:
         self.state = STATE / f"{args.engine}-{self.mode}"
         self.state.mkdir(parents=True, exist_ok=True)
         self.storage = self.state / "storage"
+        # Transcodes and previews (koel's artifacts_path), kept with the storage so restores reset them with the
+        # transcodes table and neither side serves a file the other one transcoded.
+        self.artifacts = self.storage / "artifacts"
         self.media = self.state / "media"  # a copy of tests/songs, so uploads never touch the legacy worktree
         self.engine = Engine(args.engine, self.state)
         self.procs: list[tuple[str, subprocess.Popen]] = []
@@ -334,8 +339,8 @@ class Environment:
     def php_env(self) -> dict[str, str]:
         return {**os.environ, **self.engine.php_env(), **SHARED_ENV, "APP_URL": APP_URL, "APP_ENV": "local",
                 "IMAGE_STORAGE_DRIVER": "local", "IMAGE_STORAGE_DIR": self.image_dir(LEGACY / "public"),
-                "LARAVEL_STORAGE_PATH": str(self.storage), "MEDIA_PATH": str(self.media),
-                "PHP_CLI_SERVER_WORKERS": "4",
+                "ARTIFACTS_PATH": str(self.artifacts), "LARAVEL_STORAGE_PATH": str(self.storage),
+                "MEDIA_PATH": str(self.media), "PHP_CLI_SERVER_WORKERS": "4",
                 "KOEL_LEGACY_DIR": str(LEGACY), **({"PARITY_PLUS": "1"} if self.args.plus else {}),
                 **self.extra_env}
 
@@ -355,7 +360,7 @@ class Environment:
             log(f"seeding {self.args.engine} ({self.mode}) ...")
             shutil.rmtree(self.storage, ignore_errors=True)
             for d in ["framework/cache/data", "framework/sessions", "framework/views", "logs", "app/public/images",
-                      "search-indexes"]:
+                      "search-indexes", "artifacts"]:
                 (self.storage / d).mkdir(parents=True, exist_ok=True)
             shutil.rmtree(self.media, ignore_errors=True)
             shutil.copytree(LEGACY / "tests" / "songs", self.media)
@@ -390,6 +395,7 @@ class Environment:
         for live, snap in [(self.storage / "search-indexes", "storage.snapshot/search-indexes"),
                            (self.storage / "framework" / "cache", "storage.snapshot/framework/cache"),
                            (self.storage / "app" / "public" / "images", "storage.snapshot/app/public/images"),
+                           (self.artifacts, "storage.snapshot/artifacts"),
                            (self.media, "media.snapshot")]:
             shutil.rmtree(live, ignore_errors=True)
             shutil.copytree(self.state / snap, live)
@@ -426,7 +432,7 @@ class Environment:
     def _start_rust(self, label: str, port: int, upstream: int) -> None:
         env = {**os.environ, **self.engine.rust_env(), **SHARED_ENV, "APP_URL": APP_URL, "APP_KEY": self.app_key,
                "IMAGE_STORAGE_DRIVER": "local", "IMAGE_STORAGE_DIR": self.image_dir(REPO / "public"),
-               "SERVER_HOST": "127.0.0.1", "SERVER_PORT": str(port),
+               "ARTIFACTS_PATH": str(self.artifacts), "SERVER_HOST": "127.0.0.1", "SERVER_PORT": str(port),
                # The front door proxies every route it does not serve to this PHP instance (#65).
                "KOEL_LEGACY_URL": f"http://127.0.0.1:{upstream}",
                # Rust can't resolve the license yet (#192); its debug build takes the edition PHP is primed with.
@@ -1046,6 +1052,8 @@ def run_cases(env: Environment, ports: dict[str, int], cases: list[Case], args: 
                 if case.is_write or dirty:
                     env.restore()
                     dirty = False
+                for statement in case.sql:
+                    env.engine.execute(fill(statement, env.manifest))
                 res, path, step_problem = run_side(case, env, ports, side)
                 if side == "a":
                     result["path"] = path

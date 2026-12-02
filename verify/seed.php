@@ -38,6 +38,7 @@ use App\Repositories\FolderRepository;
 use App\Services\Image\ImageStorage;
 use App\Services\MediaBrowser;
 use App\Services\Subsonic\AuthenticationService;
+use App\Services\Transcoding\TranscodeStrategyFactory;
 use App\Services\UserService;
 use App\Values\EmbedOptions;
 use App\Values\License\LicenseStatus;
@@ -590,6 +591,16 @@ if ($plus) {
 
 $m['license'] ??= 'community';
 $m['plus.check'] = LicenseFacade::isPlus();
+
+// Section #5 (#33): embed options with preview mode (Plus keeps it; Community reads them as the defaults), with no
+// "/" so they fit in one path segment, and a 30-second preview of full.mp3 in ARTIFACTS_PATH, which the embed
+// stream serves for them. The array is what EmbedOptions::encrypt() keeps (non-defaults only); EmbedOptions itself
+// would drop preview here, where the license still reads as Community (see plus.check).
+do {
+    $m['embed.preview_options'] = encrypt(['preview' => true]);
+} while (str_contains($m['embed.preview_options'], '/'));
+$fullSong = Song::query()->findOrFail($m['song.file.full']);
+TranscodeStrategyFactory::make($fullSong->storage)->getPreviewLocation($fullSong);
 
 $m = array_filter($m, static fn ($value) => $value !== null);
 
