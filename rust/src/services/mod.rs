@@ -1,6 +1,7 @@
 //! Port of `app/Services`.
 
 pub mod integrations;
+pub mod license;
 pub mod network;
 pub mod personal_data;
 pub mod rich_text_sanitizer;

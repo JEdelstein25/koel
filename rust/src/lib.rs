@@ -14,6 +14,7 @@ pub mod mail;
 pub mod media;
 pub mod models;
 pub mod pipelines;
+pub mod policies;
 pub mod queries;
 pub mod repositories;
 pub mod routes;

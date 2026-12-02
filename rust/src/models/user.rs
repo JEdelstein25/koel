@@ -6,11 +6,13 @@ use laravel::model::{
 };
 use laravel::time::civil::DateTime;
 
+use crate::enums::Edition;
 use crate::helpers::{TestableIdentifier, Uuid};
 use crate::models::{
     AclPermission, AclRole, Later, ModelHasPermission, ModelHasRole, Organization, Passkey, Permission, Role, Theme,
     UserPreferences, now,
 };
+use crate::policies::UserPolicy;
 
 /// A row of `users` (app/Models/User.php).
 ///
@@ -118,6 +120,10 @@ impl User {
     }
 
     /// Makes `role` the user's only role (spatie's `syncRoles`).
+    ///
+    /// Like spatie's, it leaves PHP's `spatie.permission.cache` alone: that entry holds the
+    /// permissions and which role grants each, not who has which role, which PHP reads from
+    /// `model_has_roles` on every request.
     pub async fn sync_role(&self, role: Role) -> laravel::Result<()> {
         let role = AclRole::of(role).await?;
         self.roles().sync([role.id]).await?;
@@ -161,6 +167,23 @@ impl User {
             Some(result) => Ok(result),
             None => self.has_role(Role::Admin).await,
         }
+    }
+
+    /// The roles the user may give others in `edition`, lowest level first (PHP's
+    /// `getAssignableRoles()`): none unless they may manage users.
+    pub async fn assignable_roles(&self, edition: Edition) -> laravel::Result<Vec<Role>> {
+        if !UserPolicy::manage(self).await? {
+            return Ok(Vec::new());
+        }
+
+        let own = self.role().await?;
+        let mut roles: Vec<Role> = Role::all_available(edition)
+            .into_iter()
+            .filter(|role| own.can_manage(*role))
+            .collect();
+        roles.sort_by_key(|role| role.level());
+
+        Ok(roles)
     }
 
     pub async fn is_guest(&self) -> laravel::Result<bool> {

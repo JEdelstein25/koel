@@ -9,7 +9,9 @@ use std::str::FromStr;
 use laravel::model::{BelongsToMany, Changes, Draft, Hooks, MorphKey, join_row, model, morph};
 use laravel::time::civil::DateTime;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
+use crate::enums::Edition;
 use crate::models::{User, now};
 
 /// The guard every role and permission row belongs to.
@@ -71,6 +73,56 @@ impl Role {
 
     pub fn can_manage(self, other: Self) -> bool {
         self.level() >= other.level()
+    }
+
+    /// Whether `edition` offers the role: managers and guests are Plus-only.
+    pub fn available(self, edition: Edition) -> bool {
+        match self {
+            Role::Admin | Role::User => true,
+            Role::Manager | Role::Guest => edition.is_plus(),
+        }
+    }
+
+    /// Fails with PHP's `KoelPlusRequiredException` message when `edition` doesn't offer the role.
+    pub fn assert_available(self, edition: Edition) -> laravel::Result<()> {
+        if self.available(edition) {
+            Ok(())
+        } else {
+            Err(laravel::Error::msg("This feature is only available in Koel Plus."))
+        }
+    }
+
+    /// The roles `edition` offers, in declaration order (PHP's `allAvailable()`).
+    pub fn all_available(edition: Edition) -> Vec<Role> {
+        Role::ALL.into_iter().filter(|role| role.available(edition)).collect()
+    }
+
+    pub fn description(self, edition: Edition) -> &'static str {
+        let community = edition.is_community();
+
+        match self {
+            Role::Admin => "Admins can manage everything.",
+            Role::Manager if community => {
+                "Managers can manage users, upload musics, and perform other management tasks."
+            }
+            Role::Manager => "Managers can manage users and perform other management tasks.",
+            Role::User if community => "Users can play music and manage their own playlists.",
+            Role::User => "Users can upload and manage their own music.",
+            Role::Guest => {
+                "Guests can only play music shared by others; they cannot upload or manage their own library."
+            }
+        }
+    }
+
+    /// PHP's `toArray()`.
+    pub fn to_array(self, edition: Edition) -> Value {
+        json!({
+            "id": self.as_str(),
+            "label": self.label(),
+            "level": self.level(),
+            "is_default": self == Role::default_role(),
+            "description": self.description(edition),
+        })
     }
 }
 
