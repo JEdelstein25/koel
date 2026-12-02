@@ -9,6 +9,7 @@ in against a fake OpenID Connect provider that parity.py starts (OIDC_ENV).
 
 import base64
 import hashlib
+import re
 
 from corpus._auth import Authenticator, bearer, location_param, mail, totp
 from parity import MAIL_ENV, OIDC_ENV, Case, Response, oidc_code
@@ -125,6 +126,19 @@ def foreign_one_time_token_approved(a: Response, b: Response) -> list[str]:
     return problems
 
 
+def foreign_two_factor_login_token_approved(a: Response, b: Response) -> list[str]:
+    """#177's approved difference: PHP answers a two-factor login token Rust issued as unknown (B), and issues no token,
+    while Rust hands a token PHP issued to PHP, which finishes the login (A), as the SSO sign-ins still need."""
+    problems = []
+    if b.status != 401 or b.json() != {"message": "Invalid credentials"}:
+        problems.append(f"B answered {b.status} {b.body[:200]!r}, not PHP's unknown login token 401")
+    if a.status != 200 or not a.json().get("token"):
+        problems.append(f"A answered {a.status} {a.body[:200]!r}: Rust didn't finish PHP's challenge")
+    if len(b.rows["personal_access_tokens"]) != len(a.rows["personal_access_tokens"]) - 2:
+        problems.append("B issued a token, or A didn't issue its two")
+    return problems
+
+
 CASES = [
     # ---------------------------------------------------------------- log in with a password (POST /api/me)
     Case("/api/me", method="POST", auth=None, json=ADMIN, name="log in", expect=200, ignore=LOGIN,
@@ -156,9 +170,9 @@ CASES = [
                 Case("/api/me/two-factor-challenge", method="POST", auth=None, expect=200,
                      json={"login_token": "{{login_token}}", "code": "{{recovery_code.erin}}"}),
                 login(ERIN, save={"login_token": "login_token"})],
-         json={"login_token": "{{login_token}}", "code": "{{recovery_code.erin}}"}),
+         json={"login_token": "{{login_token}}", "code": "{{recovery_code.erin}}"}, env=NO_DEBUG),
     Case("/api/me/two-factor-challenge", method="POST", auth=None, name="two-factor challenge with a wrong code", expect=401,
-         steps=erin_challenge(), json={"login_token": "{{login_token}}", "code": "000000"}),
+         steps=erin_challenge(), json={"login_token": "{{login_token}}", "code": "000000"}, env=NO_DEBUG),
     Case("/api/me/two-factor-challenge", method="POST", auth=None, name="two-factor challenge with an unknown token", expect=401,
          json={"login_token": "unknown", "code": "000000"}),
     Case("/api/me/two-factor-challenge", method="POST", auth=None, name="two-factor challenge without fields", expect=422,
@@ -287,7 +301,8 @@ CASES = [
     # ---------------------------------------------------------------- two-factor management
     Case("/api/me/two-factor", method="POST", auth="alice", name="enroll in two-factor", expect=200,
          scrub=[r"secret=[A-Z2-7]+"], rows=ROWS),
-    Case("/api/me/two-factor", method="POST", auth="erin", name="enroll in two-factor when already on", expect=422),
+    Case("/api/me/two-factor", method="POST", auth="erin", name="enroll in two-factor when already on", expect=422,
+         env=NO_DEBUG),
     Case("/api/me/two-factor/confirm", method="POST", auth="alice", name="confirm two-factor", expect=200,
          steps=[Case("/api/me/two-factor", method="POST", auth="alice", expect=200,
                      save={"secret": lambda r: r.json()["provisioning_uri"].split("secret=")[1].split("&")[0]})],
@@ -309,6 +324,18 @@ CASES = [
          name="regenerate recovery codes with a wrong code", expect=422, json={"code": "000000"}),
     Case("/api/me/two-factor/recovery-codes", method="POST", auth="alice",
          name="regenerate recovery codes without two-factor", expect=422, json={"code": "000000"}),
+    Case("/api/me/two-factor/confirm", method="POST", auth="alice", name="confirm two-factor with a number code",
+         expect=422, json={"code": 123456}),
+    Case("/api/me/two-factor", method="DELETE", auth="erin", name="disable two-factor with a form body", expect=204,
+         form={"code": "{{recovery_code.erin}}"}, rows=ROWS),
+    Case("/api/me/two-factor", method="PUT", auth="erin", name="two-factor, other methods (PHP's 405)", expect=405,
+         json={}, env=NO_DEBUG),
+    Case("/api/me/two-factor/recovery-codes", method="GET", auth="erin",
+         name="two-factor recovery codes, other methods (PHP's 404)", expect=404, env=NO_DEBUG),
+    Case("/api/me/two-factor-challenge", method="GET", auth=None, name="two-factor challenge, other methods (PHP's 404)",
+         expect=404, env=NO_DEBUG),
+    Case("/api/me/two-factor-challenge", method="POST", auth=None, name="two-factor challenge with number fields",
+         expect=422, json={"login_token": 123, "code": 123456}),
 
     # ---------------------------------------------------------------- passkeys
     Case("/api/me/passkey-login-options", auth=None, name="passkey login options", expect=200, write=True,
@@ -535,6 +562,15 @@ CASES = [
          query={"code": oidc_code({"sub": "parity-sso-erin", "email": "erin@parity.test", "email_verified": True,
                                    "name": "Erin"}), "state": "{{state}}"},
          scrub=[r'"login_token":"[^"]+"'], rows=ROWS),
+    Case("/api/me/two-factor-challenge", method="POST", auth=None, env=OIDC_ENV, plus=True,
+         name="two-factor challenge after an OIDC callback", expect=200,
+         steps=[Case("/auth/oidc/redirect", auth=None, expect=302, save={"state": location_param("state")}),
+                Case("/auth/oidc/callback", auth=None, expect=200,
+                     query={"code": oidc_code({"sub": "parity-sso-erin", "email": "erin@parity.test",
+                                               "email_verified": True, "name": "Erin"}), "state": "{{state}}"},
+                     save={"login_token": lambda r: re.search(r'"login_token":"([^"]+)"', r.body.decode())[1]})],
+         json=lambda v: {"login_token": v["login_token"], "code": totp(v["totp_secret.erin"])}, ignore=LOGIN,
+         rows={"personal_access_tokens": TOKENS}),
     Case("/auth/oidc/callback", auth=None, env=OIDC_ENV, plus=True, write=True, name="OIDC callback for a pending invitee", expect=200,
          steps=[Case("/auth/oidc/redirect", auth=None, expect=302, save={"state": location_param("state")})],
          query={"code": oidc_code({"sub": "parity-sso-pat", "email": "pat@parity.test", "email_verified": True,
@@ -570,7 +606,10 @@ CASES = [
     Case("/api/me/two-factor-challenge", method="POST", auth=None,
          name="cross/two-factor challenge started on one backend finishes on the other", expect=200, steps=erin_challenge(),
          json=lambda v: {"login_token": v["login_token"], "code": totp(v["totp_secret.erin"])}, on="other",
-         ignore=LOGIN),
+         ignore=LOGIN, rows={"personal_access_tokens": TOKENS}, env=NO_DEBUG,
+         known_diff="two-factor login tokens live in the issuing backend's cache, so PHP doesn't know Rust's; Rust "
+                    "hands a token it doesn't know to PHP, which still issues them for SSO (section #2's decision "
+                    "on #177)", approved=foreign_two_factor_login_token_approved),
     Case("/api/me", method="POST", auth=None, name="cross/password changed on one backend logs in on the other", expect=200,
          steps=[Case("/api/me/password", method="PUT", auth="alice", expect=204,
                      json={"current_password": "{{password.others}}", "new_password": NEW_PASSWORD})],

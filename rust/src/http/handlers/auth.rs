@@ -26,21 +26,17 @@ pub struct Login {
     password: String,
 }
 
-/// `POST api/me` (`auth.login`): a composite token for the right email and password.
-///
-/// Until the two-factor challenge moves to Rust (#177), a user with two-factor on is signed in by
-/// PHP, which keeps the login token in its own cache where its challenge route finds it.
+/// `POST api/me` (`auth.login`): a composite token for the right email and password, or for a
+/// user with two-factor on, a login token for the challenge (`two_factor::challenge`).
 pub async fn login(request: Request) -> laravel::Result<Response> {
     let input: Login = request.validate().await?;
 
     let Some(user) = auth::authenticate(&input.email, &input.password).await? else {
         laravel::abort!(401, "Invalid credentials");
     };
-    if user.has_two_factor_enabled() {
-        return Ok(crate::http::proxy::forward(request).await);
-    }
-
-    Ok(composite_token_response(&auth::log_user_in(&user).await?))
+    Ok(crate::http::php_json(
+        &auth::log_user_in_or_start_two_factor_challenge(&user).await?,
+    ))
 }
 
 #[laravel::input]

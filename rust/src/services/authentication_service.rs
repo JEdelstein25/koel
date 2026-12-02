@@ -22,14 +22,17 @@ use sha2::Sha256;
 use crate::mail::users::{PASSWORD_RESET_EXPIRES_IN_MINUTES, ResetPassword};
 use crate::models::User;
 use crate::repositories::users;
-use crate::services::security_notice_service;
 use crate::services::token_manager::{self, CompositeToken};
+use crate::services::{security_notice_service, two_factor_authenticator};
 
 /// How long a one-time token works (PHP: `60 * 10`).
 const ONE_TIME_TOKEN_TTL: SignedDuration = SignedDuration::from_secs(600);
 
 /// The least time the password broker takes, PHP's `auth.timebox_duration` default.
 const BROKER_TIMEBOX: Duration = Duration::from_millis(200);
+
+/// How long a two-factor login token works (PHP: `60 * 5`).
+const TWO_FACTOR_LOGIN_TOKEN_TTL: SignedDuration = SignedDuration::from_secs(300);
 
 /// The user with this email and password, or `None`, as PHP's `authenticate` throws
 /// `InvalidCredentialsException`. A hash made with other bcrypt rounds is made again with the
@@ -84,6 +87,58 @@ pub async fn login_via_one_time_token(token: &str) -> laravel::Result<Option<Com
     };
 
     log_user_in(&user).await.map(Some)
+}
+
+/// The response of a login that may need the two-factor challenge (PHP's
+/// `logUserInOrStartTwoFactorChallenge`): `{two_factor, login_token}` for a user with two-factor
+/// on, otherwise a composite token.
+pub async fn log_user_in_or_start_two_factor_challenge(user: &User) -> laravel::Result<serde_json::Value> {
+    if user.has_two_factor_enabled() {
+        return Ok(serde_json::json!({
+            "two_factor": true,
+            "login_token": generate_two_factor_login_token(user).await?,
+        }));
+    }
+
+    Ok(serde_json::json!(log_user_in(user).await?))
+}
+
+/// A token that lets the user finish signing in with a two-factor code within five minutes
+/// (PHP's `Str::random(32)`).
+pub async fn generate_two_factor_login_token(user: &User) -> laravel::Result<String> {
+    let token = laravel::str::random(32);
+    cache::put(&two_factor_login_token_key(&token), user.id, TWO_FACTOR_LOGIN_TOKEN_TTL).await?;
+
+    Ok(token)
+}
+
+/// The user a two-factor login token this backend issued names, or `None` when it is unknown or
+/// expired. The model's 404 when the user is gone, as PHP's `getOne`.
+pub async fn two_factor_login_user(login_token: &str) -> laravel::Result<Option<User>> {
+    let Some(user_id) = cache::get::<i64>(&two_factor_login_token_key(login_token)).await? else {
+        return Ok(None);
+    };
+    let Some(user) = User::find(user_id).await? else {
+        laravel::abort!(404, "No query results for model [App\\Models\\User] {user_id}");
+    };
+
+    Ok(Some(user))
+}
+
+/// Finishes a two-factor login (PHP's `loginViaTwoFactorChallenge`): `None` for a wrong code,
+/// which keeps the login token for another try; otherwise the token is used up and the user gets a
+/// composite token.
+pub async fn login_via_two_factor_challenge(
+    login_token: &str,
+    user: &mut User,
+    code: &str,
+) -> laravel::Result<Option<CompositeToken>> {
+    if !two_factor_authenticator::verify(user, code).await? {
+        return Ok(None);
+    }
+    cache::forget(&two_factor_login_token_key(login_token)).await?;
+
+    log_user_in(user).await.map(Some)
 }
 
 /// Sets the user's password and tells them by mail (PHP's `UserService::changePassword`).
@@ -210,4 +265,8 @@ async fn wait_out_timebox(started: Instant) {
 
 fn one_time_token_key(token: &str) -> String {
     format!("koel.one-time-token.{token}")
+}
+
+fn two_factor_login_token_key(token: &str) -> String {
+    format!("koel.two-factor-login-token.{token}")
 }

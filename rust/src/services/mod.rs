@@ -39,4 +39,5 @@ pub mod streamer;
 pub mod subsonic_auth;
 pub mod theme_service;
 pub mod token_manager;
+pub mod two_factor_authenticator;
 pub mod user_service;

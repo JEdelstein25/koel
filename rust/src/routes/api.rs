@@ -8,7 +8,7 @@ use crate::http::handlers::{
     ai_settings, albums, artist_events, artists, auth, broadcasting, email_change, embed, favorites, genres,
     hidden_songs, interactions, lastfm, library_statistics, listenbrainz, media_browser, object_storage,
     playlist_folders, playlists, profile, queue, ratings, scrobble, song_urls, song_waveform, songs, subsonic_api_key,
-    themes, youtube,
+    themes, two_factor, youtube,
 };
 use crate::http::middleware::{disabled_in_demo, embeds_enabled, embeds_throttle, requires_plus, strict_throttle};
 use crate::http::proxy::php_unless_song_uuid;
@@ -19,6 +19,7 @@ pub fn routes(route: &mut Router, config: &Config) {
     route.middleware(strict_throttle()).group(|route| {
         route.post("/me", auth::login);
         route.post("/me/otp", auth::login_with_one_time_token);
+        route.post("/me/two-factor-challenge", two_factor::challenge);
         route.delete("/me", auth::logout);
         route
             .post("/forgot-password", auth::forgot_password)
@@ -53,6 +54,16 @@ pub fn routes(route: &mut Router, config: &Config) {
             .put("/me", profile::update)
             .middleware(disabled_in_demo(204, true));
         route.patch("/me/preferences", profile::update_preference);
+        route
+            .post("/me/two-factor", two_factor::enroll)
+            .middleware(disabled_in_demo(403, true));
+        route
+            .post("/me/two-factor/confirm", two_factor::confirm)
+            .middleware(disabled_in_demo(403, true));
+        route
+            .post("/me/two-factor/recovery-codes", two_factor::regenerate_recovery_codes)
+            .middleware(disabled_in_demo(403, true));
+        route.delete("/me/two-factor", two_factor::disable);
 
         // Section #3's browsing and editing routes.
         route.get("/albums", albums::index);

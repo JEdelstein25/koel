@@ -30,6 +30,8 @@ laravel-rust = { version = "=0.1.4", default-features = false, features = ["data
 axum = { version = "=0.8.9", default-features = false }
 lettre = { version = "=0.11.24", default-features = false, features = ["smtp-transport", "tokio1", "tokio1-rustls", "ring", "rustls-platform-verifier", "hostname"] }
 futures-util = "=0.3.34"
+# The CSPRNG and constant-time comparison Laravel Rust already builds, for TOTP secrets and codes.
+getrandom = "=0.4.3"
 lofty = "=0.25.5"
 # PHP's `File::mimeType` is finfo, libmagic with its own copy of the magic database; the system
 # libmagic (libmagic-dev to build, libmagic1 to run) types audio files the same.
@@ -46,6 +48,7 @@ serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"
 sha1 = "=0.11.0"
 sha2 = "=0.11.3"
+subtle = "=2.6.1"
 tokio = { version = "=1.54.1", features = ["fs", "io-util", "macros", "net", "rt", "time"] }
 tracing = "=0.1.44"
 tracing-subscriber = { version = "=0.3.23", default-features = false, features = ["env-filter", "registry", "std"] }

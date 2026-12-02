@@ -62,13 +62,6 @@ fn demo() -> Application {
     app::testing::configure().with_env("KOEL_DEMO", "true").create()
 }
 
-/// A PHP app that isn't running: a request handed to PHP gets the front door's 502.
-fn without_php() -> Application {
-    app::testing::configure()
-        .with_env("KOEL_LEGACY_URL", "http://127.0.0.1:9")
-        .create()
-}
-
 fn smtp() -> Application {
     app::testing::configure().with_env("MAIL_MAILER", "smtp").create()
 }
@@ -126,25 +119,6 @@ async fn log_in_rehashes_a_password_hashed_with_other_rounds(app: Application) -
     let hash = User::find_or_fail(user.id).await?.password.unwrap();
     assert!(!hash.as_ref().starts_with("$2y$05$"), "{}", hash.as_ref());
     assert!(laravel::hash::check("secret", &hash).await);
-
-    Ok(())
-}
-
-/// The two-factor challenge is still PHP's, so PHP signs in a user with two-factor on and keeps
-/// the login token where its challenge finds it.
-#[laravel::test(app = without_php)]
-async fn log_in_with_two_factor_on_is_handed_to_php(app: Application) -> laravel::Result<()> {
-    let mut user = create_user(Some("secret")).await?;
-    laravel::model::update!(user { two_factor_confirmed_at: Some(now()) }).await?;
-
-    app.post("/api/me").json(credentials()).await.assert_status(502);
-    assert_eq!(token_count(&user).await?, 0);
-
-    // A wrong password is still Rust's answer...
-    app.post("/api/me")
-        .json(json!({ "email": "koel@koel.dev", "password": "wrong" }))
-        .await
-        .assert_unauthorized();
 
     Ok(())
 }

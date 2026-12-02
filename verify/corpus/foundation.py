@@ -194,7 +194,10 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               "GET dropbox/authorize/{key}",
               # #163: playlists.
               "GET api/playlists", "POST api/playlists", "PUT api/playlists/{playlist}",
-              "DELETE api/playlists/{playlist}"]:
+              "DELETE api/playlists/{playlist}",
+              # #177: two-factor authentication.
+              "POST api/me/two-factor-challenge", "POST api/me/two-factor", "POST api/me/two-factor/confirm",
+              "POST api/me/two-factor/recovery-codes", "DELETE api/me/two-factor"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 

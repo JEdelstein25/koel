@@ -32,6 +32,7 @@ pub mod songs;
 pub mod subsonic;
 pub mod subsonic_api_key;
 pub mod themes;
+pub mod two_factor;
 pub mod youtube;
 
 use laravel::http::Request;
