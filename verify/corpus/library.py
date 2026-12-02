@@ -56,6 +56,30 @@ def access_problems(res: Response, items: list[dict[str, Any]], side: str) -> li
     return problems
 
 
+def b_status(status: int):
+    """For an approved difference: side B answers with this status."""
+    def check(a: Response, b: Response) -> list[str]:
+        return [] if b.status == status else [f"B answered {b.status}, approved {status}"]
+    return check
+
+
+def b_song_list():
+    """For an approved difference: side B answers 200 with a list of songs that obey the access rules."""
+    def check(a: Response, b: Response) -> list[str]:
+        if b.status != 200 or not isinstance(b.json(), list):
+            return [f"B answered {b.status}, approved 200 with a list of songs"]
+        return access_problems(b, items_at(b, ""), "B")
+    return check
+
+
+# Approved differences decided on section #3 (https://koel-rust-migration--amp.onamp.dev/issues/3).
+BAD_SORT_422 = ("Rust answers 422 for a sort column outside SongBuilder::VALID_SORT_COLUMNS, such as disc; "
+                "PHP fails Assert::oneOf and answers 500 with a trace (#3 decision)")
+QUEUE_SORTS_ACCEPTED = ("Rust's queue/fetch accepts every sort GET /api/songs accepts, including favorite and "
+                        "comma-separated columns; PHP's FetchSongsForQueueRequest answers 422, which breaks "
+                        "playing All Songs sorted by Favorite (#3 decision)")
+
+
 def accessible(path: str = "", hidden: bool = False):
     """Every song in the list obeys the access rules on both sides (and no hidden songs unless allowed)."""
     def check(a: Response, b: Response) -> list[str]:
@@ -153,7 +177,9 @@ def song_lists() -> list[Case]:
                 Case("/api/songs", query={**q, "cursor": ""}, name=f"songs/cursor/{sort}/{order}"),
                 Case("/api/songs", query={**q, "cursor": ""}, follow="meta.next_cursor",
                      name=f"songs/cursor-page2/{sort}/{order}"),
-                Case("/api/queue/fetch", query={**q, "limit": 500}, name=f"queue/fetch/{sort}/{order}"),
+                Case("/api/queue/fetch", query={**q, "limit": 500}, name=f"queue/fetch/{sort}/{order}",
+                     **({"known_diff": QUEUE_SORTS_ACCEPTED, "approved": b_song_list()}
+                        if sort == "favorite" or "," in sort else {})),
             ]
     return cases
 
@@ -161,8 +187,11 @@ def song_lists() -> list[Case]:
 CASES = [
     # ---- songs
     *song_lists(),
-    # `disc` is in SORT_COLUMNS_NORMALIZE_MAP but not in VALID_SORT_COLUMNS: PHP answers 500 with a trace.
-    Case("/api/songs", query={"sort": "disc", "order": "asc"}, compare="status", name="songs/offset/disc (500)"),
+    # `disc` is in SORT_COLUMNS_NORMALIZE_MAP but not in VALID_SORT_COLUMNS: PHP answers 500 with a trace, Rust 422.
+    Case("/api/songs", query={"sort": "disc", "order": "asc"}, compare="status", name="songs/offset/disc (500)",
+         known_diff=BAD_SORT_422, approved=b_status(422)),
+    Case("/api/queue/fetch", query={"sort": "disc", "order": "asc", "limit": 10}, compare="status",
+         name="queue/fetch/disc (500)", known_diff=BAD_SORT_422, approved=b_status(422)),
     Case("/api/songs", query={"sort": "title", "order": "sideways"}, name="songs/invalid order 422"),
     Case("/api/songs", query={"sort": "title", "order": "asc", "page": 1}, auth="alice", name="songs/as alice"),
     Case("/api/songs", query={"sort": "title", "order": "asc", "cursor": ""}, follow="meta.next_cursor",

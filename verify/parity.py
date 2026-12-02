@@ -109,6 +109,7 @@ class Case:
     plus: bool | None = None  # run only with (True) or without (False) --plus
     env: dict[str, str] | None = None  # extra environment for both apps; they restart with it, after other cases
     known_diff: str = ""  # an approved difference: reported as KNOWN, not as a failure
+    approved: Callable[["Response", "Response"], list[str]] | None = None  # with known_diff: what B must do instead
     check: Callable[["Response", "Response"], list[str]] | None = None  # extra problems to report
     follow: str | None = None  # JSON path of a cursor: each side then fetches the page it points to (compared)
     tags: list[str] = dataclasses.field(default_factory=list)
@@ -827,6 +828,11 @@ def run_cases(env: Environment, ports: dict[str, int], cases: list[Case], args: 
             result.update(a_status=a.status, b_status=b.status, a_ms=round(a.ms, 1), b_ms=round(b.ms, 1),
                           problems=problems)
             result["outcome"] = ("known" if case.known_diff else "fail") if problems else "pass"
+            if problems and case.known_diff and case.approved:
+                unapproved = case.approved(a, b)
+                if unapproved:
+                    problems += [f"not the approved difference: {p}" for p in unapproved]
+                    result["outcome"] = "fail"
             if problems:
                 dump = Path(args.report) / "bodies"
                 dump.mkdir(parents=True, exist_ok=True)
