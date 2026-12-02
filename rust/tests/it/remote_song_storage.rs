@@ -2,7 +2,9 @@
 //! tests/Integration/KoelPlus/Services/SongStorages/{SftpStorageTest,WebDAVStorageTest}.php
 //! against real servers instead of PHP's `Storage::fake`: the orb's `sftp` (rclone on port 2022) and
 //! `webdav` (rclone on port 8300) services, which CI starts too. Each test returns early when its
-//! server isn't listening. Paths are unique per test, so tests share the servers safely.
+//! server isn't listening. Paths are unique per test, so tests share the servers safely. rclone
+//! takes only Basic auth, so a small in-process WebDAV server that demands Digest checks the
+//! fallback PHP's client (curl) negotiates.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -320,6 +322,195 @@ async fn webdav_fails_with_wrong_credentials() {
             let service = WebDavStorage::new();
             assert!(service.test_setup().await.is_err());
             assert_eq!(service.file_size("anything.mp3").await.unwrap(), None);
+        })
+        .await;
+}
+
+// Digest auth, against a WebDAV server that refuses Basic.
+
+/// A minimal WebDAV server, files in memory, that answers every request without a valid Digest
+/// `Authorization` (MD5, `qop=auth`) with a 401 challenge, and counts those 401s.
+struct DigestServer {
+    url: String,
+    challenges: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+const DIGEST_REALM: &str = "koel digest";
+const DIGEST_NONCE: &str = "dcd98b7102dd2f0e8b11d0f600bfb0c093";
+
+fn md5_hex(text: &str) -> String {
+    use md5::Digest as _;
+    md5::Md5::digest(text.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Whether `header` is a Digest answer for `method` and `target` by koel:koel-digest.
+fn valid_digest(header: &str, method: &str, target: &str) -> bool {
+    let Some(params) = header.strip_prefix("Digest ") else {
+        return false;
+    };
+    let param = |name: &str| {
+        params.split(", ").find_map(|pair| {
+            let (key, value) = pair.split_once('=')?;
+            (key == name).then(|| value.trim_matches('"').to_owned())
+        })
+    };
+    let (Some(username), Some(uri), Some(nc), Some(cnonce), Some(response)) =
+        (param("username"), param("uri"), param("nc"), param("cnonce"), param("response"))
+    else {
+        return false;
+    };
+
+    let ha1 = md5_hex(&format!("{username}:{DIGEST_REALM}:koel-digest"));
+    let ha2 = md5_hex(&format!("{method}:{uri}"));
+    username == "koel"
+        && uri == target
+        && param("qop").as_deref() == Some("auth")
+        && param("nonce").as_deref() == Some(DIGEST_NONCE)
+        && response == md5_hex(&format!("{ha1}:{DIGEST_NONCE}:{nc}:{cnonce}:auth:{ha2}"))
+}
+
+impl DigestServer {
+    async fn start() -> Self {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let challenges = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let files = Arc::new(std::sync::Mutex::new(std::collections::HashMap::<String, Vec<u8>>::new()));
+        let counter = challenges.clone();
+
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut socket, _)) = listener.accept().await else { return };
+                let (files, counter) = (files.clone(), counter.clone());
+                tokio::spawn(async move {
+                    let mut buffer = Vec::new();
+                    let mut chunk = [0u8; 8192];
+                    let head_end = loop {
+                        let read = socket.read(&mut chunk).await.unwrap_or(0);
+                        if read == 0 {
+                            return;
+                        }
+                        buffer.extend_from_slice(&chunk[..read]);
+                        if let Some(at) = buffer.windows(4).position(|window| window == b"\r\n\r\n") {
+                            break at + 4;
+                        }
+                    };
+                    let head = String::from_utf8_lossy(&buffer[..head_end]).into_owned();
+                    let mut lines = head.split("\r\n");
+                    let mut request_line = lines.next().unwrap_or_default().split(' ');
+                    let (method, target) = (request_line.next().unwrap_or_default().to_owned(), request_line.next().unwrap_or_default().to_owned());
+                    let headers: Vec<(String, String)> = lines
+                        .filter_map(|line| line.split_once(':').map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_owned())))
+                        .collect();
+                    let header = |name: &str| headers.iter().find(|(key, _)| key == name).map(|(_, value)| value.clone());
+                    let length: usize = header("content-length").and_then(|value| value.parse().ok()).unwrap_or(0);
+                    while buffer.len() < head_end + length {
+                        let read = socket.read(&mut chunk).await.unwrap_or(0);
+                        if read == 0 {
+                            break;
+                        }
+                        buffer.extend_from_slice(&chunk[..read]);
+                    }
+                    let body = buffer[head_end..].to_vec();
+
+                    let (status, extra, payload): (&str, String, Vec<u8>) =
+                        if !header("authorization").is_some_and(|value| valid_digest(&value, &method, &target)) {
+                            counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                            let challenge = format!("WWW-Authenticate: Basic realm=\"nope\"\r\nWWW-Authenticate: Digest realm=\"{DIGEST_REALM}\", qop=\"auth,auth-int\", nonce=\"{DIGEST_NONCE}\", opaque=\"5ccc069c403ebaf9f0171e9517f40e41\", algorithm=MD5\r\n");
+                            ("401 Unauthorized", challenge, Vec::new())
+                        } else {
+                            let path = target.trim_end_matches('/').to_owned();
+                            let mut files = files.lock().unwrap();
+                            let is_dir = path.is_empty() || files.keys().any(|key| key.starts_with(&format!("{path}/")));
+                            match method.as_str() {
+                                "PUT" => {
+                                    files.insert(path, body);
+                                    ("201 Created", String::new(), Vec::new())
+                                }
+                                "GET" => match files.get(&path) {
+                                    Some(contents) => ("200 OK", String::new(), contents.clone()),
+                                    None => ("404 Not Found", String::new(), Vec::new()),
+                                },
+                                "DELETE" => match files.remove(&path) {
+                                    Some(_) => ("204 No Content", String::new(), Vec::new()),
+                                    None => ("404 Not Found", String::new(), Vec::new()),
+                                },
+                                "COPY" => {
+                                    let destination = header("destination").unwrap_or_default();
+                                    let destination = destination.split_once("://").map_or("", |(_, rest)| rest);
+                                    let destination = destination.find('/').map_or("", |at| &destination[at..]).to_owned();
+                                    match files.get(&path).cloned() {
+                                        Some(contents) => {
+                                            files.insert(destination, contents);
+                                            ("201 Created", String::new(), Vec::new())
+                                        }
+                                        None => ("404 Not Found", String::new(), Vec::new()),
+                                    }
+                                }
+                                "PROPFIND" => {
+                                    let prop = match (files.get(&path), is_dir) {
+                                        (Some(contents), _) => format!("<d:getcontentlength>{}</d:getcontentlength><d:resourcetype/>", contents.len()),
+                                        (None, true) => "<d:resourcetype><d:collection/></d:resourcetype>".to_owned(),
+                                        (None, false) => String::new(),
+                                    };
+                                    if prop.is_empty() {
+                                        ("404 Not Found", String::new(), Vec::new())
+                                    } else {
+                                        let xml = format!("<?xml version=\"1.0\"?><d:multistatus xmlns:d=\"DAV:\"><d:response><d:href>{target}</d:href><d:propstat><d:prop>{prop}</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>");
+                                        ("207 Multi-Status", String::new(), xml.into_bytes())
+                                    }
+                                }
+                                _ => ("405 Method Not Allowed", String::new(), Vec::new()),
+                            }
+                        };
+
+                    let response = format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n{extra}\r\n", payload.len());
+                    let _ = socket.write_all(response.as_bytes()).await;
+                    let _ = socket.write_all(&payload).await;
+                    let _ = socket.shutdown().await;
+                });
+            }
+        });
+
+        Self { url, challenges }
+    }
+
+    fn challenges(&self) -> usize {
+        self.challenges.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+#[laravel::test]
+async fn webdav_falls_back_to_digest_when_the_server_asks_for_it() {
+    let server = DigestServer::start().await;
+    let directory = TempDir::new().unwrap();
+    app_in(&directory, &[("WEBDAV_BASE_URL", &server.url), ("WEBDAV_PASSWORD", "koel-digest")])
+        .scope(async || {
+            round_trips(SongStorageType::WebDav, "webdav").await;
+            // The storage's first request learns the challenge; the rest answer it up front.
+            assert_eq!(server.challenges(), 1);
+
+            let service = WebDavStorage::new();
+            let before = server.challenges();
+            service.disk().put("digest/once.mp3", b"twelve bytes".to_vec()).await.unwrap();
+            assert_eq!(service.file_size("digest/once.mp3").await.unwrap(), Some(12));
+            assert_eq!(read_back(&service, "digest/once.mp3").await, b"twelve bytes");
+            service.delete("digest/once.mp3", false).await.unwrap();
+            assert_eq!(server.challenges(), before + 1, "only the first request is challenged");
+        })
+        .await;
+}
+
+#[laravel::test]
+async fn webdav_digest_with_a_wrong_password_fails_without_looping() {
+    let server = DigestServer::start().await;
+    let directory = TempDir::new().unwrap();
+    app_in(&directory, &[("WEBDAV_BASE_URL", &server.url), ("WEBDAV_PASSWORD", "wrong")])
+        .scope(async || {
+            let error = WebDavStorage::new().disk().put("song.mp3", b"x".to_vec()).await.unwrap_err();
+            assert!(error.to_string().contains("401"), "{error}");
+            assert_eq!(server.challenges(), 2, "Basic, then one Digest attempt");
         })
         .await;
 }
