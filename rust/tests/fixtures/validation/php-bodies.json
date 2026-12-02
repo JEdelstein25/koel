@@ -1,0 +1,692 @@
+[
+    {
+        "name": "accepted",
+        "input": {
+            "terms": "no"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The terms must be accepted.\",\"errors\":{\"terms\":[\"The terms must be accepted.\"]}}"
+    },
+    {
+        "name": "active_url",
+        "input": {
+            "website": "nope"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The website is not a valid URL.\",\"errors\":{\"website\":[\"The website is not a valid URL.\"]}}"
+    },
+    {
+        "name": "after",
+        "input": {
+            "starts_on": "2024-02-02",
+            "ends_on": "2024-02-01"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The ends on must be a date after starts on.\",\"errors\":{\"ends_on\":[\"The ends on must be a date after starts on.\"]}}"
+    },
+    {
+        "name": "after:today",
+        "input": {
+            "starts_on": "2000-01-01"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The starts on must be a date after today.\",\"errors\":{\"starts_on\":[\"The starts on must be a date after today.\"]}}"
+    },
+    {
+        "name": "alpha",
+        "input": {
+            "name": "a1"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The name may only contain letters.\",\"errors\":{\"name\":[\"The name may only contain letters.\"]}}"
+    },
+    {
+        "name": "alpha_dash",
+        "input": {
+            "name": "a b"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The name may only contain letters, numbers, and dashes.\",\"errors\":{\"name\":[\"The name may only contain letters, numbers, and dashes.\"]}}"
+    },
+    {
+        "name": "alpha_num",
+        "input": {
+            "name": "a-b"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The name may only contain letters and numbers.\",\"errors\":{\"name\":[\"The name may only contain letters and numbers.\"]}}"
+    },
+    {
+        "name": "array",
+        "input": {
+            "tags": "rock"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The tags must be an array.\",\"errors\":{\"tags\":[\"The tags must be an array.\"]}}"
+    },
+    {
+        "name": "before",
+        "input": {
+            "starts_on": "2024-02-02",
+            "ends_on": "2024-02-01"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The starts on must be a date before ends on.\",\"errors\":{\"starts_on\":[\"The starts on must be a date before ends on.\"]}}"
+    },
+    {
+        "name": "before:today",
+        "input": {
+            "born_on": "2999-01-01"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The born on must be a date before today.\",\"errors\":{\"born_on\":[\"The born on must be a date before today.\"]}}"
+    },
+    {
+        "name": "boolean",
+        "input": {
+            "enabled": "maybe"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The enabled field must be true or false.\",\"errors\":{\"enabled\":[\"The enabled field must be true or false.\"]}}"
+    },
+    {
+        "name": "confirmed",
+        "input": {
+            "password": "secret",
+            "password_confirmation": "other"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The password confirmation does not match.\",\"errors\":{\"password\":[\"The password confirmation does not match.\"]}}"
+    },
+    {
+        "name": "date",
+        "input": {
+            "released_on": "nope"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The released on is not a valid date.\",\"errors\":{\"released_on\":[\"The released on is not a valid date.\"]}}"
+    },
+    {
+        "name": "date_format",
+        "input": {
+            "released_on": "02/01/2024"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The released on does not match the format Y-m-d.\",\"errors\":{\"released_on\":[\"The released on does not match the format Y-m-d.\"]}}"
+    },
+    {
+        "name": "different",
+        "input": {
+            "password": "same",
+            "new_password": "same"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The new password and password must be different.\",\"errors\":{\"new_password\":[\"The new password and password must be different.\"]}}"
+    },
+    {
+        "name": "digits",
+        "input": {
+            "pin": "12"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The pin must be 4 digits.\",\"errors\":{\"pin\":[\"The pin must be 4 digits.\"]}}"
+    },
+    {
+        "name": "digits_between",
+        "input": {
+            "pin": "12"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The pin must be between 4 and 6 digits.\",\"errors\":{\"pin\":[\"The pin must be between 4 and 6 digits.\"]}}"
+    },
+    {
+        "name": "email",
+        "input": {
+            "email": "nope"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The email must be a valid email address.\",\"errors\":{\"email\":[\"The email must be a valid email address.\"]}}"
+    },
+    {
+        "name": "exists",
+        "input": {
+            "email": "nobody@example.com"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The selected email is invalid.\",\"errors\":{\"email\":[\"The selected email is invalid.\"]}}"
+    },
+    {
+        "name": "filled",
+        "input": {
+            "name": ""
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The name field is required.\",\"errors\":{\"name\":[\"The name field is required.\"]}}"
+    },
+    {
+        "name": "image",
+        "input": {},
+        "files": {
+            "cover": [
+                "cover.txt",
+                1
+            ]
+        },
+        "status": 422,
+        "body": "{\"message\":\"The cover must be an image.\",\"errors\":{\"cover\":[\"The cover must be an image.\"]}}"
+    },
+    {
+        "name": "in",
+        "input": {
+            "type": "artist"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The selected type is invalid.\",\"errors\":{\"type\":[\"The selected type is invalid.\"]}}"
+    },
+    {
+        "name": "integer",
+        "input": {
+            "year": "soon"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The year must be an integer.\",\"errors\":{\"year\":[\"The year must be an integer.\"]}}"
+    },
+    {
+        "name": "ip",
+        "input": {
+            "address": "nope"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The address must be a valid IP address.\",\"errors\":{\"address\":[\"The address must be a valid IP address.\"]}}"
+    },
+    {
+        "name": "json",
+        "input": {
+            "payload": "{"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The payload must be a valid JSON string.\",\"errors\":{\"payload\":[\"The payload must be a valid JSON string.\"]}}"
+    },
+    {
+        "name": "mimes",
+        "input": {},
+        "files": {
+            "cover": [
+                "cover.txt",
+                1
+            ]
+        },
+        "status": 422,
+        "body": "{\"message\":\"The cover must be a file of type: png, jpg.\",\"errors\":{\"cover\":[\"The cover must be a file of type: png, jpg.\"]}}"
+    },
+    {
+        "name": "not_in",
+        "input": {
+            "type": "song"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The selected type is invalid.\",\"errors\":{\"type\":[\"The selected type is invalid.\"]}}"
+    },
+    {
+        "name": "numeric",
+        "input": {
+            "volume": "loud"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The volume must be a number.\",\"errors\":{\"volume\":[\"The volume must be a number.\"]}}"
+    },
+    {
+        "name": "regex",
+        "input": {
+            "code": "A1"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The code format is invalid.\",\"errors\":{\"code\":[\"The code format is invalid.\"]}}"
+    },
+    {
+        "name": "required",
+        "input": {},
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The name field is required.\",\"errors\":{\"name\":[\"The name field is required.\"]}}"
+    },
+    {
+        "name": "required_if",
+        "input": {
+            "kind": "url"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The url field is required when kind is url.\",\"errors\":{\"url\":[\"The url field is required when kind is url.\"]}}"
+    },
+    {
+        "name": "required_unless",
+        "input": {
+            "kind": "url"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The url field is required unless kind is in file.\",\"errors\":{\"url\":[\"The url field is required unless kind is in file.\"]}}"
+    },
+    {
+        "name": "required_with",
+        "input": {
+            "kind": "url"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The url field is required when kind is present.\",\"errors\":{\"url\":[\"The url field is required when kind is present.\"]}}"
+    },
+    {
+        "name": "required_with_all",
+        "input": {
+            "kind": "url",
+            "name": "x"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The url field is required when kind \\/ name is present.\",\"errors\":{\"url\":[\"The url field is required when kind \\/ name is present.\"]}}"
+    },
+    {
+        "name": "required_without",
+        "input": {},
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The url field is required when path is not present.\",\"errors\":{\"url\":[\"The url field is required when path is not present.\"]}}"
+    },
+    {
+        "name": "required_without_all",
+        "input": {},
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The url field is required when none of path \\/ name are present.\",\"errors\":{\"url\":[\"The url field is required when none of path \\/ name are present.\"]}}"
+    },
+    {
+        "name": "same",
+        "input": {
+            "password": "a",
+            "password_confirmation": "b"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The password confirmation and password must match.\",\"errors\":{\"password_confirmation\":[\"The password confirmation and password must match.\"]}}"
+    },
+    {
+        "name": "string",
+        "input": {
+            "name": 123
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The name must be a string.\",\"errors\":{\"name\":[\"The name must be a string.\"]}}"
+    },
+    {
+        "name": "timezone",
+        "input": {
+            "timezone": "Nowhere/City"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The timezone must be a valid zone.\",\"errors\":{\"timezone\":[\"The timezone must be a valid zone.\"]}}"
+    },
+    {
+        "name": "unique",
+        "input": {
+            "migration": "2014_10_12_000000_create_users_table"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The migration has already been taken.\",\"errors\":{\"migration\":[\"The migration has already been taken.\"]}}"
+    },
+    {
+        "name": "uploaded",
+        "input": {},
+        "files": {
+            "cover": [
+                "cover.png",
+                1,
+                1
+            ]
+        },
+        "status": 422,
+        "body": "{\"message\":\"The cover failed to upload.\",\"errors\":{\"cover\":[\"The cover failed to upload.\"]}}"
+    },
+    {
+        "name": "url",
+        "input": {
+            "url": "nope"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The url format is invalid.\",\"errors\":{\"url\":[\"The url format is invalid.\"]}}"
+    },
+    {
+        "name": "between.numeric",
+        "input": {
+            "rating": 9
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The rating must be between 1 and 5.\",\"errors\":{\"rating\":[\"The rating must be between 1 and 5.\"]}}"
+    },
+    {
+        "name": "between.file",
+        "input": {},
+        "files": {
+            "cover": [
+                "cover.png",
+                1
+            ]
+        },
+        "status": 422,
+        "body": "{\"message\":\"The cover must be between 2 and 3 kilobytes.\",\"errors\":{\"cover\":[\"The cover must be between 2 and 3 kilobytes.\"]}}"
+    },
+    {
+        "name": "between.string",
+        "input": {
+            "name": "abcd"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The name must be between 2 and 3 characters.\",\"errors\":{\"name\":[\"The name must be between 2 and 3 characters.\"]}}"
+    },
+    {
+        "name": "between.array",
+        "input": {
+            "songs": [
+                "a"
+            ]
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The songs must have between 2 and 3 items.\",\"errors\":{\"songs\":[\"The songs must have between 2 and 3 items.\"]}}"
+    },
+    {
+        "name": "max.numeric",
+        "input": {
+            "volume": 11
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The volume may not be greater than 10.\",\"errors\":{\"volume\":[\"The volume may not be greater than 10.\"]}}"
+    },
+    {
+        "name": "max.file",
+        "input": {},
+        "files": {
+            "cover": [
+                "cover.png",
+                2
+            ]
+        },
+        "status": 422,
+        "body": "{\"message\":\"The cover may not be greater than 1 kilobytes.\",\"errors\":{\"cover\":[\"The cover may not be greater than 1 kilobytes.\"]}}"
+    },
+    {
+        "name": "max.string",
+        "input": {
+            "name": "abcd"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The name may not be greater than 3 characters.\",\"errors\":{\"name\":[\"The name may not be greater than 3 characters.\"]}}"
+    },
+    {
+        "name": "max.array",
+        "input": {
+            "songs": [
+                "a",
+                "b"
+            ]
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The songs may not have more than 1 items.\",\"errors\":{\"songs\":[\"The songs may not have more than 1 items.\"]}}"
+    },
+    {
+        "name": "min.numeric",
+        "input": {
+            "volume": 0
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The volume must be at least 1.\",\"errors\":{\"volume\":[\"The volume must be at least 1.\"]}}"
+    },
+    {
+        "name": "min.file",
+        "input": {},
+        "files": {
+            "cover": [
+                "cover.png",
+                1
+            ]
+        },
+        "status": 422,
+        "body": "{\"message\":\"The cover must be at least 2 kilobytes.\",\"errors\":{\"cover\":[\"The cover must be at least 2 kilobytes.\"]}}"
+    },
+    {
+        "name": "min.string",
+        "input": {
+            "name": "ab"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The name must be at least 3 characters.\",\"errors\":{\"name\":[\"The name must be at least 3 characters.\"]}}"
+    },
+    {
+        "name": "min.array",
+        "input": {
+            "songs": [
+                "a"
+            ]
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The songs must have at least 2 items.\",\"errors\":{\"songs\":[\"The songs must have at least 2 items.\"]}}"
+    },
+    {
+        "name": "size.numeric",
+        "input": {
+            "gain": 9
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The gain must be 10.\",\"errors\":{\"gain\":[\"The gain must be 10.\"]}}"
+    },
+    {
+        "name": "size.file",
+        "input": {},
+        "files": {
+            "cover": [
+                "cover.png",
+                1
+            ]
+        },
+        "status": 422,
+        "body": "{\"message\":\"The cover must be 2 kilobytes.\",\"errors\":{\"cover\":[\"The cover must be 2 kilobytes.\"]}}"
+    },
+    {
+        "name": "size.string",
+        "input": {
+            "code": "abc"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The code must be 4 characters.\",\"errors\":{\"code\":[\"The code must be 4 characters.\"]}}"
+    },
+    {
+        "name": "size.array",
+        "input": {
+            "gains": [
+                1,
+                2
+            ]
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The gains must contain 10 items.\",\"errors\":{\"gains\":[\"The gains must contain 10 items.\"]}}"
+    },
+    {
+        "name": "enum",
+        "input": {
+            "type": "song"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The selected type is invalid.\",\"errors\":{\"type\":[\"The selected type is invalid.\"]}}"
+    },
+    {
+        "name": "file",
+        "input": {
+            "cover": "nope"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The cover field must be a file.\",\"errors\":{\"cover\":[\"The cover field must be a file.\"]}}"
+    },
+    {
+        "name": "ipv6",
+        "input": {
+            "address": "127.0.0.1"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The address field must be a valid IPv6 address.\",\"errors\":{\"address\":[\"The address field must be a valid IPv6 address.\"]}}"
+    },
+    {
+        "name": "password.min",
+        "input": {
+            "password": "abc"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The password must be at least 6 characters.\",\"errors\":{\"password\":[\"The password must be at least 6 characters.\"]}}"
+    },
+    {
+        "name": "present",
+        "input": {},
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The songs field must be present.\",\"errors\":{\"songs\":[\"The songs field must be present.\"]}}"
+    },
+    {
+        "name": "prohibits",
+        "input": {
+            "url": "x",
+            "path": "y"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The url field prohibits path \\/ name from being present.\",\"errors\":{\"url\":[\"The url field prohibits path \\/ name from being present.\"]}}"
+    },
+    {
+        "name": "starts_with",
+        "input": {
+            "url": "ftp://x"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The url field must start with one of the following: http:\\/\\/, https:\\/\\/.\",\"errors\":{\"url\":[\"The url field must start with one of the following: http:\\/\\/, https:\\/\\/.\"]}}"
+    },
+    {
+        "name": "uuid",
+        "input": {
+            "id": "nope"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The id field must be a valid UUID.\",\"errors\":{\"id\":[\"The id field must be a valid UUID.\"]}}"
+    },
+    {
+        "name": "attribute.snake_case",
+        "input": {},
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The first name field is required.\",\"errors\":{\"first_name\":[\"The first name field is required.\"]}}"
+    },
+    {
+        "name": "attribute.camel_case",
+        "input": {
+            "firstName": 1
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The first name must be a string.\",\"errors\":{\"firstName\":[\"The first name must be a string.\"]}}"
+    },
+    {
+        "name": "attribute.list_item",
+        "input": {
+            "song_ids": [
+                1
+            ]
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The song_ids.0 must be a string.\",\"errors\":{\"song_ids.0\":[\"The song_ids.0 must be a string.\"]}}"
+    },
+    {
+        "name": "attribute.nested",
+        "input": {
+            "user": {
+                "display_name": 1
+            }
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The user.display name must be a string.\",\"errors\":{\"user.display_name\":[\"The user.display name must be a string.\"]}}"
+    },
+    {
+        "name": "summary.two",
+        "input": {
+            "email": "nope"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The email must be a valid email address. (and 1 more error)\",\"errors\":{\"email\":[\"The email must be a valid email address.\"],\"password\":[\"The password field is required.\"]}}"
+    },
+    {
+        "name": "summary.three",
+        "input": {
+            "email": "nope"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The email must be a valid email address. (and 2 more errors)\",\"errors\":{\"email\":[\"The email must be a valid email address.\",\"The email may not be greater than 3 characters.\"],\"password\":[\"The password field is required.\"]}}"
+    },
+    {
+        "name": "summary.non_ascii",
+        "input": {
+            "artist": "Sigur Rós"
+        },
+        "files": {},
+        "status": 422,
+        "body": "{\"message\":\"The url field is required when artist is Sigur R\\u00f3s.\",\"errors\":{\"url\":[\"The url field is required when artist is Sigur R\\u00f3s.\"]}}"
+    }
+]

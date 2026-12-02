@@ -337,6 +337,6 @@ async fn validation_errors_render_like_php(app: Application) {
         .assert_header("cache-control", "no-cache, private");
     assert_eq!(
         response.text(),
-        r#"{"message":"The email field must be a valid email address. (and 1 more error)","errors":{"email":["The email field must be a valid email address."],"password":["The password field is required."]}}"#
+        r#"{"message":"The email must be a valid email address. (and 1 more error)","errors":{"email":["The email must be a valid email address."],"password":["The password field is required."]}}"#
     );
 }

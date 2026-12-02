@@ -5,8 +5,8 @@
 //! - Other errors keep Laravel Rust's `{"message": ..}` body. As in PHP, it's pretty-printed with
 //!   non-ASCII characters escaped, and an `abort` without a message, such as `abort(404)`, has an
 //!   empty one.
-//! - Validation errors keep Laravel's compact `422 {"message": .., "errors": {..}}`, which Laravel
-//!   Rust already renders like PHP.
+//! - Validation errors keep Laravel's compact `422 {"message": .., "errors": {..}}`, with koel's
+//!   wording of the messages (see [`super::validation`]) and PHP's escaping.
 //! - Errors under `rest/*` render as Subsonic errors, once the Subsonic section fills in
 //!   [`subsonic_error`].
 
@@ -14,6 +14,7 @@ use laravel::config::Config;
 use laravel::errors::Errors;
 use laravel::http::{Json, Redirect, Request, Response, StatusCode, header};
 use laravel::rate_limit::TooManyAttempts;
+use laravel::validation::InvalidInput;
 use serde_json::{Value, json};
 
 /// Marks a rendered error whose JSON body [`php_error_body`] pretty-prints, because its message
@@ -59,6 +60,12 @@ fn respond(mut response: Response, error: &laravel::Error, request: &Request, de
         .get(header::CONTENT_TYPE)
         .is_some_and(|value| value.as_bytes().starts_with(b"application/json"));
     if !is_json {
+        return response;
+    }
+
+    if let Some(errors) = error.downcast_ref::<InvalidInput>() {
+        response.headers_mut().remove(header::CONTENT_LENGTH);
+        *response.body_mut() = super::validation::koel_body(errors).into();
         return response;
     }
 
@@ -144,18 +151,26 @@ fn pretty_json(value: &Value) -> String {
     let mut serializer = serde_json::Serializer::with_formatter(&mut buffer, formatter);
     serde::Serialize::serialize(value, &mut serializer).expect("a JSON value serializes");
 
-    // Outside strings, JSON is ASCII, so this only escapes characters inside strings...
-    let mut json = String::with_capacity(buffer.len());
-    for character in String::from_utf8(buffer).expect("serde_json writes UTF-8").chars() {
-        if character.is_ascii() {
-            json.push(character);
+    php_escape(&String::from_utf8(buffer).expect("serde_json writes UTF-8"), false)
+}
+
+/// Escapes JSON that serde_json wrote the way PHP's `json_encode` does by default: every
+/// non-ASCII character as a `\u` escape and, unless `JSON_UNESCAPED_SLASHES`, `/` as `\/`.
+pub(super) fn php_escape(json: &str, slashes: bool) -> String {
+    // Outside strings, JSON is ASCII without slashes, so this only escapes characters inside strings...
+    let mut escaped = String::with_capacity(json.len());
+    for character in json.chars() {
+        if character == '/' && slashes {
+            escaped.push_str("\\/");
+        } else if character.is_ascii() {
+            escaped.push(character);
         } else {
             for unit in character.encode_utf16(&mut [0; 2]) {
-                json.push_str(&format!("\\u{unit:04x}"));
+                escaped.push_str(&format!("\\u{unit:04x}"));
             }
         }
     }
-    json
+    escaped
 }
 
 #[cfg(test)]
