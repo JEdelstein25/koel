@@ -755,7 +755,24 @@ CASES = [
         ("422 invalid cover", dict(json={"name": "Bad Cover", "cover": "not base64!"})),
         ("422 cover a list", dict(json={"name": "Bad Cover", "cover": [THEME_PNG]})),
         ("guest 401", dict(json={"name": "Guest"}, auth=None)),
+        # PHP's input quirks (Space decision): ids bind as PHP binds them, and lists answer its 500s.
+        ("quirk songs a number", dict(json={"name": "Q", "songs": [1]}, env=NO_DEBUG)),
+        ("quirk songs true", dict(json={"name": "Q", "songs": True}, env=NO_DEBUG)),
+        ("quirk songs one nested list", dict(json={"name": "Q", "songs": [["{{song.sigur}}"]]}, env=NO_DEBUG)),
+        ("quirk songs a nested list of two", dict(json={"name": "Q", "songs": [["{{song.sigur}}", "{{song.motor}}"]]},
+                                                  env=NO_DEBUG)),
+        ("quirk songs a list among ids", dict(json={"name": "Q", "songs": ["{{song.sigur}}", ["{{song.motor}}"]]},
+                                              env=NO_DEBUG)),
+        ("quirk songs a nested list with rules", dict(json={"name": "Q", "songs": [["{{song.sigur}}"]], "rules": [{
+            "id": "9b1e2c3d-0000-4000-8000-000000000907",
+            "rules": [{"id": "9b1e2c3d-0000-4000-8000-000000000908", "model": "title", "operator": "is",
+                       "value": ["x"]}]}]}, env=NO_DEBUG)),
+        ("quirk folder a number", dict(json={"name": "Q", "folder_id": 9}, sql=CHILD_FOLDERS, env=NO_DEBUG)),
+        ("quirk folder true", dict(json={"name": "Q", "folder_id": True}, env=NO_DEBUG)),
+        ("quirk folder a list", dict(json={"name": "Q", "folder_id": ["{{playlist_folder.admin}}"]}, env=NO_DEBUG)),
     ]],
+    playlist_write("/api/playlists/{{playlist.regular}}", "PUT", json={"name": "Q", "folder_id": [OTHER_FOLDER]},
+                   sql=CHILD_FOLDERS, name="playlists update quirk folder a list", env=NO_DEBUG),
     *[playlist_write("/api/playlists/{{playlist.regular}}", method, name=f"playlists update {label}", **kwargs)
       for label, method, kwargs in [
         ("PATCH", "PATCH", dict(json={"name": "Patched", "description": "patched"})),

@@ -16,16 +16,17 @@ use serde_json::Value;
 
 use crate::helpers::php;
 use crate::http::errors::{model_not_found, route_model_not_found};
+use crate::http::handlers::hidden_songs::{self, children, php_text};
 use crate::http::resources;
 use crate::models::{Playlist, PlaylistFolder, SmartPlaylistRuleGroup, User, UuidKey};
 use crate::policies::{PlaylistFolderPolicy, PlaylistPolicy};
 use crate::queries::Viewer;
 use crate::repositories::{playlists, songs};
 use crate::rules::is_image_data;
-use crate::services::license;
 use crate::services::playlist_service::{
     self as service, PlaylistBothSongsAndRulesProvided, PlaylistCreateData, PlaylistUpdateData,
 };
+use crate::services::{license, queue_service};
 
 /// The fields of `PlaylistStoreRequest` and `PlaylistUpdateRequest`.
 #[laravel::input]
@@ -59,20 +60,27 @@ pub async fn store(Authenticated(user): Authenticated<User>, request: Request) -
         return Ok(refused);
     }
 
+    // `Arr::wrap($this->songs)`. With rules, the service refuses any songs; without, `addPlayables`
+    // keys an array by each id, which a list can't be (PHP's TypeError).
+    let rule_groups = rule_groups(&input);
+    let songs = given(&input.songs).map(wrap).unwrap_or_default();
+    let playable_ids = if rule_groups.is_some() {
+        songs.into_iter().map(php_text).collect()
+    } else {
+        songs
+            .into_iter()
+            .map(|id| php::string(id).ok_or_else(|| laravel::Error::msg("Illegal offset type")))
+            .collect::<laravel::Result<_>>()?
+    };
+
     let data = PlaylistCreateData {
         name: name(&input)?,
         description: text(given(&input.description)),
         folder_id: optional_text(given(&input.folder_id))?,
         folder_name: optional_text(given(&input.folder_name))?,
         cover: optional_text(given(&input.cover))?,
-        // `Arr::wrap($this->songs)`.
-        playable_ids: given(&input.songs)
-            .map(wrap)
-            .unwrap_or_default()
-            .into_iter()
-            .map(|id| php::string(id).unwrap_or_default())
-            .collect(),
-        rule_groups: rule_groups(&input),
+        playable_ids,
+        rule_groups,
     };
 
     let playlist = match service::create_playlist(data, &user).await {
@@ -163,17 +171,13 @@ async fn validate(input: &PlaylistInput, user: &User, form: Form) -> laravel::Re
         if !is_array(songs) {
             errors.add("songs", "The songs must be an array.");
         }
-        let mut ids = Vec::new();
-        for id in wrap(songs) {
-            // `array_unique` of a nested array warns, which Laravel turns into an exception.
-            let id = php::string(id).ok_or_else(|| laravel::Error::msg("Array to string conversion"))?;
-            if !ids.contains(&id) {
-                ids.push(id);
-            }
-        }
-        if !ids.is_empty() {
+        // As many accessible songs as `Arr::wrap($value)` has distinct items, bound as PHP binds
+        // them (an integer or `true` can match ids on MariaDB).
+        let items: Vec<Value> = wrap(songs).into_iter().cloned().collect();
+        let (expected, ids) = queue_service::where_in(&items)?;
+        if expected > 0 {
             let viewer = Viewer::new(user, license::edition().await?).await?;
-            if songs::count_accessible_by_ids(&ids, &viewer).await? != ids.len() as u64 {
+            if songs::count_accessible_by_bound_ids(&ids, &viewer).await? != expected as u64 {
                 errors.add(
                     "songs",
                     "Not all songs or episodes exist in the database or are accessible by the user.",
@@ -249,34 +253,26 @@ async fn validate(input: &PlaylistInput, user: &User, form: Form) -> laravel::Re
     if errors.is_empty() { Ok(()) } else { Err(errors.into()) }
 }
 
-/// `Rule::exists(PlaylistFolder::class, 'id')->where('user_id', $user->id)`: every distinct value
-/// is one of the user's folders, looked up by the database as PHP's query is.
+/// `Rule::exists(PlaylistFolder::class, 'id')->where('user_id', $user->id)`, with PHP's bindings
+/// and its handling of lists (`hidden_songs::exists`).
 async fn folder_exists(folder_id: &Value, user: &User) -> laravel::Result<bool> {
-    let mut ids: Vec<String> = Vec::new();
-    for id in wrap(folder_id) {
-        let id = php::string(id).ok_or_else(|| laravel::Error::msg("Array to string conversion"))?;
-        if !ids.contains(&id) {
-            ids.push(id);
-        }
-    }
-    if ids.is_empty() {
-        return Ok(true);
-    }
+    let items = children(folder_id).unwrap_or_else(|| vec![folder_id]);
+    let query = db::table("playlist_folders").filter(col("user_id").eq(user.id));
 
-    let found = db::table("playlist_folders")
-        .filter(col("id").is_in(ids.clone()))
-        .filter(col("user_id").eq(user.id))
-        .count()
-        .await?;
-
-    Ok(found >= ids.len() as u64)
+    Ok(hidden_songs::exists(&items, query, "id").await?.is_some())
 }
 
 /// `if ($request->folder_id) $this->authorize('own', $this->folderRepository->getOne(..))`.
 async fn authorize_folder(request: &Request, input: &PlaylistInput, user: &User) -> laravel::Result<Option<Response>> {
-    let Some(folder_id) = optional_text(given(&input.folder_id))?.filter(|id| php::truthy(id)) else {
+    let Some(folder_id) = filled(&input.folder_id).filter(|id| php::truthy_value(id)) else {
         return Ok(None);
     };
+    // `findOrFail` of a list returns a collection, which the policy refuses (PHP's TypeError).
+    if children(folder_id).is_some() {
+        return Err(laravel::Error::msg("PlaylistFolderPolicy::own() takes one folder"));
+    }
+    // `whereKey` casts the id to text for a string key, unlike `exists`.
+    let folder_id = php_text(folder_id);
     let Some(folder) = PlaylistFolder::find(UuidKey::new(folder_id.clone())).await? else {
         return model_not_found(request, "PlaylistFolder", &folder_id).map(Some);
     };
