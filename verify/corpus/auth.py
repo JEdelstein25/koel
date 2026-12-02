@@ -655,13 +655,18 @@ CASES = [
          known_diff="PHP's deletion fails on the favorites foreign key (500) and keeps the user; Rust deletes the "
                     "user and their favorites (approved by Jesse, 2026-12-02; #183, #232)",
          approved=deleted_user_approved),
-    Case("/api/users/{{user.admin.public_id}}", method="DELETE", name="delete yourself", expect=403, rows=ROWS),
+    Case("/api/users/{{user.admin.public_id}}", method="DELETE", name="delete yourself", expect=403, rows=ROWS, env=NO_DEBUG),
     Case("/api/users/{{user.gina.public_id}}", method="DELETE", auth="alice", name="delete a user as a regular user", expect=403,
-         rows=ROWS),
+         rows=ROWS, env=NO_DEBUG),
     Case("/api/users/{{user.admin.public_id}}", method="DELETE", auth="bob", name="delete an admin as a manager", expect=403,
-         rows=ROWS),
+         rows=ROWS, env=NO_DEBUG),
     Case("/api/users/{{user.alice.public_id}}", method="DELETE", auth="carol",
-         name="delete a user of another organization", expect=403, rows=ROWS),
+         name="delete a user of another organization", expect=403, rows=ROWS, env=NO_DEBUG),
+    Case("/api/users/unknown-user", method="DELETE", name="delete an unknown user", env=NO_DEBUG, expect=404, rows=ROWS),
+    Case("/api/users/{{user.gina.public_id}}", method="DELETE", auth=None, name="delete a user as a guest", expect=401,
+         rows=ROWS),
+    # PHP keeps the path's other methods (`except('show')`: its 404 for GET).
+    Case("/api/users/{{user.gina.public_id}}", name="delete a user's path with GET", env=NO_DEBUG, expect=404),
     Case("/api/me", auth="gina", name="deleted user's token is rejected", expect=401,
          steps=[Case("/api/users/{{user.gina.public_id}}", method="DELETE", expect=204)]),
 

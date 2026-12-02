@@ -1,5 +1,5 @@
 //! `UserController`: managing the users of the organization, on `api/users` and its `api/user`
-//! alias. Deleting a user (`destroy`) stays in PHP until #183.
+//! alias.
 //!
 //! As in PHP, a form request validates before the controller authorizes, so invalid input gets a
 //! 422 even from someone who may not manage users.
@@ -151,4 +151,20 @@ pub async fn update(
         }
         Err(error) => Err(error),
     }
+}
+
+/// `DELETE api/users/{user}`: schedules the deletion of another user of the organization (204).
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    Params(id): Params<String>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let Some(target) = User::first_where(User::public_id.eq(id.as_str())).await? else {
+        return route_model_not_found(&request, "User", &id);
+    };
+    user.authorize(UserPolicy::destroy, &target).await?;
+
+    user_service::schedule_user_deletion(target).await?;
+
+    Ok(StatusCode::NO_CONTENT.into_response())
 }

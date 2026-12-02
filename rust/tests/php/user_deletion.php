@@ -1,7 +1,7 @@
 <?php
 
 /**
- * The PHP half of tests/user_personal_data.rs. It boots the legacy koel app on the database that
+ * The PHP half of tests/it/user_personal_data.rs and tests/it/user_deletion.rs. It boots the legacy koel app on the database that
  * DB_* in the environment names (a copy of the php-final fixture) from the legacy checkout it runs
  * in, and prints JSON.
  *
@@ -12,8 +12,8 @@
  *   php user_deletion.php delete <user-id>
  *     Deletes the user as DELETE /api/users/{id} does with the sync queue, and prints
  *     {"error": <message or null>}.
- *   php user_deletion.php dump
- *     Prints every row of the section's tables without their *_at columns, sorted.
+ *   php user_deletion.php dump [table...]
+ *     Prints every row of the section's tables (or of the tables named) without their *_at columns, sorted.
  */
 
 use App\Models\Organization;
@@ -159,35 +159,36 @@ $output = match ($command) {
             return ['error' => $e->getMessage()];
         }
     })(),
-    'dump' => collect(TABLES)->mapWithKeys(static fn (string $table) => [
-        $table => DB::table($table)
-            ->get()
-            ->map(
-                static fn (object $row) => collect((array) $row)
-                    ->reject(
-                        static fn ($_, string $column) => (
-                            str_ends_with($column, '_at')
-                            || in_array(
-                                $column,
-                                [
-                                    'password',
-                                    'remember_token',
-                                    'subsonic_api_key',
-                                    'subsonic_api_key_hash',
-                                    'preferences',
-                                ],
-                                true,
-                            )
-                        ),
-                    )
-                    ->map(static fn ($value) => is_int($value) || is_float($value) ? (string) $value : $value)
-                    ->sortKeys()
-                    ->all(),
-            )
-            ->sortBy(static fn (array $row) => json_encode($row))
-            ->values()
-            ->all(),
-    ])->all(),
+    'dump' => collect(array_slice($argv, 2) ?: TABLES)
+        ->mapWithKeys(static fn (string $table) => [
+            $table => DB::table($table)
+                ->get()
+                ->map(
+                    static fn (object $row) => collect((array) $row)
+                        ->reject(
+                            static fn ($_, string $column) => (
+                                str_ends_with($column, '_at')
+                                || in_array(
+                                    $column,
+                                    [
+                                        'password',
+                                        'remember_token',
+                                        'subsonic_api_key',
+                                        'subsonic_api_key_hash',
+                                        'preferences',
+                                    ],
+                                    true,
+                                )
+                            ),
+                        )
+                        ->map(static fn ($value) => is_int($value) || is_float($value) ? (string) $value : $value)
+                        ->sortKeys()
+                        ->all(),
+                )
+                ->sortBy(static fn (array $row) => json_encode($row))
+                ->values()
+                ->all(),
+        ])->all(),
 };
 
 echo json_encode($output);

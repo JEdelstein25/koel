@@ -221,6 +221,8 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               "GET api/users", "POST api/users", "PUT api/users/{user}", "GET api/user", "POST api/user",
               "PUT api/user/{user}", "GET api/invitations", "POST api/invitations", "DELETE api/invitations",
               "POST api/invitations/accept",
+              # #183: user deletion.
+              "DELETE api/users/{user}", "DELETE api/user/{user}",
               # #160: equalizer presets.
               "POST api/me/equalizer-presets", "DELETE api/me/equalizer-presets/{id}"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS

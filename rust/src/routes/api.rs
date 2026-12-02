@@ -81,12 +81,13 @@ pub fn routes(route: &mut Router, config: &Config) {
             .middleware(disabled_in_demo(403, true));
         route.delete("/me/passkeys/{passkey}", passkeys::destroy);
 
-        // `api/users` and its `api/user` alias; deleting a user stays in PHP (`app::http::proxy`).
+        // `api/users` and its `api/user` alias.
         for path in ["/users", "/user"] {
             route.get(path, users::index);
             route.post(path, users::store);
             route.put(&format!("{path}/{{user}}"), users::update);
             route.patch(&format!("{path}/{{user}}"), users::update);
+            route.delete(&format!("{path}/{{user}}"), users::destroy);
         }
         route.post("/invitations", invitations::invite);
         route.delete("/invitations", invitations::revoke);

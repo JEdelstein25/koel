@@ -1,6 +1,6 @@
 //! Port of app/Services/UserService.php: creating users, updating another user, and what a user
-//! changes on their own account: their profile and their preferences, and the users SSO signs in.
-//! Deleting a user is #183's.
+//! changes on their own account: their profile and their preferences, the users SSO signs in,
+//! and deleting users.
 
 use std::fmt;
 
@@ -9,10 +9,14 @@ use laravel::model::update;
 use serde_json::Value;
 
 use crate::config::koel::Koel;
+use crate::jobs::{self, DeleteUser};
 use crate::media::image::{ImageStorage, ImageWritingConfig};
-use crate::models::{Organization, Role, User};
+use crate::models::{Organization, Role, User, now};
 use crate::repositories::users;
-use crate::services::{email_change_service, license, organization_service, security_notice_service, token_manager};
+use crate::services::{
+    email_change_service, library_manager, license, organization_service, personal_data, podcast_service,
+    radio_service, security_notice_service, song_service, token_manager,
+};
 
 /// `UserCreateData`. A blank password is no password, as in PHP.
 pub struct UserCreateData {
@@ -251,6 +255,52 @@ async fn maybe_store_avatar(avatar: &str) -> laravel::Result<String> {
         .await?
         .store_image(avatar, Some(config), None)
         .await
+}
+
+/// `scheduleUserDeletion`: marks the user as pending deletion, which locks them out at once,
+/// revokes their tokens, and hands the deletion to [`DeleteUser`] (queued, or run now as koel's
+/// `Dispatcher` does when nothing would broadcast the result).
+///
+/// # Errors
+///
+/// Fails when the database fails, the job can't be queued, or, run now, the deletion fails.
+pub async fn schedule_user_deletion(mut user: User) -> laravel::Result<()> {
+    user.update().deletion_requested_at(Some(now())).await?;
+    token_manager::destroy_tokens(&user).await?;
+
+    jobs::dispatch(DeleteUser { user_id: user.id }).await
+}
+
+/// `deleteUser`: deletes the user with what `UserObserver::deleting` cleans up first, in its order
+/// and in one transaction: their scanned library goes to another admin, then their songs (and
+/// files), playlists, favorites and other personal data, radio stations and podcast
+/// subscriptions, their roles and direct permissions (spatie's `deleting` hooks), then the row,
+/// whose write hook deletes the avatar file. The row's foreign keys cascade to the rest.
+///
+/// Unlike PHP, deleting a user with favorites succeeds: PHP never deletes them, so their
+/// non-cascading foreign key fails PHP's delete (Jesse's approved difference, #183).
+///
+/// # Errors
+///
+/// Fails when the database fails or a file deletion job can't be queued; nothing is deleted then,
+/// except files a job run inline already removed.
+pub async fn delete_user(user: User) -> laravel::Result<()> {
+    let edition = license::edition().await?;
+
+    // Boxed: the cleanup steps make a future too large for a thread's stack in debug builds.
+    Box::pin(db::transaction(async |_| {
+        library_manager::hand_over_scanned_library_of_user(&user, edition).await?;
+        song_service::delete_songs_by_user(&user).await?;
+        personal_data::delete_personal_data_for_user(&user).await?;
+        radio_service::delete_radio_stations_by_user(&user).await?;
+        podcast_service::unsubscribe_user_from_all_podcasts(&user).await?;
+
+        user.roles().sync(Vec::<i64>::new()).await?;
+        user.permissions().sync(Vec::<i64>::new()).await?;
+
+        user.clone().delete().await
+    }))
+    .await
 }
 
 /// `savePreference`: sets one preference, cast and checked as PHP's preference class does.

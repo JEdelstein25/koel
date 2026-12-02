@@ -29,10 +29,14 @@ pub async fn delete_personal_data_for_user(user: &User) -> laravel::Result<()> {
         theme_service::delete_theme(theme).await?;
     }
 
-    cache::forget(&cache_key(&[&"plays changed at", &user.id])).await?;
+    // The keys are built first: their `&dyn Display` parts aren't `Send`, and queued jobs (user
+    // deletion) need a `Send` future.
+    let plays_changed_at = cache_key(&[&"plays changed at", &user.id]);
+    cache::forget(&plays_changed_at).await?;
 
     for period in LISTENING_PERIODS {
-        cache::forget(&cache_key(&[&"listening statistics", &user.id, &period])).await?;
+        let statistics = cache_key(&[&"listening statistics", &user.id, &period]);
+        cache::forget(&statistics).await?;
     }
 
     Ok(())
