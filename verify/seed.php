@@ -33,6 +33,7 @@ use App\Models\Rating;
 use App\Models\Song;
 use App\Models\Theme;
 use App\Models\User;
+use App\Services\Image\ImageStorage;
 use App\Services\Subsonic\AuthenticationService;
 use App\Values\EmbedOptions;
 use App\Values\License\LicenseStatus;
@@ -40,6 +41,7 @@ use Carbon\Carbon;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 
 $legacy = getenv('KOEL_LEGACY_DIR') ?: dirname(__DIR__, 2) . '/koel-legacy';
@@ -323,6 +325,22 @@ QueueState::query()->create([
     'current_song_id' => $m['song.motor'],
     'playback_position' => 42,
 ]);
+
+// Images for the Subsonic cover art and avatar cases: alice has an avatar and the regular playlist a cover,
+// both copies of a scanned album cover (not koel's default cover, which getCoverArt falls back to), and one
+// scanned album has no cover at all.
+$scannedCover = Album::query()->where('cover', 'like', '%.avif')->orderBy('id')->value('cover');
+$m['cover.scanned'] = $scannedCover;
+$m['album.scanned_cover'] = Album::query()->where('cover', $scannedCover)->value('id');
+$m['album.no_cover'] = Album::query()
+    ->where(static fn ($q) => $q->whereNull('cover')->orWhere('cover', ''))
+    ->orderBy('id')
+    ->value('id');
+$imageDisk = Storage::disk(ImageStorage::DISK);
+$imageDisk->put('parity-avatar.avif', $imageDisk->get($scannedCover));
+$imageDisk->put('parity-playlist-cover.avif', $imageDisk->get($scannedCover));
+DB::table('users')->where('id', $users['alice']->id)->update(['avatar' => 'parity-avatar.avif']);
+DB::table('playlists')->where('id', $regular->id)->update(['cover' => 'parity-playlist-cover.avif']);
 
 if ($plus) {
     $license = License::factory()->create(['key' => 'parity-plus-license']);

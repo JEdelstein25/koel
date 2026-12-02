@@ -1,31 +1,357 @@
-"""Section #9 starter: the Subsonic API. #12 grows this into all 52 endpoints with per-endpoint names."""
+"""Section #9: the Subsonic and OpenSubsonic API, all 52 endpoints koel routes plus the ones it doesn't.
 
-from parity import same_length, subsonic
+Cases are named <endpoint>/<variant>, so a task that moves one endpoint runs only its cases with
+`verify/parity.py --corpus subsonic --only 'subsonic/getAlbum/*'` (add `--only 'subsonic/getAlbum.*'` for the
+route without `.view`). Error and authentication cases are named after the endpoint they call; the endpoints
+koel does not route are under `unrouted/`, and cross-cutting protocol cases under `protocol/`.
+"""
+
+import dataclasses
+
+from parity import CORE_HEADERS, same_length, subsonic
+
+
+def formats(endpoint, params=None, fs=("json", None), **kwargs):
+    """The same request in several formats: json, xml (None) and jsonp."""
+    return [subsonic(endpoint, params, f=f, **kwargs) for f in fs]
+
+
+def write(endpoint, params, rows, name, **kwargs):
+    """A write: restored snapshot per side, the named tables diffed after the request."""
+    return subsonic(endpoint, params, name=f"{endpoint}/{name}", rows=rows, write=True, **kwargs)
+
+
+def binary(endpoint, params, name, compare="bytes", **kwargs):
+    """Audio, images and downloads: status, byte headers (incl. ETag, Content-Range), length and SHA-256."""
+    return subsonic(endpoint, params, f=None, compare=compare, name=f"{endpoint}/{name}", **kwargs)
+
+
+def unrouted(endpoint, params=None):
+    """Endpoints real clients call that koel doesn't route (found by #13): PHP answers 200 with error 70."""
+    return [subsonic(endpoint, params, f=f, name=f"unrouted/{endpoint}/{f or 'xml'}") for f in ("json", None)]
+
+
+OFFLINE = {"USE_MUSICBRAINZ": "false"}
+RADIO_OFF = {"RADIO_ENABLED": "false"}
+PODCASTS_OFF = {"PODCASTS_ENABLED": "false"}
+CORS_HEADERS = CORE_HEADERS + ["access-control-allow-origin", "access-control-allow-methods",
+                               "access-control-allow-headers", "vary"]
+# Scrobbles stamp the current second, whatever `time` says.
+SCROBBLE_ROWS = {"interactions": ["last_played_at"], "plays": ["id", "played_at"]}
+PLAYLIST_ROWS = {"playlists": ["id"], "playlist_user": ["playlist_id"], "playlist_song": ["playlist_id"]}
+NEW_PLAYLIST = ["subsonic-response.playlist.id", "subsonic-response.playlist.created",
+                "subsonic-response.playlist.changed"]
 
 CASES = [
-    *(subsonic("ping", f=f) for f in ("json", None, "jsonp")),
+    # ------------------------------------------------------------------ protocol: formats, auth, errors
+    *formats("ping", fs=("json", None, "jsonp")),
     subsonic("ping", via="token", name="ping/token auth"),
+    subsonic("ping", via="token", f=None, name="ping/token auth xml"),
     subsonic("ping", via="password", name="ping/password auth"),
     subsonic("ping", user=None, name="ping/missing credentials"),
+    subsonic("ping", user=None, f=None, name="ping/missing credentials xml"),
+    subsonic("ping", user=None, f="jsonp", name="ping/missing credentials jsonp"),
     subsonic("ping", {"apiKey": "wrong"}, user=None, name="ping/wrong api key"),
-    subsonic("getLicense"),
-    subsonic("getMusicFolders"),
-    subsonic("getArtists"),
-    subsonic("getArtists", f=None),
-    subsonic("getAlbum", {"id": "{{album.sakamoto}}"}),
-    subsonic("getAlbum", {"id": "does-not-exist"}, name="getAlbum/unknown id"),
-    subsonic("getSong", {"id": "{{song.bob_private}}"}, user="alice", name="getSong/private song of another user"),
-    subsonic("getLyricsBySongId", {"id": "{{song.sigur}}"}),
-    subsonic("getPlaylists"),
-    subsonic("getStarred2"),
-    subsonic("getInternetRadioStations"),
-    subsonic("getPodcasts"),
-    subsonic("search3", {"query": "Sigur"}),
-    subsonic("getRandomSongs", {"size": 3}, compare="status", check=same_length("subsonic-response.randomSongs.song")),
+    subsonic("ping", {"u": "{{user.admin.email}}", "p": "wrong"}, user=None, name="ping/wrong password"),
+    subsonic("ping", {"u": "{{user.admin.email}}", "t": "0" * 32, "s": "paritysalt"}, user=None,
+             name="ping/wrong token"),
+    subsonic("ping", {"u": "nobody@parity.test", "t": "0" * 32, "s": "paritysalt"}, user=None,
+             name="ping/unknown user"),
+    subsonic("ping", {"u": "{{user.admin.email}}"}, name="ping/api key and username"),
+    subsonic("ping", {"u": "{{user.alice.email}}", "p": "{{subsonic.alice}}"}, user=None, name="ping/alice password"),
+    subsonic("ping", {"callback": ""}, f="jsonp", name="ping/jsonp without callback"),
+    subsonic("ping", {"f": "nonsense"}, f=None, name="ping/unknown format"),
+    dataclasses.replace(subsonic("ping"), path="/rest/ping", name="ping.no-view/json"),
+    dataclasses.replace(subsonic("ping"), method="POST", write=False, name="ping/post query"),
+    dataclasses.replace(subsonic("ping", name="ping/post form"), method="POST", write=False,
+                        form=subsonic("ping").query, query=None),
+    dataclasses.replace(subsonic("ping", name="protocol/cors preflight"), method="OPTIONS",
+                        headers={"Origin": "https://client.example", "Access-Control-Request-Method": "GET"},
+                        compare_headers=CORS_HEADERS),
+    subsonic("ping", name="protocol/cors origin", headers={"Origin": "https://client.example"},
+             compare_headers=CORS_HEADERS),
     subsonic("noSuchEndpoint", name="unknown endpoint"),
-    subsonic("stream", {"id": "{{song.file.full}}"}, f=None, compare="bytes", name="stream/whole file"),
-    subsonic("stream", {"id": "{{song.file.full}}"}, f=None, compare="bytes", headers={"Range": "bytes=0-1"},
-             name="stream/range"),
-    subsonic("getCoverArt", {"id": "al-{{album.compilation}}"}, f=None, compare="bytes", name="getCoverArt/album"),
-    subsonic("star", {"id": "{{song.motor}}"}, name="star/song", rows={"favorites": ["id"]}, write=True),
+    subsonic("noSuchEndpoint", f=None, name="protocol/unknown endpoint xml"),
+    subsonic("noSuchEndpoint", user=None, name="protocol/unknown endpoint without credentials"),
+
+    # ------------------------------------------------- endpoints real clients call that koel doesn't route
+    *unrouted("getTopSongs", {"artist": "Sigur Rós", "count": 10}),
+    *unrouted("getSimilarSongs2", {"id": "{{artist.sigur}}"}),
+    *unrouted("getSimilarSongs", {"id": "{{song.sigur}}"}),
+    *unrouted("getBookmarks"),
+    *unrouted("tokenInfo"),
+    *unrouted("jukeboxControl", {"action": "get"}),
+    subsonic("getBookmarks", user=None, name="unrouted/getBookmarks/without credentials"),
+
+    # ------------------------------------------------------------------------------ system and user
+    *formats("getLicense"),
+    *formats("getMusicFolders"),
+    *formats("getOpenSubsonicExtensions"),
+    *formats("getNowPlaying"),
+    *formats("getUser", {"username": "{{user.admin.email}}"}),
+    subsonic("getUser", {"username": "{{user.alice.email}}"}, name="getUser/another user as admin"),
+    subsonic("getUser", {"username": "{{user.admin.email}}"}, user="alice", name="getUser/another user as user"),
+    subsonic("getUser", {"username": "{{user.carol.email}}"}, name="getUser/user of another organization"),
+    subsonic("getUser", {"username": "nobody@parity.test"}, name="getUser/unknown user"),
+    subsonic("getUser", name="getUser/missing username"),
+    binary("getAvatar", {"username": "{{user.alice.email}}"}, "custom avatar"),
+    subsonic("getAvatar", {"username": "{{user.admin.email}}"}, name="getAvatar/no avatar"),
+    subsonic("getAvatar", {"username": "{{user.carol.email}}"}, name="getAvatar/user of another organization"),
+    subsonic("getAvatar", {"username": "nobody@parity.test"}, name="getAvatar/unknown user"),
+
+    # ------------------------------------------------------------------------------------ browsing
+    *formats("getArtists", fs=("json", None, "jsonp")),
+    subsonic("getArtists", user="alice", name="getArtists/as alice"),
+    *formats("getIndexes"),
+    subsonic("getIndexes", user="carol", name="getIndexes/as carol"),
+    *formats("getMusicDirectory", {"id": "{{album.sigur}}"}),
+    subsonic("getMusicDirectory", {"id": "{{artist.sakamoto}}"}, name="getMusicDirectory/artist"),
+    subsonic("getMusicDirectory", {"id": "{{artist.sakamoto}}"}, f=None, name="getMusicDirectory/artist xml"),
+    subsonic("getMusicDirectory", {"id": "{{album.compilation}}"}, name="getMusicDirectory/compilation"),
+    subsonic("getMusicDirectory", {"id": "does-not-exist"}, name="getMusicDirectory/unknown id"),
+    *formats("getArtist", {"id": "{{artist.sigur}}"}),
+    subsonic("getArtist", {"id": "{{artist.bob_private}}"}, user="alice", name="getArtist/as alice"),
+    subsonic("getArtist", {"id": "does-not-exist"}, name="getArtist/unknown id"),
+    subsonic("getArtist", name="getArtist/missing id"),
+    *formats("getAlbum", {"id": "{{album.sakamoto}}"}),
+    subsonic("getAlbum", {"id": "{{album.compilation}}"}, name="getAlbum/compilation"),
+    subsonic("getAlbum", {"id": "{{album.bob_private}}"}, user="alice", name="getAlbum/album with a private song"),
+    subsonic("getAlbum", {"id": "does-not-exist"}, name="getAlbum/unknown id"),
+    subsonic("getAlbum", {"id": "does-not-exist"}, f=None, name="getAlbum/unknown id xml"),
+    subsonic("getAlbum", name="getAlbum/missing id"),
+    *formats("getSong", {"id": "{{song.sigur}}"}),
+    subsonic("getSong", {"id": "{{song.file.full}}"}, name="getSong/scanned file"),
+    subsonic("getSong", {"id": "{{song.noyear}}"}, name="getSong/no year no track no genre"),
+    subsonic("getSong", {"id": "{{song.bob_private}}"}, user="alice", name="getSong/private song of another user"),
+    subsonic("getSong", {"id": "{{episode.1}}"}, name="getSong/podcast episode"),
+    subsonic("getSong", {"id": "does-not-exist"}, name="getSong/unknown id"),
+    *formats("getGenres"),
+    subsonic("getGenres", user="alice", name="getGenres/as alice"),
+    *formats("getSongsByGenre", {"genre": "Rock"}),
+    subsonic("getSongsByGenre", {"genre": "Jazz", "count": 1, "offset": 1}, name="getSongsByGenre/count and offset"),
+    subsonic("getSongsByGenre", {"genre": "Rock"}, user="alice", name="getSongsByGenre/as alice"),
+    subsonic("getSongsByGenre", {"genre": "Polka"}, name="getSongsByGenre/unknown genre"),
+    subsonic("getSongsByGenre", name="getSongsByGenre/missing genre"),
+
+    # -------------------------------------------------------------------------------- album lists
+    *(subsonic(ep, {"type": t, "size": 50}, name=f"{ep}/{t}")
+      for ep in ("getAlbumList", "getAlbumList2")
+      for t in ("newest", "frequent", "starred", "recent", "highest", "alphabeticalByName", "alphabeticalByArtist")),
+    *(subsonic(ep, {"type": "alphabeticalByName"}, f=None, name=f"{ep}/xml") for ep in ("getAlbumList", "getAlbumList2")),
+    *(subsonic(ep, {"type": "byYear", "fromYear": 1980, "toYear": 2000}, name=f"{ep}/byYear")
+      for ep in ("getAlbumList", "getAlbumList2")),
+    *(subsonic(ep, {"type": "byYear", "fromYear": 2020, "toYear": 1990}, name=f"{ep}/byYear reversed")
+      for ep in ("getAlbumList", "getAlbumList2")),
+    *(subsonic(ep, {"type": "byGenre", "genre": "Jazz"}, name=f"{ep}/byGenre")
+      for ep in ("getAlbumList", "getAlbumList2")),
+    *(subsonic(ep, {"type": "random", "size": 3}, compare="status", name=f"{ep}/random",
+               check=same_length(f"subsonic-response.{ep[3].lower()}{ep[4:]}.album"))
+      for ep in ("getAlbumList", "getAlbumList2")),
+    subsonic("getAlbumList2", {"type": "alphabeticalByName", "size": 2, "offset": 3}, name="getAlbumList2/size and offset"),
+    subsonic("getAlbumList2", {"type": "newest"}, user="alice", name="getAlbumList2/as alice"),
+    subsonic("getAlbumList2", {"type": "byYear"}, name="getAlbumList2/byYear without years"),
+    subsonic("getAlbumList2", {"type": "nonsense"}, name="getAlbumList2/unknown type"),
+    subsonic("getAlbumList", name="getAlbumList/missing type"),
+    subsonic("getAlbumList2", {"type": "newest", "size": 501}, name="getAlbumList2/size too large"),
+
+    # ----------------------------------------------------------------------------- random songs
+    subsonic("getRandomSongs", {"size": 3}, compare="status", check=same_length("subsonic-response.randomSongs.song")),
+    subsonic("getRandomSongs", {"size": 3}, f=None, compare="status", name="getRandomSongs/xml"),
+    subsonic("getRandomSongs", {"size": 50, "genre": "Rock"}, compare="json",
+             unordered=["subsonic-response.randomSongs.song"], name="getRandomSongs/genre"),
+    subsonic("getRandomSongs", {"size": 50, "fromYear": 1980, "toYear": 1999},
+             unordered=["subsonic-response.randomSongs.song"], name="getRandomSongs/years"),
+    subsonic("getRandomSongs", {"genre": "Polka"}, name="getRandomSongs/unknown genre"),
+    subsonic("getRandomSongs", {"size": 0}, name="getRandomSongs/size zero"),
+
+    # ----------------------------------------------------------------------------------- search
+    *formats("search3", {"query": "Sigur"}),
+    subsonic("search3", {"query": "坂本"}, name="search3/non-ascii"),
+    subsonic("search3", {"query": ""}, name="search3/empty query"),
+    subsonic("search3", {"query": "Alice", "artistCount": 0, "albumCount": 1, "songCount": 1, "songOffset": 1},
+             name="search3/counts and offsets"),
+    subsonic("search3", {"query": "Bob"}, user="alice", name="search3/as alice"),
+    subsonic("search3", {"query": "Sigur", "songCount": 501}, name="search3/count too large"),
+    *formats("search2", {"query": "Motör"}),
+    subsonic("search2", {"query": ""}, name="search2/empty query"),
+
+    # ----------------------------------------------------------------------------------- starred
+    *formats("getStarred"),
+    *formats("getStarred2"),
+    subsonic("getStarred2", user="alice", name="getStarred2/as alice"),
+
+    # ------------------------------------------------------------------------------------ lyrics
+    *formats("getLyricsBySongId", {"id": "{{song.sigur}}"}),
+    subsonic("getLyricsBySongId", {"id": "{{song.motor}}"}, name="getLyricsBySongId/no lyrics"),
+    subsonic("getLyricsBySongId", {"id": "does-not-exist"}, name="getLyricsBySongId/unknown id"),
+    *formats("getLyrics", {"artist": "Sigur Rós", "title": "Svefn-g-englar"}),
+    subsonic("getLyrics", {"artist": "Motörhead", "title": "Ace of Spades"}, name="getLyrics/no lyrics"),
+    subsonic("getLyrics", {"artist": "Nobody", "title": "Nothing"}, name="getLyrics/unknown song"),
+    subsonic("getLyrics", name="getLyrics/no parameters"),
+
+    # ------------- metadata: koel calls MusicBrainz by default, so these run with it off and get empty info
+    *(c for ep in ("getArtistInfo", "getArtistInfo2")
+      for c in formats(ep, {"id": "{{artist.sigur}}"}, env=OFFLINE)),
+    *(subsonic(ep, {"id": "does-not-exist"}, env=OFFLINE, name=f"{ep}/unknown id")
+      for ep in ("getArtistInfo", "getArtistInfo2")),
+    *(c for ep in ("getAlbumInfo", "getAlbumInfo2")
+      for c in formats(ep, {"id": "{{album.sigur}}"}, env=OFFLINE)),
+    *(subsonic(ep, {"id": "does-not-exist"}, env=OFFLINE, name=f"{ep}/unknown id")
+      for ep in ("getAlbumInfo", "getAlbumInfo2")),
+
+    # ---------------------------------------------------------------------------------- playlists
+    *formats("getPlaylists"),
+    subsonic("getPlaylists", user="alice", name="getPlaylists/as alice"),
+    *formats("getPlaylist", {"id": "{{playlist.regular}}"}),
+    subsonic("getPlaylist", {"id": "{{playlist.smart}}"}, name="getPlaylist/smart"),
+    subsonic("getPlaylist", {"id": "{{playlist.alice_shared}}"}, name="getPlaylist/collaborator"),
+    subsonic("getPlaylist", {"id": "{{playlist.regular}}"}, user="bob", name="getPlaylist/of another user"),
+    subsonic("getPlaylist", {"id": "does-not-exist"}, name="getPlaylist/unknown id"),
+    write("createPlaylist", {"name": "Parity New", "songId": ["{{song.sigur}}", "{{song.motor}}"]}, PLAYLIST_ROWS,
+          "new", ignore=NEW_PLAYLIST),
+    write("createPlaylist", {"playlistId": "{{playlist.regular}}", "songId": "{{song.bob_public}}"}, PLAYLIST_ROWS,
+          "replace songs"),
+    write("createPlaylist", {"name": "Parity Private", "songId": "{{song.bob_private}}"}, PLAYLIST_ROWS,
+          "inaccessible song", user="alice", ignore=NEW_PLAYLIST),
+    write("createPlaylist", {}, PLAYLIST_ROWS, "missing name"),
+    write("updatePlaylist", {"playlistId": "{{playlist.regular}}", "name": "Renamed", "comment": "New comment"},
+          PLAYLIST_ROWS, "rename"),
+    write("updatePlaylist", {"playlistId": "{{playlist.regular}}", "songIdToAdd": ["{{song.noyear}}"],
+                             "songIndexToRemove": [0, 2]}, PLAYLIST_ROWS, "add and remove songs"),
+    write("updatePlaylist", {"playlistId": "{{playlist.smart}}", "songIdToAdd": "{{song.sigur}}"}, PLAYLIST_ROWS,
+          "smart playlist"),
+    write("updatePlaylist", {"playlistId": "{{playlist.alice_shared}}", "name": "Not mine"}, PLAYLIST_ROWS,
+          "rename as collaborator"),
+    write("updatePlaylist", {"playlistId": "{{playlist.alice_shared}}", "songIdToAdd": "{{song.sigur}}"},
+          PLAYLIST_ROWS, "add as collaborator"),
+    write("updatePlaylist", {"playlistId": "{{playlist.regular}}", "name": "x"}, PLAYLIST_ROWS, "of another user",
+          user="bob"),
+    write("deletePlaylist", {"id": "{{playlist.regular}}"}, PLAYLIST_ROWS, "own"),
+    write("deletePlaylist", {"id": "{{playlist.alice_shared}}"}, PLAYLIST_ROWS, "as collaborator"),
+    write("deletePlaylist", {"id": "does-not-exist"}, PLAYLIST_ROWS, "unknown id"),
+
+    # ------------------------------------------------------------------------ stars, ratings, plays
+    write("star", {"id": "{{song.motor}}"}, {"favorites": ["id"]}, "song"),
+    write("star", {"albumId": "{{album.motor}}", "artistId": ["{{artist.sakamoto}}", "{{artist.motor}}"]},
+          {"favorites": ["id"]}, "album and artists"),
+    write("star", {"id": "{{song.bob_private}}"}, {"favorites": ["id"]}, "private song of another user",
+          user="alice"),
+    write("star", {"id": "does-not-exist"}, {"favorites": ["id"]}, "unknown id"),
+    write("unstar", {"id": "{{song.sigur}}", "albumId": "{{album.sigur}}"}, {"favorites": []}, "song and album"),
+    write("unstar", {"id": "{{song.motor}}"}, {"favorites": []}, "not starred"),
+    write("setRating", {"id": "{{song.motor}}", "rating": 4}, {"ratings": ["id"]}, "song"),
+    write("setRating", {"id": "{{album.sigur}}", "rating": 2}, {"ratings": ["id"]}, "album"),
+    write("setRating", {"id": "{{artist.sakamoto}}", "rating": 5}, {"ratings": ["id"]}, "artist"),
+    write("setRating", {"id": "{{song.sigur}}", "rating": 0}, {"ratings": ["id"]}, "remove"),
+    write("setRating", {"id": "{{song.sigur}}", "rating": 6}, {"ratings": ["id"]}, "out of range"),
+    write("setRating", {"id": "does-not-exist", "rating": 3}, {"ratings": ["id"]}, "unknown id"),
+    write("scrobble", {"id": ["{{song.sigur}}", "{{song.bob_public}}"]}, SCROBBLE_ROWS,
+          "submission"),
+    write("scrobble", {"id": "{{song.motor}}", "submission": "false"}, SCROBBLE_ROWS,
+          "now playing"),
+    write("scrobble", {"id": "{{song.motor}}", "time": 1764547200000}, SCROBBLE_ROWS,
+          "with time"),
+    write("scrobble", {}, {"interactions": []}, "missing id"),
+
+    # ----------------------------------------------------------------------------------- play queue
+    *formats("getPlayQueue"),
+    subsonic("getPlayQueue", user="alice", name="getPlayQueue/empty"),
+    write("savePlayQueue", {"id": ["{{song.sakamoto}}", "{{song.sigur}}"], "current": "{{song.sigur}}",
+                            "position": 12345}, {"queue_states": ["id"]}, "save"),
+    write("savePlayQueue", {}, {"queue_states": ["id"]}, "clear"),
+    write("savePlayQueue", {"id": "{{song.motor}}", "position": -1}, {"queue_states": ["id"]}, "negative position"),
+
+    # ------------------------------------------------------------------------ streaming and downloads
+    binary("stream", {"id": "{{song.file.full}}"}, "whole file"),
+    binary("stream", {"id": "{{song.file.full}}"}, "range", headers={"Range": "bytes=0-1"}),
+    binary("stream", {"id": "{{song.file.full}}"}, "open range", headers={"Range": "bytes=100-"}),
+    binary("stream", {"id": "{{song.file.full}}"}, "suffix range", headers={"Range": "bytes=-100"}),
+    binary("stream", {"id": "{{song.file.full}}"}, "unsatisfiable range", headers={"Range": "bytes=99999999-"}),
+    binary("stream", {"id": "{{song.file.full}}", "format": "raw", "maxBitRate": 64}, "raw format"),
+    binary("stream", {"id": "{{song.file.full-vorbis-comments}}"}, "flac"),
+    subsonic("stream", {"id": "{{song.file.full}}", "maxBitRate": 64}, f=None, compare="probe", write=True,
+             name="stream/transcode"),
+    subsonic("stream", {"id": "{{song.file.full}}", "maxBitRate": 64, "timeOffset": 1}, f=None, compare="probe",
+             write=True, name="stream/transcode with offset"),
+    binary("stream", {"id": "{{song.bob_private}}"}, "private song of another user", user="alice"),
+    binary("stream", {"id": "does-not-exist"}, "unknown id"),
+    binary("stream", {}, "missing id"),
+    binary("download", {"id": "{{song.file.full}}"}, "song"),
+    # PHP answers 500 with its debug page here (the seeded song has no file); compare only the status.
+    binary("download", {"id": "{{song.bob_private}}"}, "private song of another user", user="alice",
+           compare="status"),
+    binary("download", {"id": "does-not-exist"}, "unknown id"),
+    binary("download", {"id": "{{song.file.full}}"}, "downloads disabled", env={"ALLOW_DOWNLOAD": "false"}),
+
+    # ---------------------------------------------------- cover art, including the missing art clients ask for
+    binary("getCoverArt", {"id": "{{album.scanned_cover}}"}, "album"),
+    binary("getCoverArt", {"id": "{{album.scanned_cover}}", "size": 300}, "album with size"),
+    binary("getCoverArt", {"id": "{{album.scanned_cover}}"}, "album not modified",
+           headers={"If-None-Match": '"{{cover.scanned}}"'}),
+    binary("getCoverArt", {"id": "{{album.scanned_cover}}"}, "album stale etag", headers={"If-None-Match": '"old"'}),
+    binary("getCoverArt", {"id": "{{album.compilation}}"}, "compilation"),
+    binary("getCoverArt", {"id": "{{album.no_cover}}"}, "album without cover"),
+    binary("getCoverArt", {"id": "{{album.sigur}}"}, "album cover file missing"),
+    binary("getCoverArt", {"id": "{{artist.sigur}}"}, "artist image file missing"),
+    binary("getCoverArt", {"id": "{{artist.unknown}}"}, "artist with album cover"),
+    binary("getCoverArt", {"id": "{{podcast.subscribed}}"}, "podcast"),
+    binary("getCoverArt", {"id": "{{playlist.regular}}"}, "playlist"),
+    binary("getCoverArt", {"id": "{{playlist.smart}}"}, "playlist without cover"),
+    binary("getCoverArt", {"id": "{{playlist.regular}}"}, "playlist of another user", user="bob"),
+    binary("getCoverArt", {"id": "{{song.sigur}}"}, "song id"),
+    binary("getCoverArt", {"id": "al-{{album.compilation}}"}, "prefixed id"),
+    binary("getCoverArt", {"id": "does-not-exist", "size": 300}, "unknown id"),
+    subsonic("getCoverArt", {"id": "does-not-exist"}, name="getCoverArt/unknown id json"),
+    binary("getCoverArt", {}, "missing id"),
+
+    # ---------------------------------------------------------------------------------- podcasts
+    *formats("getPodcasts"),
+    subsonic("getPodcasts", {"includeEpisodes": "false"}, name="getPodcasts/without episodes"),
+    subsonic("getPodcasts", {"id": "{{podcast.subscribed}}"}, name="getPodcasts/by id"),
+    subsonic("getPodcasts", {"id": "{{podcast.unsubscribed}}"}, name="getPodcasts/unsubscribed id"),
+    subsonic("getPodcasts", user="alice", name="getPodcasts/as alice"),
+    *formats("getNewestPodcasts", {"count": 1}),
+    subsonic("getNewestPodcasts", {"count": 0}, name="getNewestPodcasts/count zero"),
+    write("refreshPodcasts", {}, {"podcasts": [], "songs": ["id"]}, "unreachable feeds"),
+    write("createPodcastChannel", {"url": "http://127.0.0.1:8401/new.xml"}, {"podcasts": ["id"]}, "private address"),
+    write("createPodcastChannel", {"url": "not a url"}, {"podcasts": ["id"]}, "invalid url"),
+    write("createPodcastChannel", {}, {"podcasts": ["id"]}, "missing url"),
+    write("deletePodcastChannel", {"id": "{{podcast.subscribed}}"}, {"podcast_user": [], "podcasts": ["id"]}, "subscribed"),
+    write("deletePodcastChannel", {"id": "{{podcast.unsubscribed}}"}, {"podcast_user": [], "podcasts": ["id"]}, "not subscribed"),
+    write("deletePodcastChannel", {"id": "does-not-exist"}, {"podcast_user": [], "podcasts": ["id"]}, "unknown id"),
+
+    # ------------------------------------------------------------------------------------- radio
+    *formats("getInternetRadioStations"),
+    subsonic("getInternetRadioStations", user="alice", name="getInternetRadioStations/as alice"),
+    write("createInternetRadioStation", {"streamUrl": "http://127.0.0.1:8402/new", "name": "New FM"},
+          {"radio_stations": ["id"]}, "private address"),
+    write("createInternetRadioStation", {"streamUrl": "http://127.0.0.1:8402/new"}, {"radio_stations": ["id"]},
+          "missing name"),
+    write("updateInternetRadioStation", {"id": "{{radio.admin_public}}", "streamUrl": "http://127.0.0.1:8402/x",
+                                         "name": "Renamed FM"}, {"radio_stations": ["id"]}, "private address"),
+    write("updateInternetRadioStation", {"id": "{{radio.admin_public}}"}, {"radio_stations": ["id"]},
+          "missing fields"),
+    write("deleteInternetRadioStation", {"id": "{{radio.admin_public}}"}, {"radio_stations": ["id"]}, "own"),
+    write("deleteInternetRadioStation", {"id": "{{radio.alice_private}}"}, {"radio_stations": ["id"]},
+          "private station of another user"),
+    write("deleteInternetRadioStation", {"id": "{{radio.admin_public}}"}, {"radio_stations": ["id"]},
+          "as another user", user="bob"),
+    write("deleteInternetRadioStation", {"id": "does-not-exist"}, {"radio_stations": ["id"]}, "unknown id"),
+
+    # ----------------------------------------------- radio and podcasts disabled (both apps restart with the env)
+    *(subsonic(ep, params, env=RADIO_OFF, name=f"{ep}/radio disabled") for ep, params in [
+        ("getInternetRadioStations", {}),
+        ("createInternetRadioStation", {"streamUrl": "http://127.0.0.1:8402/new", "name": "New FM"}),
+        ("updateInternetRadioStation", {"id": "{{radio.admin_public}}"}),
+        ("deleteInternetRadioStation", {"id": "{{radio.admin_public}}"}),
+    ]),
+    subsonic("getInternetRadioStations", f=None, env=RADIO_OFF, name="getInternetRadioStations/radio disabled xml"),
+    *(subsonic(ep, params, env=PODCASTS_OFF, name=f"{ep}/podcasts disabled") for ep, params in [
+        ("getPodcasts", {}),
+        ("getNewestPodcasts", {}),
+        ("refreshPodcasts", {}),
+        ("createPodcastChannel", {"url": "http://127.0.0.1:8401/new.xml"}),
+        ("deletePodcastChannel", {"id": "{{podcast.subscribed}}"}),
+    ]),
+    subsonic("getPodcasts", f=None, env=PODCASTS_OFF, name="getPodcasts/podcasts disabled xml"),
 ]

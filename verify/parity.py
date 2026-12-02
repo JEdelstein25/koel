@@ -105,6 +105,7 @@ class Case:
     rows: dict[str, list[str]] | list[str] | None = None  # tables to diff after the request -> masked columns
     write: bool | None = None  # restore the snapshot before each side; defaults to method not GET/HEAD
     plus: bool | None = None  # run only with (True) or without (False) --plus
+    env: dict[str, str] | None = None  # extra environment for both apps; they restart with it, after other cases
     known_diff: str = ""  # an approved difference: reported as KNOWN, not as a failure
     check: Callable[["Response", "Response"], list[str]] | None = None  # extra problems to report
     tags: list[str] = dataclasses.field(default_factory=list)
@@ -282,6 +283,7 @@ class Environment:
         self.media = self.state / "media"  # a copy of tests/songs, so uploads never touch the legacy worktree
         self.engine = Engine(args.engine, self.state)
         self.procs: list[tuple[str, subprocess.Popen]] = []
+        self.extra_env: dict[str, str] = {}  # a case's env, set by start()
         self.manifest: dict[str, Any] = {}
         self.app_key = read_env_value(LEGACY / ".env", "APP_KEY")
 
@@ -289,7 +291,8 @@ class Environment:
         return {**os.environ, **self.engine.php_env(), "APP_URL": APP_URL, "APP_ENV": "local",
                 "LARAVEL_STORAGE_PATH": str(self.storage), "MEDIA_PATH": str(self.media),
                 "PHP_CLI_SERVER_WORKERS": "4",
-                "KOEL_LEGACY_DIR": str(LEGACY), **({"PARITY_PLUS": "1"} if self.args.plus else {})}
+                "KOEL_LEGACY_DIR": str(LEGACY), **({"PARITY_PLUS": "1"} if self.args.plus else {}),
+                **self.extra_env}
 
     def fingerprint(self) -> str:
         h = hashlib.sha256()
@@ -333,19 +336,22 @@ class Environment:
 
     def restore(self) -> None:
         self.engine.restore()
-        # The PHP storage holds the TNTSearch index, the license cache and rate limits, and the media
-        # directory holds uploads; all must match the database.
+        # The PHP storage holds the TNTSearch index, the license cache and rate limits, and the images
+        # (covers, avatars) that deletes remove, and the media directory holds uploads; all must match the database.
         for live, snap in [(self.storage / "search-indexes", "storage.snapshot/search-indexes"),
                            (self.storage / "framework" / "cache", "storage.snapshot/framework/cache"),
+                           (self.storage / "app" / "public" / "images", "storage.snapshot/app/public/images"),
                            (self.media, "media.snapshot")]:
             shutil.rmtree(live, ignore_errors=True)
             shutil.copytree(self.state / snap, live)
 
-    def start(self) -> dict[str, int]:
+    def start(self, extra_env: dict[str, str] | None = None) -> dict[str, int]:
+        self.extra_env = extra_env or {}
         sides = {"a": self.args.a, "b": self.args.b}
         if "rust" in sides.values() and not self.args.no_build:
             log("building the Rust app ...")
             run(["cargo", "build", "-q"], cwd=RUST)
+            self.args.no_build = True  # a restart for a case's env reuses the build
         ports: dict[str, int] = {}
         upstream = None
         for side, kind in sides.items():
@@ -372,7 +378,7 @@ class Environment:
         env = {**os.environ, **self.engine.rust_env(), "APP_URL": APP_URL, "APP_KEY": self.app_key,
                "SERVER_HOST": "127.0.0.1", "SERVER_PORT": str(port),
                # The front door proxies every route it does not serve to this PHP instance (#65).
-               "KOEL_LEGACY_URL": f"http://127.0.0.1:{upstream}"}
+               "KOEL_LEGACY_URL": f"http://127.0.0.1:{upstream}", **self.extra_env}
         self._spawn(label, [str(RUST / "target" / "debug" / "koel"), "serve"], RUST, env)
 
     def _spawn(self, label: str, cmd: list[str], cwd: Path, env: dict[str, str]) -> None:
@@ -394,6 +400,11 @@ class Environment:
                 proc.wait(5)
             except subprocess.TimeoutExpired:
                 os.killpg(proc.pid, signal.SIGKILL)
+        for label, _ in self.procs:
+            deadline = time.time() + 10
+            while port_open(PORTS[label]) and time.time() < deadline:
+                time.sleep(0.1)
+        self.procs = []
 
 
 def read_env_value(path: Path, key: str) -> str:
@@ -762,7 +773,11 @@ def select(cases: list[Case], args: argparse.Namespace) -> list[Case]:
 def run_cases(env: Environment, ports: dict[str, int], cases: list[Case], args: argparse.Namespace) -> list[dict]:
     results = []
     dirty = False
-    for case in cases:
+    for case in sorted(cases, key=lambda c: sorted((c.env or {}).items())):
+        if (case.env or {}) != env.extra_env:
+            log(f"restarting both sides with {case.env or 'the default environment'} ...")
+            env.stop()
+            ports = env.start(case.env)
         result = {"name": case.name, "area": case.name.split("/")[0], "method": case.method.upper(),
                   "path": case.path, "compare": case.compare + (" strict" if args.strict else "")}
         try:
