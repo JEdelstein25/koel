@@ -2810,6 +2810,9 @@ version = "0.1.0"
 dependencies = [
  "ammonia",
  "async-trait",
+ "aws-config",
+ "aws-credential-types",
+ "aws-smithy-http-client",
  "axum",
  "base64 0.22.1",
  "crc32fast",

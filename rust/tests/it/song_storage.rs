@@ -478,12 +478,12 @@ fn query_value(url: &str, name: &str) -> String {
     query(url).into_iter().find(|(key, _)| key == name).unwrap().1
 }
 
-#[test]
-fn signs_the_declared_size_and_no_overwrite_into_the_url() {
+#[laravel::test]
+async fn signs_the_declared_size_and_no_overwrite_into_the_url() {
     let now = Timestamp::now();
     let expires_at = now + 1.hours();
 
-    let presigned = test_signer().sign_at("1__random__song.mp3", 1234, expires_at, now).unwrap();
+    let presigned = test_signer().sign_at("1__random__song.mp3", 1234, expires_at, now).await.unwrap();
 
     assert_eq!(
         presigned.url.split('?').next().unwrap(),
@@ -496,21 +496,21 @@ fn signs_the_declared_size_and_no_overwrite_into_the_url() {
     assert_eq!(presigned.expires_at, expires_at);
 }
 
-#[test]
-fn different_sizes_get_different_signatures() {
+#[laravel::test]
+async fn different_sizes_get_different_signatures() {
     let now = Timestamp::now();
     let signer = test_signer();
 
-    let small = signer.sign_at("1__random__song.mp3", 1234, now + 1.hours(), now).unwrap();
-    let large = signer.sign_at("1__random__song.mp3", 5678, now + 1.hours(), now).unwrap();
+    let small = signer.sign_at("1__random__song.mp3", 1234, now + 1.hours(), now).await.unwrap();
+    let large = signer.sign_at("1__random__song.mp3", 5678, now + 1.hours(), now).await.unwrap();
 
     assert_ne!(query_value(&small.url, "X-Amz-Signature"), query_value(&large.url, "X-Amz-Signature"));
 }
 
-#[test]
-fn presigned_uploads_render_like_php() {
+#[laravel::test]
+async fn presigned_uploads_render_like_php() {
     let expires_at: Timestamp = "2026-12-02T13:56:13Z".parse().unwrap();
-    let presigned = test_signer().sign_at("k", 1, expires_at, expires_at - 1.hours()).unwrap();
+    let presigned = test_signer().sign_at("k", 1, expires_at, expires_at - 1.hours()).await.unwrap();
 
     assert_eq!(
         presigned.to_json()["expires_at"],
@@ -520,17 +520,23 @@ fn presigned_uploads_render_like_php() {
 }
 
 /// PHP's signer and Rust's, at the time PHP signed, produce the same URL byte for byte: same
-/// encoding, parameters, order and signature.
+/// encoding, parameters, order and signature, with and without a session token (which PHP's disk
+/// takes as `token`, as temporary credentials from a role carry).
 #[laravel::test]
 async fn rust_presigns_the_url_php_presigns() {
     let Some(legacy) = app::testing::legacy_php() else {
         return;
     };
 
-    for (endpoint, path_style, key) in [
-        ("http://127.0.0.1:9000", "true", "pending/a b__x__ü&+~.mp3"),
-        ("https://objects.example.com", "false", "pending/01abc__01xyz__song.mp3"),
+    for (endpoint, path_style, key, token) in [
+        ("http://127.0.0.1:9000", "true", "pending/a b__x__ü&+~.mp3", None),
+        ("https://objects.example.com", "false", "pending/01abc__01xyz__song.mp3", None),
+        ("https://objects.example.com", "false", "pending/01abc__01xyz__song.mp3", Some("IQoJb3JpZ2luX2Vj/+=token")),
+        ("http://127.0.0.1:9000", "true", "pending/a b__x__ü&+~.mp3", Some("FwoGZXIvYXdzEJr//////////wEaD")),
     ] {
+        let set_token = token.map_or_else(String::new, |token| {
+            format!("config(['filesystems.disks.s3.token' => {token:?}]); ")
+        });
         let output = std::process::Command::new("php")
             .current_dir(&legacy)
             .envs([
@@ -545,7 +551,7 @@ async fn rust_presigns_the_url_php_presigns() {
                 "artisan",
                 "tinker",
                 &format!(
-                    "--execute=echo app(App\\Services\\SongStorages\\S3UploadUrlSigner::class)->sign({key:?}, 4321, now()->addHour())->url;"
+                    "--execute={set_token}echo app(App\\Services\\SongStorages\\S3UploadUrlSigner::class)->sign({key:?}, 4321, now()->addHour())->url;"
                 ),
             ])
             .output()
@@ -570,12 +576,173 @@ async fn rust_presigns_the_url_php_presigns() {
         let mut disk = laravel::config::filesystems::S3Disk::new("koel", "eu-west-2").credentials("koel", "koel-secret");
         disk.endpoint = Some(endpoint.to_owned());
         disk.path_style = path_style == "true";
+        if let Some(credentials) = &mut disk.credentials {
+            credentials.session_token = token.map(str::to_owned);
+        }
         let rust = S3UploadUrlSigner::for_disk(disk)
             .sign_at(key, 4321, now + expires.seconds(), now)
+            .await
             .unwrap();
 
         assert_eq!(rust.url, php_url);
+        assert_eq!(php_url.contains("X-Amz-Security-Token="), token.is_some(), "{php_url}");
     }
+}
+
+// Where the signer finds its credentials.
+
+/// The URL a signer with these static keys makes at `now`, for comparing signatures.
+async fn signed_with(access_key: &str, secret: &str, token: Option<&str>, now: Timestamp) -> String {
+    let mut disk = laravel::config::filesystems::S3Disk::new("koel", "us-east-1").credentials(access_key, secret);
+    disk.endpoint = Some("https://storage.example.com".into());
+    disk.path_style = true;
+    if let Some(credentials) = &mut disk.credentials {
+        credentials.session_token = token.map(str::to_owned);
+    }
+
+    S3UploadUrlSigner::for_disk(disk).sign_at("k.mp3", 10, now + 1.hours(), now).await.unwrap().url
+}
+
+#[laravel::test]
+async fn presigning_takes_the_access_keys_and_session_token_from_the_environment() {
+    let base = [
+        ("AWS_ENDPOINT", "https://storage.example.com"),
+        ("AWS_ACCESS_KEY_ID", "AKIAENV"),
+        ("AWS_SECRET_ACCESS_KEY", "env-secret"),
+    ];
+
+    for token in [None, Some("env-session-token")] {
+        let mut app = app::testing::configure().with_envs(S3_ENV).with_envs(base);
+        if let Some(token) = token {
+            app = app.with_env("AWS_SESSION_TOKEN", token);
+        }
+
+        app.create()
+            .scope(async || {
+                let now = Timestamp::now();
+                let url = S3UploadUrlSigner::new().unwrap().sign_at("k.mp3", 10, now + 1.hours(), now).await.unwrap().url;
+
+                assert!(query_value(&url, "X-Amz-Credential").starts_with("AKIAENV/"), "{url}");
+                assert_eq!(
+                    query(&url).into_iter().find(|(name, _)| name == "X-Amz-Security-Token").map(|(_, value)| value),
+                    token.map(str::to_owned)
+                );
+                assert_eq!(url, signed_with("AKIAENV", "env-secret", token, now).await);
+                // The token is part of what's signed.
+                assert_ne!(
+                    query_value(&url, "X-Amz-Signature"),
+                    query_value(&signed_with("AKIAENV", "env-secret", Some("other"), now).await, "X-Amz-Signature")
+                );
+            })
+            .await;
+    }
+}
+
+/// A fake EC2 instance metadata service (IMDSv2) for the role `koel-role`, recording each request.
+async fn fake_instance_metadata(expiration: &str) -> (String, Arc<std::sync::Mutex<Vec<String>>>) {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    let requests = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let credentials = format!(
+        r#"{{"Code":"Success","LastUpdated":"2026-12-02T00:00:00Z","Type":"AWS-HMAC","AccessKeyId":"ASIAROLE","SecretAccessKey":"role-secret","Token":"role-session-token","Expiration":"{expiration}"}}"#
+    );
+
+    let seen = requests.clone();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut socket, _)) = listener.accept().await else { return };
+            let mut buffer = vec![0; 8192];
+            let mut read = 0;
+            while !buffer[..read].windows(4).any(|window| window == b"\r\n\r\n") {
+                match socket.read(&mut buffer[read..]).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(count) => read += count,
+                }
+            }
+            let request = String::from_utf8_lossy(&buffer[..read]).into_owned();
+            let line = request.lines().next().unwrap_or_default().to_owned();
+            let has_token = request.to_lowercase().contains("x-aws-ec2-metadata-token: imds-session");
+            seen.lock().unwrap().push(line.clone());
+
+            let (status, body) = match line.split(' ').take(2).collect::<Vec<_>>()[..] {
+                ["PUT", "/latest/api/token"] => ("200 OK", "imds-session".to_owned()),
+                ["GET", "/latest/meta-data/iam/security-credentials/"] if has_token => ("200 OK", "koel-role".to_owned()),
+                ["GET", "/latest/meta-data/iam/security-credentials/koel-role"] if has_token => ("200 OK", credentials.clone()),
+                ["GET", _] if !has_token => ("401 Unauthorized", String::new()),
+                _ => ("404 Not Found", String::new()),
+            };
+            let response = format!(
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nx-aws-ec2-metadata-token-ttl-seconds: 21600\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = socket.write_all(response.as_bytes()).await;
+        }
+    });
+
+    (endpoint, requests)
+}
+
+/// Without keys on the disk, the default chain finds the instance role's temporary credentials
+/// (IMDSv2), and their session token is signed into the URL.
+#[laravel::test]
+async fn presigning_without_keys_uses_the_instance_role(_app: Application) {
+    let (endpoint, requests) = fake_instance_metadata("2099-01-01T00:00:00Z").await;
+    let mut disk = laravel::config::filesystems::S3Disk::new("koel", "us-east-1");
+    disk.endpoint = Some("https://storage.example.com".into());
+    disk.path_style = true;
+    let chain = S3UploadUrlSigner::default_chain("us-east-1", Some(&endpoint)).await.unwrap();
+    let signer = S3UploadUrlSigner::for_disk(disk).with_credentials_provider(chain);
+    let now = Timestamp::now();
+
+    let url = signer.sign_at("k.mp3", 10, now + 1.hours(), now).await.unwrap().url;
+
+    assert!(query_value(&url, "X-Amz-Credential").starts_with("ASIAROLE/"), "{url}");
+    assert_eq!(query_value(&url, "X-Amz-Security-Token"), "role-session-token");
+    assert_eq!(url, signed_with("ASIAROLE", "role-secret", Some("role-session-token"), now).await);
+    let requests = requests.lock().unwrap().clone();
+    assert!(requests[0].starts_with("PUT /latest/api/token"), "{requests:?}");
+    assert!(
+        requests.iter().any(|line| line.starts_with("GET /latest/meta-data/iam/security-credentials/koel-role")),
+        "{requests:?}"
+    );
+}
+
+/// Keys on the disk win over the chain: the instance role isn't asked.
+#[laravel::test]
+async fn disk_keys_win_over_the_default_chain(_app: Application) {
+    let (endpoint, requests) = fake_instance_metadata("2099-01-01T00:00:00Z").await;
+    let mut disk = laravel::config::filesystems::S3Disk::new("koel", "us-east-1").credentials("AKIADISK", "disk-secret");
+    disk.endpoint = Some("https://storage.example.com".into());
+    disk.path_style = true;
+    let chain = S3UploadUrlSigner::default_chain("us-east-1", Some(&endpoint)).await.unwrap();
+    let now = Timestamp::now();
+
+    let url = S3UploadUrlSigner::for_disk(disk)
+        .with_credentials_provider(chain)
+        .sign_at("k.mp3", 10, now + 1.hours(), now)
+        .await
+        .unwrap()
+        .url;
+
+    assert_eq!(url, signed_with("AKIADISK", "disk-secret", None, now).await);
+    assert!(requests.lock().unwrap().is_empty());
+}
+
+/// With no credentials anywhere, presigning fails with a message saying so.
+#[laravel::test]
+async fn presigning_without_any_credentials_fails(_app: Application) {
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = format!("http://{}", closed.local_addr().unwrap());
+    drop(closed);
+    let chain = S3UploadUrlSigner::default_chain("us-east-1", Some(&endpoint)).await.unwrap();
+    let signer =
+        S3UploadUrlSigner::for_disk(laravel::config::filesystems::S3Disk::new("koel", "us-east-1")).with_credentials_provider(chain);
+
+    let error = signer.sign("k.mp3", 10, Timestamp::now() + 1.hours()).await.unwrap_err();
+
+    assert!(error.to_string().starts_with("No AWS credentials for presigned uploads"), "{error}");
 }
 
 // The presigned upload on a real S3 server.
@@ -593,6 +760,7 @@ async fn a_presigned_upload_takes_only_the_signed_size_and_never_overwrites() {
             let presigned = S3UploadUrlSigner::new()
                 .unwrap()
                 .sign(&key, 5, laravel::now().timestamp() + 1.hours())
+                .await
                 .unwrap();
             let put = |body: &'static str| {
                 client::put(&presigned.url)

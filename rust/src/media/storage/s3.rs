@@ -200,11 +200,13 @@ impl IssuesPresignedUploadUrls for S3CompatibleStorage {
         file_size: u64,
         uploader: &User,
     ) -> laravel::Result<PresignedUpload> {
-        S3UploadUrlSigner::new()?.sign(
-            &format!("{PENDING_UPLOAD_PREFIX}{}", generate_storage_key(file_name, uploader)),
-            file_size,
-            laravel::now().timestamp() + 1.hours(),
-        )
+        S3UploadUrlSigner::new()?
+            .sign(
+                &format!("{PENDING_UPLOAD_PREFIX}{}", generate_storage_key(file_name, uploader)),
+                file_size,
+                laravel::now().timestamp() + 1.hours(),
+            )
+            .await
     }
 
     /// Whether `key` is a pending upload of `uploader`'s: under `pending/`, with no further path,

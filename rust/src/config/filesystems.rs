@@ -51,7 +51,8 @@ fn images(env: &Env) -> DiskConfig {
 
 /// A bucket on config/filesystems.php's `s3` connection: `AWS_REGION` (default `us-east-1`; Laravel
 /// Rust's own `s3` disk reads `AWS_DEFAULT_REGION`), `AWS_ENDPOINT`, `AWS_USE_PATH_STYLE_ENDPOINT`,
-/// `AWS_URL` and the access keys.
+/// `AWS_URL` and the access keys with `AWS_SESSION_TOKEN`. Without keys, the bucket is reached with
+/// the AWS SDK's default credential chain (profiles, web identity, container and instance roles).
 fn s3(env: &Env, bucket: String) -> S3Disk {
     let mut disk = S3Disk::new(
         bucket,
@@ -65,6 +66,9 @@ fn s3(env: &Env, bucket: String) -> S3Disk {
         env.get::<String>("AWS_SECRET_ACCESS_KEY"),
     ) {
         disk = disk.credentials(key, secret);
+        if let Some(credentials) = &mut disk.credentials {
+            credentials.session_token = env.get("AWS_SESSION_TOKEN");
+        }
     }
 
     disk
