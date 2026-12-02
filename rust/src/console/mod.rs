@@ -1,8 +1,11 @@
 //! The schedule, and koel's console commands.
 
+mod announce_update;
 mod parity_scan_tags;
 mod podcasts_sync;
+mod release;
 mod scan;
+mod search_import;
 
 use laravel::config::Config;
 use laravel::schedule::{self, Schedule};
