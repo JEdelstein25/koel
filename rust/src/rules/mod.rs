@@ -17,7 +17,7 @@ pub use has_audio_content_type::HasAudioContentType;
 pub use media_path::MediaPath;
 pub use role::{AvailableRole, UserCanManageRole};
 pub use safe_url::SafeUrl;
-pub use scalar::{Boolean, Integer, IsString, Numeric};
+pub use scalar::{Boolean, Integer, IsString, Numeric, is_int_text, is_numeric};
 pub use size::Size;
 pub use uncompromised::Uncompromised;
 pub use unique_user_email::UniqueUserEmail;

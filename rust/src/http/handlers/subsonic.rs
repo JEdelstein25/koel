@@ -2,14 +2,21 @@
 //! `app::http::subsonic`, which authenticated `user`.
 
 use laravel::http::header::HeaderValue;
-use laravel::http::{Response, header};
+use laravel::http::{Method, Redirect, Request, Response, StatusCode, header};
+use laravel::prelude::*;
 use serde_json::json;
 
-use crate::http::subsonic::{SubsonicError, SubsonicRequest, response};
+use crate::config::koel::Koel;
+use crate::helpers::{php, resource_path};
+use crate::http::subsonic::{Input, SubsonicError, SubsonicRequest, response};
 use crate::media::image::ImageStorage;
-use crate::models::{Role, User};
-use crate::policies::UserPolicy;
-use crate::repositories::users;
+use crate::models::{Playlist, Podcast, Role, Song, User, UuidKey};
+use crate::policies::{PlaylistPolicy, SongPolicy, UserPolicy};
+use crate::queries::Viewer;
+use crate::repositories::{albums, artists, songs, users};
+use crate::rules::{is_int_text, is_numeric};
+use crate::services::streamer::{RequestedStreamingConfig, Streamer, local};
+use crate::services::{download_service, license};
 
 /// `PingController`.
 pub async fn ping(request: &SubsonicRequest) -> laravel::Result<Response> {
@@ -89,7 +96,13 @@ pub async fn get_avatar(request: &SubsonicRequest, user: &User) -> laravel::Resu
     let Some(bytes) = storage.get(file_name).await? else {
         return Err(SubsonicError::data_not_found(Some("Avatar file not found.")).into());
     };
-    let file_name = file_name.unwrap_or_default();
+
+    image_response(file_name.unwrap_or_default(), bytes).await
+}
+
+/// Laravel's `FilesystemAdapter::response` for an image: its bytes with its type, length and an
+/// `inline` disposition.
+async fn image_response(file_name: &str, bytes: laravel::storage::Bytes) -> laravel::Result<Response> {
     let content_type = ImageStorage::mime_type(file_name).await?;
 
     let length = bytes.len();
@@ -147,4 +160,170 @@ async fn user_resource(user: &User) -> laravel::Result<serde_json::Value> {
         "jukeboxRole": false,
         "shareRole": false,
     }))
+}
+
+/// `StreamController`: the song through section #5's [`Streamer`]. `maxBitRate` transcodes at that
+/// bit rate unless `format` is `raw`, which never transcodes; `timeOffset` is read by no adapter.
+pub async fn stream(request: &SubsonicRequest, user: &User, http: Request) -> laravel::Result<Response> {
+    let id = validate_stream_request(request)?;
+    let song = find_song(id, user).await?;
+    user.authorize(SongPolicy::access, &song).await?;
+
+    // `$request->integer('maxBitRate') ?: null`.
+    let max_bit_rate = match request.input("maxBitRate") {
+        Some(Input::Text(text)) => text.trim().parse::<i64>().ok(),
+        Some(Input::Number(number)) => number.as_i64().or_else(|| number.as_f64().map(|float| float as i64)),
+        _ => None,
+    }
+    .filter(|bit_rate| *bit_rate != 0);
+    let wants_original = request.string("format") == Some("raw");
+    let start_time = match request.input("timeOffset") {
+        Some(Input::Text(text)) => text.trim().parse().unwrap_or_default(),
+        Some(Input::Number(number)) => number.as_f64().unwrap_or_default(),
+        _ => 0.0,
+    };
+
+    let config = RequestedStreamingConfig {
+        transcode: max_bit_rate.is_some() && !wants_original,
+        bit_rate: max_bit_rate,
+        start_time,
+        client_lossless_formats: Vec::new(),
+        stream_original: wants_original,
+    };
+
+    let response = Streamer::new(song, Some(config)).await?.stream(http).await?;
+    // A file that isn't there is the streamer's `abort(404)`, which a browser sees as koel's 404
+    // page and a Subsonic client as code 70.
+    if response.status() == StatusCode::NOT_FOUND {
+        return Err(laravel::abort(404));
+    }
+
+    Ok(response)
+}
+
+/// `DownloadController`: the original file through section #5's download service, when
+/// `ALLOW_DOWNLOAD` is on (code 50 otherwise).
+pub async fn download(request: &SubsonicRequest, user: &User, http: Request) -> laravel::Result<Response> {
+    let id = validate_id(request)?;
+    if !laravel::config().section::<Koel>().allow_download {
+        return Err(laravel::abort(403));
+    }
+
+    let song = find_song(id, user).await?;
+    user.authorize(SongPolicy::access, &song).await?;
+
+    match download_service::get_downloadable(&song).await? {
+        Some(downloadable) => downloadable.to_response(&http).await,
+        None => Err(laravel::abort(404)),
+    }
+}
+
+/// `GetCoverArtController`: the id as an album, an artist, a podcast or a playlist, in that order.
+/// A podcast's image is a redirect; any other image is the stored file with its name as the
+/// ETag, or koel's default cover when there's no file.
+pub async fn get_cover_art(request: &SubsonicRequest, user: &User, http: Request) -> laravel::Result<Response> {
+    let id = validate_id(request)?;
+    let viewer = Viewer::new(user, license::edition().await?).await?;
+
+    let file_name = if let Some(album) = albums::find_one(id, &viewer).await? {
+        album.model.cover
+    } else if let Some(artist) = artists::find_one(id, &viewer).await? {
+        artist
+            .model
+            .image
+            .filter(|image| php::truthy(image))
+            .or(artist.album_cover)
+    } else if let Some(podcast) = Podcast::find(UuidKey::new(id)).await? {
+        if php::truthy(&podcast.image) {
+            return Ok(Response::new(Redirect::to(podcast.image)));
+        }
+        None
+    } else if let Some(playlist) = Playlist::find(UuidKey::new(id)).await? {
+        user.authorize(PlaylistPolicy::access, &playlist).await?;
+        playlist.cover
+    } else {
+        return Err(SubsonicError::data_not_found(Some("Cover art not found.")).into());
+    };
+
+    let storage = laravel::resolve::<ImageStorage>().await?;
+    let Some(bytes) = storage.get(file_name.as_deref()).await? else {
+        return local::file_response(&resource_path("assets/img/covers/default.png"), &http).await;
+    };
+    let file_name = file_name.unwrap_or_default();
+
+    // `setEtag($fileName)` and `isNotModified($request)`, which answers only GET and HEAD.
+    let etag = if file_name.starts_with('"') {
+        file_name.clone()
+    } else {
+        format!("\"{file_name}\"")
+    };
+    let cacheable = matches!(*http.method(), Method::GET | Method::HEAD);
+    let not_modified = cacheable
+        && http
+            .header("if-none-match")
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|tag| !tag.is_empty())
+            .any(|tag| tag == "*" || tag.strip_prefix("W/").unwrap_or(tag) == etag.strip_prefix("W/").unwrap_or(&etag));
+
+    let mut response = image_response(&file_name, bytes).await?;
+    response
+        .headers_mut()
+        .insert(header::ETAG, HeaderValue::try_from(etag)?);
+    if not_modified {
+        // `setNotModified`: no body and none of the content headers.
+        let (mut parts, _) = response.into_http().into_parts();
+        parts.status = StatusCode::NOT_MODIFIED;
+        for name in [header::CONTENT_TYPE, header::CONTENT_LENGTH] {
+            parts.headers.remove(name);
+        }
+        return Ok(Response::from_http(axum::http::Response::from_parts(
+            parts,
+            axum::body::Body::empty(),
+        )));
+    }
+
+    Ok(response)
+}
+
+/// `IdRequest`: `id` is a required string.
+fn validate_id(request: &SubsonicRequest) -> laravel::Result<&str> {
+    request
+        .string("id")
+        .ok_or_else(|| SubsonicError::required_parameter_missing(None).into())
+}
+
+/// `StreamRequest`: `IdRequest`'s rules, with `maxBitRate` a whole number at least 0 and
+/// `timeOffset` a number at least 0 when present (a present but empty value fails them), and
+/// `format` text.
+fn validate_stream_request(request: &SubsonicRequest) -> laravel::Result<&str> {
+    let id = validate_id(request);
+    let number = |name: &str, integer: bool| match request.input(name) {
+        None => true,
+        Some(Input::Text(text)) => {
+            is_numeric(text)
+                && (!integer || is_int_text(text))
+                && text.trim().parse::<f64>().is_ok_and(|value| value >= 0.0)
+        }
+        Some(Input::Number(number)) => {
+            let value = number.as_f64().unwrap_or_default();
+            (!integer || value.fract() == 0.0) && value >= 0.0
+        }
+        Some(_) => false,
+    };
+    let format = matches!(request.input("format"), None | Some(Input::Text(_)));
+
+    if number("maxBitRate", true) && number("timeOffset", false) && format {
+        id
+    } else {
+        Err(SubsonicError::required_parameter_missing(None).into())
+    }
+}
+
+/// `SongRepository::getOne`: the song when the user may see it, else a 404 (code 70).
+async fn find_song(id: &str, user: &User) -> laravel::Result<Song> {
+    let viewer = Viewer::new(user, license::edition().await?).await?;
+
+    songs::get_one_accessible_without_relations(id, &viewer).await
 }

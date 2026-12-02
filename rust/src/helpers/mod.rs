@@ -136,6 +136,18 @@ pub fn storage_path() -> PathBuf {
     laravel::config().app.base_path.join("../storage")
 }
 
+/// PHP's `resource_path($path)`: under the repository's `resources` directory (the frontend's
+/// assets), next to [`public_path`]'s `public` (not Laravel Rust's `rust/resources`).
+pub fn resource_path(path: &str) -> String {
+    laravel::config()
+        .app
+        .base_path
+        .join("../resources")
+        .join(path)
+        .to_string_lossy()
+        .into_owned()
+}
+
 /// The public directory of an app based in `base_path`; see [`public_path`].
 pub fn public_directory(base_path: &Path) -> PathBuf {
     // `join("..")`, not `parent()`: the base path may be relative, such as `.`...

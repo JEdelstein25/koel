@@ -109,8 +109,17 @@ pub fn routes(route: &mut Router) {
         });
 }
 
-/// The endpoints Rust serves; `None` for the ones PHP still serves.
-async fn serve(endpoint: &str, request: &SubsonicRequest, user: &User) -> Option<laravel::Result<Response>> {
+/// The endpoints Rust serves; `None` for the ones PHP still serves. `parts` are the request's,
+/// for the endpoints that answer with a file, which read its method and headers (`Range`,
+/// `If-None-Match`).
+async fn serve(
+    endpoint: &str,
+    request: &SubsonicRequest,
+    user: &User,
+    parts: &axum::http::request::Parts,
+) -> Option<laravel::Result<Response>> {
+    let http = || Request::from_http(axum::extract::Request::from_parts(parts.clone(), Body::empty()));
+
     Some(match endpoint {
         "ping" => handlers::ping(request).await,
         "getLicense" => handlers::get_license(request, user).await,
@@ -119,6 +128,9 @@ async fn serve(endpoint: &str, request: &SubsonicRequest, user: &User) -> Option
         "getNowPlaying" => handlers::get_now_playing(request).await,
         "getUser" => handlers::get_user(request, user).await,
         "getAvatar" => handlers::get_avatar(request, user).await,
+        "stream" => handlers::stream(request, user, http()).await,
+        "download" => handlers::download(request, user, http()).await,
+        "getCoverArt" => handlers::get_cover_art(request, user, http()).await,
         _ => return None,
     })
 }
@@ -177,7 +189,7 @@ async fn dispatch(request: axum::extract::Request) -> laravel::Result<Response> 
         return Ok(response::error(&format, &SubsonicError::data_not_found(None)));
     }
 
-    match serve(endpoint, &request, &user).await {
+    match serve(endpoint, &request, &user, &parts).await {
         Some(result) => result.or_else(|error| render(&format, error)),
         None => Ok(
             super::proxy::forward(Request::from_http(axum::extract::Request::from_parts(

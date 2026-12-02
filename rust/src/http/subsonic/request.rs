@@ -19,6 +19,8 @@ pub enum Input {
     List(Vec<Option<String>>),
     /// A key that is present with an empty value.
     Null,
+    /// A JSON number in a POST's body.
+    Number(serde_json::Number),
     /// Anything a controller can't read as text or a list of texts, such as a nested array or a
     /// JSON number.
     Other,
@@ -102,6 +104,7 @@ impl SubsonicRequest {
                 Some(Input::Text(callback)) => callback.clone(),
                 // `(string) $request->input('callback', '')`; a list never passes as a callback...
                 Some(Input::List(_) | Input::Other) => "[]".to_owned(),
+                Some(Input::Number(number)) => number.to_string(),
                 _ => String::new(),
             }),
             _ => Format::Xml,
@@ -172,6 +175,7 @@ fn json_input(value: Value) -> Input {
     match value {
         Value::Null => Input::Null,
         Value::String(value) => text(&value).map_or(Input::Null, Input::Text),
+        Value::Number(number) => Input::Number(number),
         Value::Array(items) if items.iter().all(|item| item.is_string() || item.is_null()) => {
             Input::List(items.iter().map(|item| item.as_str().and_then(text)).collect())
         }

@@ -42,7 +42,7 @@ pub async fn stream_local_path(path: &str, request: &Request) -> laravel::Result
         file,
         request,
         Sending {
-            disposition: disposition("inline", basename(path), None)?,
+            disposition: Some(disposition("inline", basename(path), None)?),
             empty_unsatisfiable: true,
             delete_after_send: None,
         },
@@ -74,7 +74,7 @@ pub async fn download_local_path(
         file,
         request,
         Sending {
-            disposition,
+            disposition: Some(disposition),
             empty_unsatisfiable: false,
             delete_after_send: delete_after_send.then(|| Path::new(path).to_owned()),
         },
@@ -82,9 +82,30 @@ pub async fn download_local_path(
     .await
 }
 
-/// How [`send_file`] differs between koel's `StreamedFileResponse` and Laravel's download.
+/// Laravel's `response()->file($path)`: Symfony's `BinaryFileResponse` as it comes, without a
+/// `Content-Disposition`, and with Symfony's own `416`. A file that can't be read is the
+/// constructor's `FileException`, a `500`.
+pub async fn file_response(path: &str, request: &Request) -> laravel::Result<Response> {
+    let Some(file) = open_readable(path).await else {
+        return Err(laravel::Error::msg(format!("The file \"{path}\" does not exist")));
+    };
+
+    send_file(
+        file,
+        request,
+        Sending {
+            disposition: None,
+            empty_unsatisfiable: false,
+            delete_after_send: None,
+        },
+    )
+    .await
+}
+
+/// How [`send_file`] differs between koel's `StreamedFileResponse`, Laravel's download and its
+/// `response()->file()`.
 struct Sending {
-    disposition: HeaderValue,
+    disposition: Option<HeaderValue>,
     /// koel's `StreamedFileResponse` sends a `416` with `Content-Length: 0`.
     empty_unsatisfiable: bool,
     delete_after_send: Option<PathBuf>,
@@ -137,9 +158,11 @@ async fn send_file(opened: Opened<'_>, request: &Request, sending: Sending) -> l
         .header(header::CONTENT_TYPE, content_type)
         .header(header::CACHE_CONTROL, "public")
         .header(header::LAST_MODIFIED, last_modified)
-        .header(header::CONTENT_DISPOSITION, sending.disposition)
         .header(header::CONTENT_LENGTH, length)
         .header(header::ACCEPT_RANGES, if safe { "bytes" } else { "none" });
+    if let Some(disposition) = sending.disposition {
+        builder = builder.header(header::CONTENT_DISPOSITION, disposition);
+    }
     if let Some(content_range) = content_range {
         builder = builder.header(header::CONTENT_RANGE, content_range);
     }
@@ -153,8 +176,9 @@ async fn send_file(opened: Opened<'_>, request: &Request, sending: Sending) -> l
             tokio::task::yield_now().await;
             Ok::<_, std::io::Error>(Vec::new())
         }))
-    } else if status == StatusCode::RANGE_NOT_SATISFIABLE || !is_get {
-        // Nothing to send, so nothing to wait for: `deletion` goes now.
+    } else if status == StatusCode::RANGE_NOT_SATISFIABLE || request.method() == laravel::http::Method::HEAD {
+        // Nothing to send, so nothing to wait for: `deletion` goes now. Any other method, such as
+        // Subsonic's POST, gets the whole file, as from Symfony.
         Body::empty()
     } else {
         file_body(file, offset, length, deletion).await?

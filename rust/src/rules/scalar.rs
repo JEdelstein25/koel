@@ -101,7 +101,7 @@ impl ValidationRule for Boolean {
 
 /// PHP 8's `is_numeric` on text: optional leading and trailing whitespace around a decimal number
 /// with an optional sign, fraction and exponent.
-fn is_numeric(text: &str) -> bool {
+pub fn is_numeric(text: &str) -> bool {
     let text = text.trim_matches([' ', '\t', '\n', '\r', '\u{b}', '\u{c}']);
     let unsigned = text.strip_prefix(['+', '-']).unwrap_or(text);
     let (mantissa, exponent) = match unsigned.find(['e', 'E']) {
@@ -122,7 +122,7 @@ fn is_numeric(text: &str) -> bool {
 
 /// `FILTER_VALIDATE_INT` on text: surrounding whitespace, an optional sign, and digits without a
 /// leading zero (`0` itself aside), within PHP's integer range.
-fn is_int_text(text: &str) -> bool {
+pub fn is_int_text(text: &str) -> bool {
     let text = text.trim_matches([' ', '\t', '\n', '\r', '\u{b}']);
     let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
 

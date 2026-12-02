@@ -1070,6 +1070,12 @@ def compare(case: Case, a: Response, b: Response, strict: bool) -> list[str]:
             if mode == "probe":
                 names = ["content-type"]
         ha, hb = norm_headers(a, names, case, case.location), norm_headers(b, names, case, case.location)
+        # A body PHP's server sends chunked has no Content-Length, where Rust's framework adds one; on a case that
+        # ignores the framework headers, compare it only when both sides send it (bytes compares the length anyway).
+        if "content-length" in {h.lower() for h in case.ignore_headers}:
+            has_length = [any(h.startswith("content-length:") for h in hs) for hs in (ha, hb)]
+            if has_length[0] != has_length[1]:
+                ha, hb = ([h for h in hs if not h.startswith("content-length:")] for hs in (ha, hb))
         if ha != hb:
             problems.append(text_diff(ha, hb, "headers"))
 
