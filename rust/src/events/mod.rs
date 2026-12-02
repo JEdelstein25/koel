@@ -79,3 +79,19 @@ impl SongUploadDuplicated {
         }
     }
 }
+
+/// app/Events/LibraryChanged.php: songs were added or removed outside a full scan, such as by a
+/// watch record.
+#[derive(Clone, Copy, Debug, Event)]
+pub struct LibraryChanged;
+
+/// Registers LibraryChanged's listeners in EventServiceProvider's order: `PruneLibrary`, then
+/// `InvalidateLibrarySummaries`. PHP queues `PruneLibrary` with a 10-second debounce; here it
+/// runs at dispatch, as PHP's default sync queue runs it, so a `koel:scan <record>` leaves the
+/// library pruned when it exits.
+pub fn listen(events: &mut laravel::event::Dispatcher) {
+    events.listen(async |_: laravel::event::Event<LibraryChanged>| {
+        crate::services::library_manager::prune().await?;
+        crate::services::library_summary_service::mark_library_changed().await
+    });
+}

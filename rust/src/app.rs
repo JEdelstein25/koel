@@ -33,6 +33,7 @@ pub fn configure() -> ApplicationBuilder {
         .with_events(|events, _| {
             models::writes::listen(events);
             media::scanning::completion::listen(events);
+            crate::events::listen(events);
         })
         .with_services(|app| {
             app.cache()

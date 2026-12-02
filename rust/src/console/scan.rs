@@ -1,5 +1,5 @@
-//! `koel:scan`: app/Console/Commands/ScanCommand.php scanning the media path. The watch record
-//! argument (`koel:scan <record>`) is #113's.
+//! `koel:scan`: app/Console/Commands/ScanCommand.php, scanning the media path or applying one
+//! watch record (`koel:scan "<record>"`).
 
 use std::path::Path;
 
@@ -8,6 +8,7 @@ use laravel::console::{Console, Progress, PromptError, command, escape_markup};
 use crate::config::koel::{Koel, Scan};
 use crate::media::scanning::configuration::ScanConfiguration;
 use crate::media::scanning::directory_scanner::{self, ScanProgress};
+use crate::media::scanning::watch_record::{self, InotifyWatchRecord};
 use crate::models::{Setting, User};
 use crate::repositories::users;
 use crate::services::license;
@@ -18,6 +19,9 @@ const INVALID: u8 = 2;
 /// Scan for songs in the configured directory.
 #[command("koel:scan", visible_alias = "koel:sync")]
 pub async fn scan(
+    /// A single watch record, such as "DELETE /media/gone.mp3" (inotifywait's
+    /// `--format "%e %w%f"`).
+    record: Option<String>,
     /// The ID of the user who should own the newly scanned songs. Defaults to the first admin user.
     #[arg(short = 'O', long)]
     owner: Option<String>,
@@ -73,6 +77,12 @@ pub async fn scan(
         edition: license::edition().await?,
         ..ScanConfiguration::new(owner.id)
     };
+
+    if let Some(record) = record.filter(|record| !record.is_empty()) {
+        watch_record::scan(&InotifyWatchRecord::parse(&record)?, &config).await?;
+
+        return Ok(0);
+    }
 
     let jobs = jobs
         .filter(|jobs| *jobs > 0)
