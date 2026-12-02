@@ -386,7 +386,7 @@ CASES = [
                          "credential": PASSKEY.sign_in(v["login_options"], v["handle"])},
          rows={"personal_access_tokens": TOKENS, "passkeys": ["credential"]}),
     Case("/api/me/passkey-login", method="POST", auth=None, name="log in with a passkey and an unknown token", expect=401,
-         steps=passkey_registered(),
+         steps=passkey_registered(), env=NO_DEBUG,
          json=lambda v: {"login_token": "unknown", "credential": PASSKEY.sign_in(
              {"challenge": "AAAA", "rpId": "parity.koel.test"}, v["handle"])}),
     Case("/api/me/passkey-login", method="POST", auth=None, name="log in with a passkey without fields", expect=422, json={}),
@@ -397,8 +397,19 @@ CASES = [
     Case("/api/me/passkeys/{{passkey}}", method="DELETE", name="delete a passkey", expect=204, steps=passkey_registered(),
          rows={"passkeys": ["credential"]}),
     Case("/api/me/passkeys/{{passkey}}", method="DELETE", auth="alice", name="delete another user's passkey", expect=403,
-         steps=passkey_registered(), rows={"passkeys": ["credential"]}),
-    Case("/api/me/passkeys/999999", method="DELETE", name="delete an unknown passkey", expect=404),
+         steps=passkey_registered(), rows={"passkeys": ["credential"]}, env=NO_DEBUG),
+    Case("/api/me/passkeys/999999", method="DELETE", name="delete an unknown passkey", expect=404, env=NO_DEBUG),
+    # The methods PHP serves on the passkey paths Rust shares with it: its 405s, its 404 for a GET
+    # (no GET route matches), and the passkey binding's answer for a DELETE the {passkey} route takes.
+    *[Case(path, method=method, json={} if method != "GET" else None, env=NO_DEBUG, expect=status,
+           name=f"passkey other methods/{method} {path}")
+      for method, path, status in [("DELETE", "/api/me/passkeys", 405),
+                                   ("GET", "/api/me/passkeys/999999", 404),
+                                   ("GET", "/api/me/passkeys/registration-options", 404),
+                                   # 404, or 500 on PostgreSQL, which won't compare the bigint key with text.
+                                   ("DELETE", "/api/me/passkeys/confirmation-options", None),
+                                   ("GET", "/api/me/passkey-login", 404),
+                                   ("POST", "/api/me/passkey-login-options", 405)]],
 
     # ---------------------------------------------------------------- forgot and reset password (mail)
     Case("/api/forgot-password", method="POST", auth=None, json={"email": "{{user.alice.email}}"}, env=MAIL_ENV,

@@ -7,8 +7,8 @@ use crate::http::auth::ApiToken;
 use crate::http::handlers::{
     ai_settings, albums, artist_events, artists, auth, broadcasting, email_change, embed, equalizer_presets, favorites,
     genres, hidden_songs, initial_data, interactions, invitations, lastfm, library_statistics, listenbrainz,
-    media_browser, object_storage, playlist_folders, playlist_songs, playlists, profile, queue, ratings, scrobble,
-    song_urls, song_waveform, songs, subsonic_api_key, themes, two_factor, users, youtube,
+    media_browser, object_storage, passkeys, playlist_folders, playlist_songs, playlists, profile, queue, ratings,
+    scrobble, song_urls, song_waveform, songs, subsonic_api_key, themes, two_factor, users, youtube,
 };
 use crate::http::middleware::{disabled_in_demo, embeds_enabled, embeds_throttle, requires_plus, strict_throttle};
 use crate::http::proxy::php_unless_song_uuid;
@@ -20,6 +20,8 @@ pub fn routes(route: &mut Router, config: &Config) {
         route.post("/me", auth::login);
         route.post("/me/otp", auth::login_with_one_time_token);
         route.post("/me/two-factor-challenge", two_factor::challenge);
+        route.get("/me/passkey-login-options", passkeys::login_options);
+        route.post("/me/passkey-login", passkeys::login);
         route.delete("/me", auth::logout);
         route
             .post("/forgot-password", auth::forgot_password)
@@ -69,6 +71,15 @@ pub fn routes(route: &mut Router, config: &Config) {
         route.delete("/me/two-factor", two_factor::disable);
         route.post("/me/equalizer-presets", equalizer_presets::store);
         route.delete("/me/equalizer-presets/{id}", equalizer_presets::destroy);
+        route.get("/me/passkeys", passkeys::index);
+        route
+            .post("/me/passkeys", passkeys::store)
+            .middleware(disabled_in_demo(403, true));
+        route.get("/me/passkeys/confirmation-options", passkeys::confirmation_options);
+        route
+            .post("/me/passkeys/registration-options", passkeys::registration_options)
+            .middleware(disabled_in_demo(403, true));
+        route.delete("/me/passkeys/{passkey}", passkeys::destroy);
 
         // `api/users` and its `api/user` alias; deleting a user stays in PHP (`app::http::proxy`).
         for path in ["/users", "/user"] {

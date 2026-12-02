@@ -38,10 +38,13 @@ lofty = "=0.25.5"
 magic = "=0.17.0"
 md-5 = "=0.11.0"
 mimalloc = "=0.1.52"
+# Passkey signatures: ES256 and RS256, the algorithms laravel/passkeys offers (russh already builds both).
+p256 = { version = "=0.14.0", features = ["ecdsa"] }
 percent-encoding = "=2.3.2"
 quick-xml = "=0.42.0"
 regex = "=1.13.2"
 roxmltree = "=0.21.2"
+rsa = "=0.10.0"
 # access(2) for `File::isReadable` and `File::isWritable`.
 rustix = { version = "=1.1.6", features = ["fs"] }
 # Without its default `native-tls` and `panic` (the framework turns panics into reported errors).

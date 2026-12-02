@@ -92,6 +92,25 @@ pub fn trim_input(value: &str) -> &str {
     value.trim_matches(|c: char| c.is_whitespace() || matches!(c, '\u{FEFF}' | '\u{200B}' | '\u{200E}'))
 }
 
+/// koel's `TrimStrings` and `ConvertEmptyStringsToNull`, through nested values.
+pub fn normalize_input(value: Option<serde_json::Value>) -> Option<serde_json::Value> {
+    use serde_json::Value;
+
+    fn walk(value: Value) -> Value {
+        match value {
+            Value::String(text) => match trim_input(&text) {
+                "" => Value::Null,
+                trimmed => Value::String(trimmed.to_owned()),
+            },
+            Value::Array(items) => Value::Array(items.into_iter().map(walk).collect()),
+            Value::Object(fields) => Value::Object(fields.into_iter().map(|(key, value)| (key, walk(value))).collect()),
+            other => other,
+        }
+    }
+
+    value.map(walk)
+}
+
 /// A JSON response as PHP's `response()->json()` sends it: `/` escaped as `\/` and non-ASCII
 /// characters as `\u` escapes.
 pub fn php_json(value: &serde_json::Value) -> laravel::http::Response {

@@ -14,7 +14,7 @@ use serde_json::{Map, Value, json};
 
 use crate::helpers::php;
 use crate::http::resources::serialize_date;
-use crate::http::{QueryParam, php_json, query_param, trim_input};
+use crate::http::{QueryParam, normalize_input as normalize, php_json, query_param};
 use crate::media::storage::{LambdaCover, LambdaSongEntry, S3LambdaStorage};
 use crate::models::{Album, Artist, Song, User, UserPreferences};
 
@@ -152,23 +152,6 @@ fn present(value: Option<&Value>) -> bool {
         Some(Value::Object(fields)) => !fields.is_empty(),
         Some(_) => true,
     }
-}
-
-/// koel's `TrimStrings` and `ConvertEmptyStringsToNull`, through nested values.
-fn normalize(value: Option<Value>) -> Option<Value> {
-    fn walk(value: Value) -> Value {
-        match value {
-            Value::String(text) => match trim_input(&text) {
-                "" => Value::Null,
-                trimmed => Value::String(trimmed.to_owned()),
-            },
-            Value::Array(items) => Value::Array(items.into_iter().map(walk).collect()),
-            Value::Object(fields) => Value::Object(fields.into_iter().map(|(key, value)| (key, walk(value))).collect()),
-            other => other,
-        }
-    }
-
-    value.map(walk)
 }
 
 /// The `TypeError` PHP throws passing a value to a parameter it doesn't fit.
