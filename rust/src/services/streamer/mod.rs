@@ -1,12 +1,14 @@
 //! Port of `app/Services/Streamer`: which adapter streams a song, and the local adapters.
 //!
-//! Rust streams locally stored songs with the three `STREAMING_METHOD`s ([`local`]). The other
-//! adapters (transcoding, podcast episodes, S3, Dropbox, SFTP and WebDAV) aren't ported yet:
+//! Rust streams locally stored songs with the three `STREAMING_METHOD`s ([`local`]) and their
+//! transcodes ([`transcoding`]). The other adapters (podcast episodes, S3, Dropbox, SFTP and
+//! WebDAV, and transcodes of songs on that storage) aren't ported yet:
 //! [`Streamer::stream`] sends their requests to PHP as they came (`app::http::proxy::forward`),
 //! which picks the same adapter. Subsonic's `stream` endpoint builds a [`Streamer`] the same way.
 
 pub mod audio_url_signer;
 pub mod local;
+pub mod transcoding;
 
 use std::path::Path;
 
@@ -153,6 +155,7 @@ impl Adapter {
 pub struct Streamer {
     song: Song,
     adapter: Adapter,
+    config: Option<RequestedStreamingConfig>,
 }
 
 impl Streamer {
@@ -161,7 +164,7 @@ impl Streamer {
     pub async fn new(song: Song, config: Option<RequestedStreamingConfig>) -> laravel::Result<Self> {
         let adapter = resolve_adapter(&song, config.as_ref()).await?;
 
-        Ok(Self { song, adapter })
+        Ok(Self { song, adapter, config })
     }
 
     pub fn adapter(&self) -> Adapter {
@@ -178,6 +181,7 @@ impl Streamer {
             Adapter::Php => local::stream_local_path(path, &request).await,
             Adapter::XSendFile => local::x_sendfile(path),
             Adapter::XAccelRedirect => local::x_accel_redirect(path).await,
+            Adapter::Transcoding => transcoding::stream(&self.song, self.config.as_ref(), request).await,
             _ => Ok(crate::http::proxy::forward(request).await),
         }
     }

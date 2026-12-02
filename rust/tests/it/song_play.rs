@@ -1,6 +1,7 @@
 //! `GET play/{songId}/{transcode?}/{bitRate?}` and the Streamer: tests/Feature/SongPlayTest.php and
 //! the local cases of tests/Integration/Services/Streamer/StreamerTest.php. Requests for adapters
-//! Rust doesn't have yet (transcoding, episodes, cloud storage) must reach PHP.
+//! Rust doesn't have yet (episodes, cloud storage and its transcodes) must reach PHP. Local
+//! transcodes are in transcoding.rs.
 
 use std::io::{Read, Write};
 use std::sync::{Arc, Mutex};
@@ -280,7 +281,6 @@ fn with_legacy_stand_in() -> Application {
 #[laravel::test(app = with_legacy_stand_in)]
 async fn send_the_adapters_rust_lacks_to_php(app: Application) -> laravel::Result<()> {
     let (_, mp3, token) = song_at(BLANK).await?;
-    let flac = create!(Song::factory() { path: FLAC, mime_type: "audio/flac" }).await?;
     let episode = Song::factory().as_episode().create().await?;
     let on_s3 = create!(Song::factory() { storage: SongStorageType::S3, path: "s3://koel/song.mp3" }).await?;
 
@@ -292,12 +292,7 @@ async fn send_the_adapters_rust_lacks_to_php(app: Application) -> laravel::Resul
         let last = PHP_REQUESTS.lock().unwrap().last().cloned();
         assert_eq!(last, Some(format!("GET {path}?t={token} HTTP/1.1")));
     };
-    // FLAC transcodes (TRANSCODE_FLAC is on by default)...
-    reaches_php(format!("/play/{}", flac.id)).await;
-    // ...and so does anything with `/1` (the bit rate in the path is ignored)...
-    reaches_php(format!("/play/{}/1", mp3.id)).await;
-    reaches_php(format!("/play/{}/1/320", mp3.id)).await;
-    // ...episodes stream through the podcast adapter...
+    // Episodes stream through the podcast adapter...
     reaches_php(format!("/play/{}", episode.id)).await;
 
     // ...and S3 redirects, with Plus. Community refuses the storage itself.
@@ -305,13 +300,15 @@ async fn send_the_adapters_rust_lacks_to_php(app: Application) -> laravel::Resul
     app.get(format!("/play/{}?t={token}", on_s3.id)).await.assert_server_error();
     plus(&app);
     reaches_php(format!("/play/{}", on_s3.id)).await;
+    // ...and so do its transcodes (the cloud strategy, #39; the bit rate in the path is ignored).
+    reaches_php(format!("/play/{}/1/320", on_s3.id)).await;
 
     // `/0` doesn't force a transcode, and an MP3 streams here.
     app.get(format!("/play/{}/0?t={token}", mp3.id))
         .await
         .assert_ok()
         .assert_header_missing("x-served-by");
-    assert_eq!(PHP_REQUESTS.lock().unwrap().len(), requests + 1);
+    assert_eq!(PHP_REQUESTS.lock().unwrap().len(), requests + 2);
     Ok(())
 }
 

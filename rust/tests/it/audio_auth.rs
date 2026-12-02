@@ -73,10 +73,11 @@ async fn play_with_signed_url(app: Application) -> laravel::Result<()> {
     assert_plays(get(&app, &url).await);
     // `time` (the player's position) may be added or changed...
     assert_plays(get(&app, &format!("{url}&time=42")).await);
-    // A transcode passes the guard, then goes to PHP.
+    // A transcode passes the guard too (then 500 where there's no ffmpeg).
+    let transcoded = if app::helpers::find_ffmpeg_path().is_some() { 200 } else { 500 };
     let url = audio_url_signer::sign_song_play_url(&song, &user, true, &[]);
-    get(&app, &url).await.assert_status(502);
-    get(&app, &format!("{url}&time=42")).await.assert_status(502);
+    get(&app, &url).await.assert_status(transcoded);
+    get(&app, &format!("{url}&time=42")).await.assert_status(transcoded);
     let url = audio_url_signer::sign_song_play_url(&song, &user, false, &[("0", "flac"), ("1", "alac")]);
     assert_plays(get(&app, &url).await);
 
