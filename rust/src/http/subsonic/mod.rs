@@ -5,8 +5,7 @@
 //! Rust takes the API over one endpoint at a time. Every request is read and authenticated here,
 //! as PHP's `NormalizeSubsonicArrayParams` and `AuthenticateSubsonicRequests` do for every
 //! endpoint; an endpoint [`serve`] doesn't list yet then goes on to PHP through the front door
-//! (`app::http::proxy`) with its body as it came, and so do requests that sign in with a username
-//! and token or password, until the legacy authentication task ports those. Every Subsonic error
+//! (`app::http::proxy`) with its body as it came. Every Subsonic error
 //! answers HTTP 200 with its code (`error`), including an endpoint koel doesn't have.
 //!
 //! Handlers receive the authenticated user and pass it to every library query they run; nothing
@@ -162,16 +161,7 @@ async fn dispatch(request: axum::extract::Request) -> laravel::Result<Response> 
     };
 
     let user = match authenticate(&request).await {
-        Ok(Some(user)) => user,
-        Ok(None) => {
-            return Ok(
-                super::proxy::forward(Request::from_http(axum::extract::Request::from_parts(
-                    parts,
-                    Body::from(bytes),
-                )))
-                .await,
-            );
-        }
+        Ok(user) => user,
         Err(error) => return render(&format, error),
     };
 
@@ -219,20 +209,22 @@ fn render(format: &Format, error: laravel::Error) -> laravel::Result<Response> {
 }
 
 /// `AuthenticationService::authenticate`, trying the API key, then a username with a token, then
-/// a username with a password. `None` for the last two, which PHP still checks. Like PHP, an
-/// `enc:` password that isn't hex fails before any of them.
-async fn authenticate(request: &SubsonicRequest) -> laravel::Result<Option<User>> {
+/// a username with a password. Like PHP, an `enc:` password that isn't hex fails before any of
+/// them.
+async fn authenticate(request: &SubsonicRequest) -> laravel::Result<User> {
     // PHP's truthiness, which takes "0" for false...
     let given = |value: &[u8]| !value.is_empty() && value != b"0";
     let input = |name: &str| request.string(name).unwrap_or_default();
 
     let password = normalize_password(input("p"))?;
-    let api_key = input("apiKey");
+    let (api_key, username, token) = (input("apiKey"), input("u"), input("t"));
 
     let user = if given(api_key.as_bytes()) {
         subsonic_auth::user_by_api_key(api_key).await?
-    } else if given(input("u").as_bytes()) && (given(input("t").as_bytes()) || given(&password)) {
-        return Ok(None);
+    } else if given(username.as_bytes()) && given(token.as_bytes()) {
+        subsonic_auth::user_by_token(username, token, input("s")).await?
+    } else if given(username.as_bytes()) && given(&password) {
+        subsonic_auth::user_by_password(username, &password).await?
     } else {
         return Err(SubsonicError::required_parameter_missing(None).into());
     };
@@ -241,7 +233,7 @@ async fn authenticate(request: &SubsonicRequest) -> laravel::Result<Option<User>
         return Err(SubsonicError::invalid_credentials(None).into());
     }
 
-    Ok(Some(user))
+    Ok(user)
 }
 
 /// `SubsonicCredentials::normalizePassword`: `enc:` followed by hex is the hex's bytes.

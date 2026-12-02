@@ -12,8 +12,6 @@ use app::services::subsonic_auth;
 use laravel::db;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
 
 fn api_key(user: &User) -> String {
     user.subsonic_api_key.as_deref().expect("new users get a key").to_owned()
@@ -347,47 +345,6 @@ async fn refuse_subsonic_endpoints_when_disabled(app: Application) -> laravel::R
     Ok(())
 }
 
-/// A stand-in for the PHP app that answers any request with `subsonic-from-php`, and hands back the
-/// request line it got.
-async fn legacy() -> (String, tokio::sync::oneshot::Receiver<String>) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let (sent, received) = tokio::sync::oneshot::channel();
-
-    tokio::spawn(async move {
-        let (mut socket, _) = listener.accept().await.unwrap();
-        let mut buffer = vec![0; 8192];
-        let read = socket.read(&mut buffer).await.unwrap();
-        socket
-            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 17\r\nConnection: close\r\n\r\nsubsonic-from-php")
-            .await
-            .unwrap();
-        socket.shutdown().await.unwrap();
-        let request = String::from_utf8_lossy(&buffer[..read]).into_owned();
-        let _ = sent.send(request.lines().next().unwrap_or_default().to_owned());
-    });
-
-    (url, received)
-}
-
-/// Endpoints Rust doesn't serve yet, and username sign-ins, which PHP still checks, go on to PHP.
-#[tokio::test]
-async fn endpoints_and_sign_ins_rust_does_not_serve_reach_php() {
-    for path in [
-        "/rest/ping.view?u=alice&t=abc&s=salt&f=json",
-        "/rest/ping.view?u=alice&p=enc:736563726574",
-    ] {
-        let (url, received) = legacy().await;
-        let app = app::testing::configure().with_env("KOEL_LEGACY_URL", &url).create();
-
-        let response = app.get(path).await;
-
-        response.assert_ok();
-        assert_eq!(response.text(), "subsonic-from-php");
-        assert_eq!(received.await.unwrap(), format!("GET {path} HTTP/1.1"));
-    }
-}
-
 fn with_php_down() -> Application {
     // Nothing listens on port 9 (discard) here...
     app::testing::configure()
@@ -402,6 +359,9 @@ async fn an_endpoint_rust_does_not_serve_reaches_php_once_signed_in(app: Applica
     let user = User::factory().create().await?;
 
     app.get(format!("/rest/getUser.view?apiKey={}&username=x", api_key(&user)))
+        .await
+        .assert_status(502);
+    app.get(format!("/rest/getUser.view?u={}&p={}", user.email, api_key(&user)))
         .await
         .assert_status(502);
     app.get("/rest/getUser.view?apiKey=wrong&f=json")

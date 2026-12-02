@@ -1,13 +1,15 @@
-//! `App\Services\Subsonic\AuthenticationService` and its `ApiKeyAuthenticator`: Subsonic API keys,
-//! their lookup hash, and API-key sign-in. Token (`u`+`t`+`s`) and password (`u`+`p`) sign-in stay
-//! in PHP until the legacy authentication task ports them (`app::http::subsonic` sends those
-//! requests on).
+//! `App\Services\Subsonic\AuthenticationService` and its authenticators: Subsonic API keys, their
+//! lookup hash, and sign-in with an API key (`apiKey`), a username and salted token (`u`+`t`+`s`)
+//! or a username and password (`u`+`p`). The last two compare against the plaintext key, which
+//! the `users.subsonic_api_key` column holds encrypted with `APP_KEY` the way PHP's `encrypted`
+//! cast writes it (`tests/it/crypt.rs` proves the payloads match PHP's both ways).
 
 use hmac::{Hmac, KeyInit, Mac};
 use laravel::crypt::Encrypted;
 use laravel::model::{Draft, FillValue};
+use md5::{Digest, Md5};
 
-use crate::helpers::{TestableIdentifier, Uuid};
+use crate::helpers::{TestableIdentifier, Uuid, lower_hex};
 use crate::http::subsonic::SubsonicError;
 use crate::models::User;
 use crate::repositories::users;
@@ -32,6 +34,56 @@ pub async fn user_by_api_key(api_key: &str) -> laravel::Result<User> {
     users::find_one_by_subsonic_api_key_hash(&hash_api_key(api_key))
         .await?
         .ok_or_else(|| SubsonicError::invalid_credentials(None).into())
+}
+
+/// `TokenAuthenticator::attempt` for a request with a username and token: the user with that email
+/// whose key, followed by the salt, has the token as its MD5 (in either case). No salt is a
+/// missing parameter.
+pub async fn user_by_token(username: &str, token: &str, salt: &str) -> laravel::Result<User> {
+    // PHP's truthiness, which takes "0" for false...
+    if salt.is_empty() || salt == "0" {
+        return Err(SubsonicError::required_parameter_missing(None).into());
+    }
+
+    let user = users::find_one_by_email(username).await?;
+    let matches = user.as_ref().and_then(plaintext_key).is_some_and(|key| {
+        let expected = lower_hex(&Md5::digest(format!("{key}{salt}")));
+        hash_equals(expected.as_bytes(), token.to_lowercase().as_bytes())
+    });
+
+    user.filter(|_| matches)
+        .ok_or_else(|| SubsonicError::invalid_credentials(None).into())
+}
+
+/// `PasswordAuthenticator::attempt` for a request with a username and password (already decoded
+/// from `enc:` hex): the user with that email whose key is the password.
+pub async fn user_by_password(username: &str, password: &[u8]) -> laravel::Result<User> {
+    let user = users::find_one_by_email(username).await?;
+    let matches = user
+        .as_ref()
+        .and_then(plaintext_key)
+        .is_some_and(|key| hash_equals(key.as_bytes(), password));
+
+    user.filter(|_| matches)
+        .ok_or_else(|| SubsonicError::invalid_credentials(None).into())
+}
+
+/// The user's plaintext key, when PHP would take it as set (not null, empty or "0").
+fn plaintext_key(user: &User) -> Option<&str> {
+    user.subsonic_api_key
+        .as_deref()
+        .map(String::as_str)
+        .filter(|key| !key.is_empty() && *key != "0")
+}
+
+/// `hash_equals()`.
+fn hash_equals(known: &[u8], given: &[u8]) -> bool {
+    known.len() == given.len()
+        && known
+            .iter()
+            .zip(given)
+            .fold(0, |difference, (a, b)| difference | (a ^ b))
+            == 0
 }
 
 /// `AuthenticationService::assignApiKey($user, save: false)` as `UserObserver::creating` calls it:

@@ -59,6 +59,40 @@ CASES = [
              name="ping/unknown user"),
     subsonic("ping", {"u": "{{user.admin.email}}"}, name="ping/api key and username"),
     subsonic("ping", {"u": "{{user.alice.email}}", "p": "{{subsonic.alice}}"}, user=None, name="ping/alice password"),
+    # Username sign-ins (#15): every endpoint Rust serves, with a token and a password, in each format...
+    *[subsonic(endpoint, via=via, f=f, name=f"{endpoint}/{via} auth/{f or 'xml'}")
+      for endpoint in ("ping", "getLicense", "getMusicFolders", "getOpenSubsonicExtensions", "getNowPlaying")
+      for via in ("token", "password") for f in ("json", None, "jsonp")],
+    # ...and the paths through TokenAuthenticator, PasswordAuthenticator and SubsonicCredentials.
+    *[subsonic("ping", params, user=None, f=f, name=f"ping/{name}/{f or 'xml'}")
+      for name, params in [
+          ("uppercase token", {"u": "{{user.alice.email}}", "t": "{{subsonic_token_upper.alice}}", "s": "paritysalt"}),
+          ("token without salt", {"u": "{{user.alice.email}}", "t": "{{subsonic_token.alice}}"}),
+          ("token with salt 0", {"u": "{{user.alice.email}}", "t": "{{subsonic_token.alice}}", "s": "0"}),
+          ("token with another salt", {"u": "{{user.alice.email}}", "t": "{{subsonic_token.alice}}", "s": "PARITYSALT"}),
+          ("token of another user", {"u": "{{user.bob.email}}", "t": "{{subsonic_token.alice}}", "s": "paritysalt"}),
+          ("hex password", {"u": "{{user.alice.email}}", "p": "enc:{{subsonic_hex.alice}}"}),
+          ("bad hex password", {"u": "{{user.alice.email}}", "p": "enc:nothex"}),
+          ("odd hex password", {"u": "{{user.alice.email}}", "p": "enc:abc"}),
+          ("hex password 0", {"u": "{{user.alice.email}}", "p": "enc:30"}),
+          ("unknown user password", {"u": "nobody@parity.test", "p": "{{subsonic.alice}}"}),
+          ("username 0", {"u": "0", "p": "{{subsonic.alice}}"}),
+          ("username only", {"u": "{{user.alice.email}}"}),
+          ("password without username", {"p": "{{subsonic.alice}}"}),
+          ("token over password", {"u": "{{user.alice.email}}", "t": "{{subsonic_token.alice}}", "s": "paritysalt",
+                                   "p": "wrong"}),
+          ("wrong token with right password", {"u": "{{user.alice.email}}", "t": "0" * 32, "s": "paritysalt",
+                                               "p": "{{subsonic.alice}}"}),
+          ("wrong api key with right token", {"apiKey": "wrong", "u": "{{user.alice.email}}",
+                                              "t": "{{subsonic_token.alice}}", "s": "paritysalt"}),
+          ("api key over wrong password", {"apiKey": "{{subsonic.alice}}", "u": "nobody@parity.test", "p": "x"}),
+      ]
+      for f in ("json", None, "jsonp")],
+    *[subsonic("ping", via=via, user="alice", name=f"ping/{via} auth pending deletion", write=True,
+               sql=["UPDATE users SET deletion_requested_at = '2026-01-01 00:00:00' WHERE email = '{{user.alice.email}}'"])
+      for via in ("token", "password")],
+    dataclasses.replace(subsonic("ping", via="token", name="ping/token auth post form"), method="POST", write=False,
+                        form=subsonic("ping", via="token").query, query=None),
     subsonic("ping", {"callback": ""}, f="jsonp", name="ping/jsonp without callback"),
     subsonic("ping", {"f": "nonsense"}, f=None, name="ping/unknown format"),
     dataclasses.replace(subsonic("ping"), path="/rest/ping", name="ping.no-view/json"),

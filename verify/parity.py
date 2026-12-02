@@ -387,6 +387,8 @@ class Environment:
         for key, value in list(manifest.items()):
             if key.startswith("subsonic.") and value:
                 manifest[f"subsonic_token.{key[9:]}"] = hashlib.md5(f"{value}paritysalt".encode()).hexdigest()
+                manifest[f"subsonic_token_upper.{key[9:]}"] = manifest[f"subsonic_token.{key[9:]}"].upper()
+                manifest[f"subsonic_hex.{key[9:]}"] = value.encode().hex()
         self.manifest = {k: v for k, v in manifest.items() if v is not None}
         self.restore()
 
