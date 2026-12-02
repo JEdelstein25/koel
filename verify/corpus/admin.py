@@ -274,4 +274,13 @@ CASES = [
     Case("/api/licenses/activate", method="POST", json={"key": "another-key"}, name="license/activate/already-plus",
          plus=True, env=NO_DEBUG, rows={"licenses": []}),
     Case("/api/licenses/activate", method="POST", auth=None, json={"key": "nope"}, name="license/activate/guest"),
+    # Rust serves the route (#197): the 422s come before the policy's 403, and other methods stay PHP's.
+    *[Case("/api/licenses/activate", method="POST", auth="alice", json=body, name=f"license/activate/{name}",
+           env=NO_DEBUG, rows={"licenses": []})
+      for name, body in [("null-key", {"key": None}), ("blank-key", {"key": "  "}), ("number-key", {"key": 42}),
+                         ("object-key", {"key": {"a": "b"}})]],
+    Case("/api/licenses/activate", method="POST", auth="alice", form={"key": ""}, name="license/activate/form-body",
+         env=NO_DEBUG),
+    *[Case("/api/licenses/activate", method=method, json={"key": "nope"},
+           name=f"license/activate/other methods/{method}", env=NO_DEBUG) for method in ["GET", "PUT", "DELETE"]],
 ]

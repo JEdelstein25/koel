@@ -3,6 +3,7 @@
 mod admin;
 mod announce_update;
 mod library;
+mod license;
 mod model_prune;
 pub mod output;
 mod parity_scan_tags;

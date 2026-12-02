@@ -196,6 +196,8 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               "GET api/songs/{song}/play-url", "GET api/songs/{song}/download-url",
               # #118: the S3 Lambda song routes.
               "POST api/os/s3/song", "DELETE api/os/s3/song",
+              # #197: license activation.
+              "POST api/licenses/activate",
               # #180: profile, preferences and email change.
               "PUT api/me", "PATCH api/me/preferences", "POST api/email-change/confirm/{user}",
               # #36: streaming local songs.

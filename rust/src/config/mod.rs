@@ -1,7 +1,7 @@
 pub mod ai;
 mod app;
 pub mod broadcasting;
-mod cache;
+pub mod cache;
 mod database;
 pub mod filesystems;
 pub mod integrations;

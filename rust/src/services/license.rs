@@ -1,5 +1,5 @@
-//! The license koel runs under: PHP's `LicenseService` (status only) and the `License` facade's
-//! `isPlus()`, `isCommunity()` and `requirePlus()`.
+//! The license koel runs under: PHP's `LicenseService` (status, activation and deactivation) and
+//! the `License` facade's `isPlus()`, `isCommunity()` and `requirePlus()`.
 //!
 //! [`LicenseService`] is registered in `src/app.rs` as the application's [`LicenseStatus`], so
 //! [`edition()`] and everything that reads it (policies, roles, the Plus gate) follow the real
@@ -8,18 +8,21 @@
 //!
 //! Like PHP's, the service resolves the status once per request (the context keeps it) and caches
 //! it, so only the first request after the cache expires asks the license API. The cache key is
-//! Rust's own: PHP's `license_status` holds a serialized PHP object.
+//! Rust's own: PHP's `license_status` holds a serialized PHP object. Activating and deactivating
+//! delete PHP's entry ([`forget_php_status`]), so PHP picks up the change on its next request.
 
 use async_trait::async_trait;
 use laravel::cache;
 use laravel::db::{self, col};
-use laravel::http::client::Error as HttpError;
+use laravel::http::client::{self, Error as HttpError};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha1::{Digest, Sha1};
 
+use crate::config::cache::PhpCache;
+use crate::config::koel::Koel;
 use crate::crypt::SerializedString;
 use crate::enums::Edition;
 use crate::http::integrations::Connector;
@@ -181,6 +184,84 @@ impl LicenseService {
         }
     }
 
+    /// `activate($key)`: activates the key with the license API, saves the license and makes koel
+    /// Plus. The license must come from koel's store.
+    ///
+    /// # Errors
+    ///
+    /// Fails with [`FailedToActivateLicense`] for any failure, as PHP wraps every one.
+    pub async fn activate(key: &str) -> Result<License, FailedToActivateLicense> {
+        let connector = Connector::lemon_squeezy();
+        let request = connector
+            .post("licenses/activate")
+            .form([("license_key", key), ("instance_name", "Koel Plus")]);
+        let body = match connector.send(request).await {
+            Ok(response) => decode(&response).map_err(FailedToActivateLicense::from_error)?,
+            Err(HttpError::Status(response)) => return Err(FailedToActivateLicense::from_response(&response)),
+            Err(error) => return Err(FailedToActivateLicense::from_error(error.into())),
+        };
+
+        let store_id = laravel::config().section::<Koel>().license_store_id;
+        // PHP's `!==`: the store must be the same integer.
+        if body["meta"]["store_id"].as_i64() != Some(store_id) || body["meta"]["store_id"].is_f64() {
+            return Err(FailedToActivateLicense::new(
+                "This license key is not from Koel’s official store.",
+            ));
+        }
+
+        let license = update_or_create_from_api_response(&body)
+            .await
+            .map_err(FailedToActivateLicense::from_error)?;
+        let status = Self::cache(ResolvedStatus::new(Status::Valid, license.id))
+            .await
+            .map_err(FailedToActivateLicense::from_error)?;
+        laravel::context::add_hidden(RESOLVED_KEY, status);
+        forget_php_status().await.map_err(FailedToActivateLicense::from_error)?;
+
+        Ok(license)
+    }
+
+    /// `deactivate($license)`: deactivates the license's instance with the license API and, once
+    /// it's gone there (or the API doesn't know it: a leftover of a failed attempt), deletes the
+    /// license and forgets the status.
+    ///
+    /// # Errors
+    ///
+    /// Fails with the API's error ([`FailedToActivateLicense`] for an error status), or any other
+    /// failure as it came.
+    pub async fn deactivate(license: &License) -> laravel::Result<()> {
+        let instance_id = license
+            .decoded_instance()
+            .map(|instance| instance.id)
+            .unwrap_or_default();
+        let connector = Connector::lemon_squeezy();
+        let request = connector.post("licenses/deactivate").form([
+            ("license_key", license.key.0.as_str()),
+            ("instance_id", instance_id.as_str()),
+        ]);
+
+        match connector.send(request).await {
+            Ok(response) => {
+                if crate::helpers::php::truthy_value(&decode(&response)?["deactivated"]) {
+                    Self::delete(license).await?;
+                }
+            }
+            Err(HttpError::Status(response)) if response.status().as_u16() == 404 => Self::delete(license).await?,
+            Err(HttpError::Status(response)) => return Err(FailedToActivateLicense::from_response(&response).into()),
+            Err(error) => return Err(error.into()),
+        }
+
+        Ok(())
+    }
+
+    /// `deleteLicense`.
+    async fn delete(license: &License) -> laravel::Result<()> {
+        License::query().filter(License::id.eq(license.id)).delete().await?;
+        cache::forget(CACHE_KEY).await?;
+        laravel::context::forget_hidden(RESOLVED_KEY);
+        forget_php_status().await
+    }
+
     async fn cache(status: ResolvedStatus) -> laravel::Result<ResolvedStatus> {
         cache::put(CACHE_KEY, status, 1.week()).await?;
         Ok(status)
@@ -222,6 +303,119 @@ enum Failure {
     Unreachable(laravel::Error),
     /// Anything else, such as a body that isn't a license (PHP's other `Throwable`s).
     Other(laravel::Error),
+}
+
+/// Saloon's `object()`: the body as JSON, an empty object for an empty body (or PHP's other falsy
+/// string, `0`).
+fn decode(response: &client::Response) -> laravel::Result<Value> {
+    let body = response.text();
+    let body = if body.is_empty() || body == "0" { "{}" } else { &body };
+
+    Ok(serde_json::from_str(body)?)
+}
+
+/// App\Exceptions\FailedToActivateLicenseException.
+#[derive(Debug)]
+pub struct FailedToActivateLicense {
+    pub message: String,
+}
+
+impl FailedToActivateLicense {
+    fn new(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+        }
+    }
+
+    /// `fromThrowable`.
+    fn from_error(error: laravel::Error) -> Self {
+        tracing::error!(error = %error, "Failed to activate the license");
+        Self::new(error.to_string())
+    }
+
+    /// `fromRequestException`: the `error` of the API's JSON answer (PHP's string of it: empty
+    /// when it's missing or null), else Saloon's `RequestException` message.
+    fn from_response(response: &client::Response) -> Self {
+        let error = decode(response).ok().and_then(|body| match body {
+            Value::Object(body) => crate::helpers::php::string(body.get("error").unwrap_or(&Value::Null)),
+            _ => Some(String::new()),
+        });
+
+        match error {
+            Some(message) => Self { message },
+            None => Self::new(request_exception_message(response)),
+        }
+    }
+}
+
+impl std::fmt::Display for FailedToActivateLicense {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for FailedToActivateLicense {}
+
+/// Saloon's `RequestException` message: `<reason> (<status>) Response: <body>`, the body cut at
+/// 2000 characters.
+fn request_exception_message(response: &client::Response) -> String {
+    let status = response.status().as_u16();
+    let reason = match status {
+        408 => "Request Time-out",
+        413 => "Request Entity Too Large",
+        414 => "Request-URI Too Large",
+        416 => "Requested range not satisfiable",
+        425 => "Unordered Collection",
+        504 => "Gateway Time-out",
+        505 => "HTTP Version not supported",
+        _ => response.status().canonical_reason().unwrap_or("Unknown Status"),
+    };
+    let body: String = response.text().chars().take(2000).collect();
+
+    format!("{reason} ({status}) Response: {body}")
+}
+
+/// Deletes PHP's cached `license_status`, so the PHP app (which caches the status for a week)
+/// validates the license again on its next request instead of keeping the edition it had. Like
+/// `Cache::forget` in PHP's store: `laravel` + the key in the `cache` table, or under
+/// `REDIS_PREFIX` on the `default` Redis connection, or the file store's
+/// `storage/framework/cache/data/<sha1 path>`. PHP's in-process stores (`array`, `apc`) hold
+/// nothing another process could clear, and Rust has no Memcached client.
+pub async fn forget_php_status() -> laravel::Result<()> {
+    const KEY: &str = "license_status";
+    let config = laravel::config();
+    let php = config.section::<PhpCache>();
+
+    match php.driver.as_str() {
+        "database" => {
+            db::table("cache")
+                .filter(col("key").eq(format!("{}{KEY}", crate::cache::KEY_PREFIX)))
+                .delete()
+                .await?;
+        }
+        "redis" => {
+            let prefix = php
+                .redis_prefix
+                .clone()
+                .unwrap_or_else(|| format!("{}_database_", php.app_name.ascii().slug_with("_")));
+            laravel::redis::del(format!("{prefix}{}{KEY}", crate::cache::KEY_PREFIX)).await?;
+        }
+        "file" => {
+            let hash = crate::helpers::lower_hex(&Sha1::digest(KEY));
+            let path = crate::helpers::storage_path()
+                .join("framework/cache/data")
+                .join(&hash[..2])
+                .join(&hash[2..4])
+                .join(&hash);
+            match std::fs::remove_file(path) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
+                _ => {}
+            }
+        }
+        _ => {}
+    }
+
+    Ok(())
 }
 
 /// `updateOrCreateLicenseFromApiResponseBody`: the license whose hash is the key's, created or

@@ -37,6 +37,12 @@ impl License {
         LicenseMeta::from_column(self.meta.as_deref())
     }
 
+    /// The key's last segment behind asterisks, `****-1D2E3F4A5B6C` (`short_key`).
+    pub fn short_key(&self) -> String {
+        let key = self.key.0.as_str();
+        format!("****-{}", key.rsplit_once('-').map_or(key, |(_, last)| last))
+    }
+
     /// When the license was activated.
     pub fn activated_at(&self) -> Option<DateTime> {
         self.decoded_instance().map(|instance| instance.created_at)

@@ -1,5 +1,20 @@
 use laravel::config::cache::{Cache, DatabaseStore, StoreConfig};
-use laravel::config::{self, Env};
+use laravel::config::{self, Env, Section};
+
+/// Where PHP keeps its own cache (config/cache.php and the `redis` part of config/database.php),
+/// so Rust can drop an entry PHP must recompute, such as `license_status` after a license is
+/// activated or deactivated. PHP reads only `CACHE_DRIVER`.
+#[derive(Clone, Debug, Section)]
+pub struct PhpCache {
+    #[env("CACHE_DRIVER", default = "file")]
+    pub driver: String,
+    /// The prefix phpredis puts in front of every key, `Str::slug(APP_NAME, '_') . '_database_'`
+    /// when unset.
+    #[env("REDIS_PREFIX")]
+    pub redis_prefix: Option<String>,
+    #[env("APP_NAME", default = "koel")]
+    pub app_name: String,
+}
 
 /// Reads koel's `CACHE_DRIVER`, which defaults to `file`. Laravel Rust has `memory`, `database`
 /// and `redis` stores, so PHP's other drivers map onto them: `file` and `memcached`, which every

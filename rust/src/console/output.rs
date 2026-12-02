@@ -128,18 +128,17 @@ pub trait ArtisanOutput {
     /// width (at most 120 columns), after a blank line unless one was just written, and before
     /// one. Text longer than the line isn't wrapped as Symfony would wrap it.
     fn success_block(&mut self, text: impl AsRef<str>) {
-        for _ in 0..2usize.saturating_sub(new_lines_written()) {
-            self.blank_line();
-        }
+        symfony_block(self, "OK", "fg=black;bg=green", text.as_ref());
+    }
 
-        let line = format!(" [OK] {}", text.as_ref());
-        let padding = terminal_width().min(120).saturating_sub(line.chars().count());
-        self.markup_line(format!(
-            "<fg=black;bg=green>{}{}</>",
-            escape_markup(&line),
-            " ".repeat(padding)
-        ));
-        self.blank_line();
+    /// `$this->output->warning($text)`: Symfony's `[WARNING]` block, laid out as `success_block`.
+    fn warning_block(&mut self, text: impl AsRef<str>) {
+        symfony_block(self, "WARNING", "fg=black;bg=yellow", text.as_ref());
+    }
+
+    /// `$this->output->error($text)`: Symfony's `[ERROR]` block, laid out as `success_block`.
+    fn error_block(&mut self, text: impl AsRef<str>) {
+        symfony_block(self, "ERROR", "fg=white;bg=red", text.as_ref());
     }
 
     /// `$this->components->bulletList($markup)`: one gray `⇂` line per item.
@@ -192,6 +191,18 @@ fn components_line(output: &mut (impl ArtisanOutput + ?Sized), title: &str, styl
 
     let text = relative_paths(&highlight_dynamic_content(&punctuation(&escape_markup(text))));
     output.markup_line(format!("  <{style}> {title} </> {text}  "));
+    output.blank_line();
+}
+
+/// `SymfonyStyle::block` with padding, for one line of text.
+fn symfony_block(output: &mut (impl ArtisanOutput + ?Sized), kind: &str, style: &str, text: &str) {
+    for _ in 0..2usize.saturating_sub(new_lines_written()) {
+        output.blank_line();
+    }
+
+    let line = format!(" [{kind}] {text}");
+    let padding = terminal_width().min(120).saturating_sub(line.chars().count());
+    output.markup_line(format!("<{style}>{}{}</>", escape_markup(&line), " ".repeat(padding)));
     output.blank_line();
 }
 

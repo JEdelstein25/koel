@@ -114,6 +114,7 @@ const SERVED_BY_RUST: &[(&str, &[Method])] = &[
     ("/download/songs", &[Method::GET]),
     ("/dropbox/authorize/{key}", &[Method::GET]),
     ("/api/settings/youtube", &[Method::PUT]),
+    ("/api/licenses/activate", &[Method::POST]),
     ("/api/settings/ai", &[Method::PUT]),
     ("/api/youtube/search/song/{song}", &[Method::GET]),
     ("/api/albums", &[Method::GET]),

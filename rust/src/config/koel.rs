@@ -55,6 +55,10 @@ pub struct Koel {
     /// from `KOEL_LICENSE_API_URL` so tests and side-by-side checks can point it at a fake.
     #[env("KOEL_LICENSE_API_URL", default = "https://licenses.koel.dev/v1/")]
     pub license_api_url: String,
+    /// The store an activated license must come from (config/lemonsqueezy.php's `store_id`, which
+    /// PHP hard-codes). Rust reads it from `KOEL_LICENSE_STORE_ID` so tests can use the fixtures'.
+    #[env("KOEL_LICENSE_STORE_ID", default = 62_685)]
+    pub license_store_id: i64,
     /// The lyrics services to try, in order, lowercased.
     #[env(with = lyrics_services)]
     pub lyrics_services: Vec<String>,
