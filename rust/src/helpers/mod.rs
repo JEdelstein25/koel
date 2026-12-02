@@ -39,7 +39,7 @@ pub const HTTP_USER_AGENT: &str =
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36";
 
 /// The URL of a static file: under `CDN_URL` when it's set, otherwise under the asset URL, which
-/// is `ASSET_URL` or the host the request came in on.
+/// is `ASSET_URL` or the host the request came in on (as `https` when `FORCE_HTTPS` is on).
 pub fn static_url(name: Option<&str>) -> String {
     let name = name.unwrap_or_default();
     let config = laravel::config();
@@ -61,7 +61,8 @@ fn asset(path: &str, asset_url: Option<&str>) -> String {
 
     let root = match asset_url {
         Some(asset_url) => asset_url.to_owned(),
-        None => laravel::url::to("/"),
+        // PHP's asset() formats this root with the scheme `ForceHttps` forces; ASSET_URL stays as set...
+        None => crate::http::url("/"),
     };
     let root = if root.contains("index.php") {
         root.replace("/index.php", "")

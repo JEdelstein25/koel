@@ -3,6 +3,7 @@
 //! the rest of PHP's tests/Unit/HelperTest.php and tests/Unit/Helpers/ImageStoragePathTest.php.
 
 use app::helpers::{self, TestableIdentifier, Ulid, Uuid};
+use app::services::streamer::audio_url_signer::UrlSigner;
 use laravel::testing::prelude::*;
 use regex::Regex;
 use serde_json::json;
@@ -17,6 +18,8 @@ fn app_with(env: &[(&str, &str)]) -> Application {
                         "base_url": helpers::base_url(),
                         "app_url": helpers::app_url("/#/reset-password/payload"),
                         "static_url": helpers::static_url(Some("img/logo.svg")),
+                        "image_storage_url": helpers::image_storage_url(Some("cover.webp")),
+                        "play_url": UrlSigner::current().song_play_url("song", 1.0, Some("user"), false, &[], 0),
                         "uuid": Uuid::generate(),
                     }))
                 });
@@ -58,6 +61,46 @@ async fn base_url_points_at_the_application_even_when_assets_are_served_from_els
         .assert_json(json!({
             "base_url": "https://music.example.com/",
             "static_url": "https://cdn.example.com/img/logo.svg",
+        }));
+}
+
+fn app_forcing_https() -> Application {
+    // A plain-HTTP origin, as behind a proxy that terminates TLS...
+    app_with(&[("APP_URL", "http://music.example.com/"), ("FORCE_HTTPS", "true")])
+}
+
+fn app_forcing_https_with_asset_url() -> Application {
+    app_with(&[
+        ("APP_URL", "http://music.example.com/"),
+        ("FORCE_HTTPS", "true"),
+        ("ASSET_URL", "http://assets.example.com"),
+    ])
+}
+
+// PHP's ForceHttps middleware forces the scheme asset() formats its root with, so static URLs
+// (signed play and radio URLs and stored images among them) are https behind a plain-HTTP proxy...
+#[laravel::test(app = app_forcing_https)]
+async fn static_urls_are_https_when_force_https_is_on(app: Application) {
+    app.get("/api/urls")
+        .header("host", "music.example.com")
+        .await
+        .assert_ok()
+        .assert_json(json!({
+            "static_url": "https://music.example.com/img/logo.svg",
+            "image_storage_url": "https://music.example.com/storage/images/cover.webp",
+        }))
+        .assert_json_path_where("play_url", |url: String| {
+            url.starts_with("https://music.example.com/play/song?expires=")
+        });
+}
+
+#[laravel::test(app = app_forcing_https_with_asset_url)]
+async fn force_https_leaves_asset_url_as_set(app: Application) {
+    app.get("/api/urls")
+        .await
+        .assert_ok()
+        .assert_json(json!({
+            "static_url": "http://assets.example.com/img/logo.svg",
         }));
 }
 
