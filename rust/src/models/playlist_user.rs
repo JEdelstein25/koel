@@ -39,7 +39,6 @@ pub enum PlaylistRole {
 impl Hooks for PlaylistUser {
     async fn creating(row: &mut Draft<Self>) -> laravel::Result<()> {
         super::stamp_new(row, Self::created, Self::updated);
-        super::writing::<Self>();
 
         Ok(())
     }
@@ -48,7 +47,6 @@ impl Hooks for PlaylistUser {
         if !changes.has(Self::updated) {
             self.updated = Some(super::now());
         }
-        super::writing::<Self>();
 
         Ok(())
     }

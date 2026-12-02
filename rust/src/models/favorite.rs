@@ -31,7 +31,6 @@ impl Hooks for Favorite {
         if favorite.get(Favorite::created).is_none() {
             favorite.set(Favorite::created, super::now());
         }
-        super::writing::<Self>();
 
         Ok(())
     }

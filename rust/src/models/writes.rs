@@ -1,0 +1,356 @@
+//! What runs after every write of a model, as PHP's model observers do: the audit trail of
+//! owen-it/laravel-auditing (config/audit.php) and the search index (Laravel Scout).
+//!
+//! Both listen to the `Created`, `Updated` and `Deleted` events of the models [`listen`]
+//! registers, at dispatch, so an audit row commits or rolls back with the write, as PHP's
+//! synchronous observers do. Writes without events, such as `quietly()`, `without_events`, bulk
+//! query writes, `insert` and `upsert`, skip both, as PHP's quiet saves and query builder writes
+//! do.
+
+use std::future::Future;
+use std::net::IpAddr;
+
+use laravel::db::Value;
+use laravel::event::{Dispatcher, Event};
+use laravel::http::Request;
+use laravel::model::{Changes, Created, Deleted, Model, Updated, create};
+
+use super::{Album, Artist, Audit, Playlist, PlaylistFolder, Podcast, RadioStation, Setting, Song, User};
+use crate::config::koel::Koel;
+
+/// A model whose writes run koel's write hook.
+pub trait Written: Model + Send + Sync + 'static {
+    /// Whether PHP's model is `Auditable`. Its audits name it by its morph name.
+    const AUDITED: bool = false;
+
+    /// The columns PHP's `$auditExclude` leaves out of the audit. The timestamps are always left
+    /// out (`audit.timestamps` is `false`).
+    const AUDIT_EXCLUDE: &'static [&'static str] = &[];
+
+    /// Keeps the model's search index current after a write. Does nothing unless the model is
+    /// searchable (section #3).
+    fn index(_write: Write<'_, Self>) -> impl Future<Output = laravel::Result<()>> + Send {
+        async { Ok(()) }
+    }
+}
+
+/// A write that [`Written::index`] receives.
+pub enum Write<'a, M> {
+    Created(&'a M),
+    Updated(&'a M, &'a Changes<M>),
+    Deleted(&'a M),
+}
+
+impl Written for Album {
+    const AUDITED: bool = true;
+}
+
+impl Written for Artist {
+    const AUDITED: bool = true;
+}
+
+impl Written for Song {
+    const AUDITED: bool = true;
+}
+
+impl Written for Playlist {
+    const AUDITED: bool = true;
+}
+
+impl Written for PlaylistFolder {
+    const AUDITED: bool = true;
+}
+
+impl Written for RadioStation {
+    const AUDITED: bool = true;
+}
+
+impl Written for Setting {
+    const AUDITED: bool = true;
+}
+
+impl Written for User {
+    const AUDITED: bool = true;
+    const AUDIT_EXCLUDE: &'static [&'static str] = &["password", "remember_token", "invitation_token"];
+}
+
+impl Written for Podcast {}
+
+/// Registers the write hook for every [`Written`] model.
+pub fn listen(events: &mut Dispatcher) {
+    on::<Album>(events);
+    on::<Artist>(events);
+    on::<Song>(events);
+    on::<Playlist>(events);
+    on::<PlaylistFolder>(events);
+    on::<RadioStation>(events);
+    on::<Setting>(events);
+    on::<User>(events);
+    on::<Podcast>(events);
+}
+
+fn on<M: Written>(events: &mut Dispatcher) {
+    events
+        .listen_at_dispatch(created::<M>)
+        .listen_at_dispatch(updated::<M>)
+        .listen_at_dispatch(deleted::<M>);
+}
+
+async fn created<M: Written>(event: Event<Created<M>>) -> laravel::Result<()> {
+    let model = &event.model;
+    audit(model, "created", Vec::new(), attributes(model)).await?;
+
+    M::index(Write::Created(model)).await
+}
+
+async fn updated<M: Written>(event: Event<Updated<M>>) -> laravel::Result<()> {
+    let (old, new) = event
+        .changes
+        .iter()
+        .filter(|change| auditable::<M>(change.column))
+        .map(|change| {
+            (
+                (change.column, php_value(&change.old)),
+                (change.column, php_value(&change.new)),
+            )
+        })
+        .unzip();
+    audit(&event.model, "updated", old, new).await?;
+
+    M::index(Write::Updated(&event.model, &event.changes)).await
+}
+
+async fn deleted<M: Written>(event: Event<Deleted<M>>) -> laravel::Result<()> {
+    let model = &event.model;
+    audit(model, "deleted", attributes(model), Vec::new()).await?;
+
+    M::index(Write::Deleted(model)).await
+}
+
+tokio::task_local! {
+    static REQUEST: AuditedRequest;
+}
+
+/// What an audit records about the request that made the change: PHP's URL, IP address and user
+/// agent resolvers.
+#[derive(Clone, Debug)]
+pub struct AuditedRequest {
+    /// `Request::fullUrl()`.
+    pub url: String,
+    pub ip_address: IpAddr,
+    /// The `User-Agent` header, or empty.
+    pub user_agent: String,
+}
+
+impl AuditedRequest {
+    pub fn of(request: &Request) -> Self {
+        Self {
+            url: php_full_url(request),
+            ip_address: request.ip(),
+            user_agent: request.header("user-agent").unwrap_or_default().to_owned(),
+        }
+    }
+
+    /// Runs `future` as part of this request, so its model writes are audited. Writes outside
+    /// any request, such as in commands and queued jobs, aren't, as PHP's `audit.console` is
+    /// `false`.
+    pub async fn scope<F: Future>(self, future: F) -> F::Output {
+        REQUEST.scope(self, future).await
+    }
+}
+
+/// Adds the audit row PHP's `Auditor` writes for `event`.
+async fn audit<M: Written>(
+    model: &M,
+    event: &str,
+    old: Vec<(&str, serde_json::Value)>,
+    new: Vec<(&str, serde_json::Value)>,
+) -> laravel::Result<()> {
+    if !M::AUDITED || !laravel::config().section::<Koel>().auditing_enabled {
+        return Ok(());
+    }
+    let Ok(request) = REQUEST.try_with(Clone::clone) else {
+        return Ok(());
+    };
+
+    // koel's token guard puts the user's ID in the context when it finds the user, as PHP's
+    // user resolver finds them through the `web` and `api` guards.
+    let user_id = laravel::context::get::<i64>("user_id");
+    let audit = create!(Audit {
+        user_type: user_id.map(|_| User::META.morph.to_owned()),
+        user_id,
+        event,
+        auditable_type: M::META.morph,
+        auditable_id: key(model),
+        old_values: json_object(&old),
+        new_values: json_object(&new),
+        url: request.url,
+        user_agent: request.user_agent,
+        tags: None,
+    })
+    .await?;
+
+    audit.store_ip_address(Some(request.ip_address)).await
+}
+
+/// Whether PHP audits `column`: every column but the timestamps (Eloquent's `created_at` and
+/// `updated_at` for every model) and the excluded ones.
+fn auditable<M: Written>(column: &str) -> bool {
+    column != "created_at" && column != "updated_at" && !M::AUDIT_EXCLUDE.contains(&column)
+}
+
+/// Every auditable column of `model`, as a created or deleted audit lists them.
+fn attributes<M: Written>(model: &M) -> Vec<(&'static str, serde_json::Value)> {
+    M::META
+        .columns
+        .iter()
+        .filter(|field| auditable::<M>(field.name))
+        .map(|field| (field.name, php_value(&(field.value)(model))))
+        .collect()
+}
+
+/// The model's key as `auditable_id` stores it: text.
+fn key<M: Written>(model: &M) -> String {
+    let name = M::META.key.name();
+    let field = M::META
+        .columns
+        .iter()
+        .find(|field| field.name == name)
+        .expect("a model's key is one of its columns");
+
+    match php_value(&(field.value)(model)) {
+        serde_json::Value::String(text) => text,
+        other => other.to_string(),
+    }
+}
+
+/// A stored value the way PHP holds it as a raw model attribute: numbers stay numbers, times are
+/// `Y-m-d H:i:s` text, and JSON columns are their text.
+fn php_value(value: &Value<'_>) -> serde_json::Value {
+    use serde_json::Value as Json;
+
+    fn or_null<T>(value: Option<T>, convert: impl FnOnce(T) -> Json) -> Json {
+        value.map_or(Json::Null, convert)
+    }
+
+    match value {
+        Value::Boolean(value) => or_null(*value, Json::from),
+        Value::SmallInteger(value) => or_null(*value, Json::from),
+        Value::Integer(value) => or_null(*value, Json::from),
+        Value::BigInteger(value) => or_null(*value, Json::from),
+        Value::UnsignedInteger(value) => or_null(*value, Json::from),
+        Value::Real(value) => or_null(*value, |value| Json::from(f64::from(value))),
+        Value::Double(value) => or_null(*value, Json::from),
+        Value::Text(value) => or_null(value.as_deref(), Json::from),
+        Value::Binary(value) => or_null(value.as_deref(), |bytes| Json::from(String::from_utf8_lossy(bytes))),
+        Value::Date(value) => or_null(*value, |date| Json::from(date.strftime("%Y-%m-%d").to_string())),
+        Value::Time(value) => or_null(*value, |time| Json::from(time.strftime("%H:%M:%S").to_string())),
+        Value::DateTime(value) => or_null(*value, |time| {
+            Json::from(time.strftime("%Y-%m-%d %H:%M:%S").to_string())
+        }),
+        Value::Timestamp(value) => or_null(*value, |time| {
+            Json::from(time.strftime("%Y-%m-%d %H:%M:%S").to_string())
+        }),
+        Value::Decimal(value) => or_null(value.as_deref(), |decimal| Json::from(decimal.to_string())),
+        Value::Json(value) => or_null(value.as_ref(), |json| {
+            serde_json::to_value(json).map_or(Json::Null, |json| Json::from(crate::helpers::json_encode(&json)))
+        }),
+        Value::Uuid(value) => or_null(*value, |uuid| Json::from(uuid.to_string())),
+        Value::Ulid(value) => or_null(*value, |ulid| Json::from(ulid.to_string().to_lowercase())),
+        Value::Vector(value) => or_null(value.as_deref(), |vector| Json::from(vector.to_vec())),
+        _ => Json::Null,
+    }
+}
+
+/// The text the Audit model's `json` cast stores for the attributes, in column order: PHP's
+/// `json_encode`, which writes an empty array as `[]`.
+fn json_object(attributes: &[(&str, serde_json::Value)]) -> String {
+    use crate::helpers::json_encode;
+
+    if attributes.is_empty() {
+        return "[]".to_owned();
+    }
+
+    let members: Vec<String> = attributes
+        .iter()
+        .map(|(column, value)| {
+            format!(
+                "{}:{}",
+                json_encode(&serde_json::Value::from(*column)),
+                json_encode(value)
+            )
+        })
+        .collect();
+
+    format!("{{{}}}", members.join(","))
+}
+
+/// Symfony's `Request::fullUrl()`: the URL without a trailing slash, and the query string with its
+/// parameters sorted by name and encoded as RFC 3986 says (`normalizeQueryString`).
+fn php_full_url(request: &Request) -> String {
+    let url = request.url();
+    let url = url.trim_end_matches('/');
+    let Some(query) = request.uri().query().filter(|query| !query.is_empty()) else {
+        return url.to_owned();
+    };
+
+    let mut parameters: Vec<(String, String)> = Vec::new();
+    for pair in query.split('&').filter(|pair| !pair.is_empty()) {
+        let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+        let (name, value) = (url_decode(name), url_decode(value));
+        if name.is_empty() {
+            continue;
+        }
+        // A later value replaces an earlier one, as PHP's `parse_str` does...
+        parameters.retain(|(existing, _)| *existing != name);
+        parameters.push((name, value));
+    }
+    if parameters.is_empty() {
+        return url.to_owned();
+    }
+    parameters.sort_by(|left, right| left.0.cmp(&right.0));
+
+    let query: Vec<String> = parameters
+        .iter()
+        .map(|(name, value)| format!("{}={}", raw_url_encode(name), raw_url_encode(value)))
+        .collect();
+    let question = if request.path() == "/" { "/?" } else { "?" };
+
+    format!("{url}{question}{}", query.join("&"))
+}
+
+/// PHP's `urldecode`: `+` is a space and `%XX` a byte.
+fn url_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'+' => decoded.push(b' '),
+            b'%' => match bytes.get(index + 1..index + 3).and_then(|hex| {
+                let digit = |byte: u8| (byte as char).to_digit(16);
+                Some(digit(hex[0])? * 16 + digit(hex[1])?)
+            }) {
+                Some(byte) => {
+                    decoded.push(u8::try_from(byte).expect("two hex digits are a byte"));
+                    index += 2;
+                }
+                None => decoded.push(b'%'),
+            },
+            byte => decoded.push(byte),
+        }
+        index += 1;
+    }
+
+    String::from_utf8_lossy(&decoded).into_owned()
+}
+
+/// PHP's `rawurlencode`: every byte but `A-Z a-z 0-9 - _ . ~` as `%XX`.
+fn raw_url_encode(text: &str) -> String {
+    text.bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (byte as char).to_string(),
+            _ => format!("%{byte:02X}"),
+        })
+        .collect()
+}

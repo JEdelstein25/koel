@@ -30,7 +30,6 @@ pub struct PlaylistSong {
 impl Hooks for PlaylistSong {
     async fn creating(row: &mut Draft<Self>) -> laravel::Result<()> {
         super::stamp_new(row, Self::created, Self::updated);
-        super::writing::<Self>();
 
         Ok(())
     }
@@ -39,7 +38,6 @@ impl Hooks for PlaylistSong {
         if !changes.has(Self::updated) {
             self.updated = Some(super::now());
         }
-        super::writing::<Self>();
 
         Ok(())
     }

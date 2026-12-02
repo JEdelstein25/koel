@@ -5,7 +5,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use super::{JsonText, PodcastUser, Song, UuidKey};
 
 /// A podcast feed. Its subscribers are its [`PodcastUser`] rows.
-#[model(hooks)]
+#[model(hooks, morph = "podcast")]
 pub struct Podcast {
     pub id: UuidKey,
     /// The feed's URL.
@@ -40,7 +40,6 @@ pub struct Podcast {
 impl Hooks for Podcast {
     async fn creating(podcast: &mut Draft<Self>) -> laravel::Result<()> {
         super::stamp_new(podcast, Self::created, Self::updated);
-        super::writing::<Self>();
 
         Ok(())
     }
@@ -49,7 +48,6 @@ impl Hooks for Podcast {
         if !changes.has(Self::updated) {
             self.updated = Some(super::now());
         }
-        super::writing::<Self>();
 
         Ok(())
     }

@@ -21,14 +21,10 @@ pub struct ScannedFile {
 
 impl Hooks for ScannedFile {
     async fn creating(_: &mut Draft<Self>) -> laravel::Result<()> {
-        super::writing::<Self>();
-
         Ok(())
     }
 
     async fn updating(&mut self, _: &Changes<Self>) -> laravel::Result<()> {
-        super::writing::<Self>();
-
         Ok(())
     }
 }

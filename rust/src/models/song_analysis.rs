@@ -27,7 +27,6 @@ pub struct SongAnalysis {
 impl Hooks for SongAnalysis {
     async fn creating(analysis: &mut Draft<Self>) -> laravel::Result<()> {
         super::stamp_new(analysis, Self::created, Self::updated);
-        super::writing::<Self>();
 
         Ok(())
     }
@@ -36,7 +35,6 @@ impl Hooks for SongAnalysis {
         if !changes.has(Self::updated) {
             self.updated = Some(super::now());
         }
-        super::writing::<Self>();
 
         Ok(())
     }

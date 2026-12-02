@@ -24,7 +24,6 @@ pub struct AgentConversation {
 impl Hooks for AgentConversation {
     async fn creating(conversation: &mut Draft<Self>) -> laravel::Result<()> {
         super::stamp_new(conversation, Self::created, Self::updated);
-        super::writing::<Self>();
 
         Ok(())
     }
@@ -33,7 +32,6 @@ impl Hooks for AgentConversation {
         if !changes.has(Self::updated) {
             self.updated = Some(super::now());
         }
-        super::writing::<Self>();
 
         Ok(())
     }
@@ -68,7 +66,6 @@ pub struct AgentConversationMessage {
 impl Hooks for AgentConversationMessage {
     async fn creating(message: &mut Draft<Self>) -> laravel::Result<()> {
         super::stamp_new(message, Self::created, Self::updated);
-        super::writing::<Self>();
 
         Ok(())
     }
@@ -77,7 +74,6 @@ impl Hooks for AgentConversationMessage {
         if !changes.has(Self::updated) {
             self.updated = Some(super::now());
         }
-        super::writing::<Self>();
 
         Ok(())
     }

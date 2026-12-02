@@ -66,7 +66,6 @@ impl Album {
 impl Hooks for Album {
     async fn creating(album: &mut Draft<Self>) -> laravel::Result<()> {
         super::stamp_new(album, Self::created, Self::updated);
-        super::writing::<Self>();
 
         Ok(())
     }
@@ -75,7 +74,6 @@ impl Hooks for Album {
         if !changes.has(Self::updated) {
             self.updated = Some(super::now());
         }
-        super::writing::<Self>();
 
         Ok(())
     }

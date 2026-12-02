@@ -2,7 +2,7 @@ use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 
 use crate::mail::smtp::{SmtpSettings, SmtpTransport};
-use crate::{http, jobs, logging, routes};
+use crate::{http, jobs, logging, models, routes};
 
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
@@ -19,6 +19,7 @@ pub fn configure() -> ApplicationBuilder {
                 environment.add_function("year", || laravel::now().year());
             });
         })
+        .with_events(|events, _| models::writes::listen(events))
         .with_services(|app| {
             app.mail().extend("smtp", async |_, mailer| {
                 SmtpTransport::new(mailer.settings::<SmtpSettings>()?)

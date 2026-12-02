@@ -4,7 +4,7 @@ use laravel::time::civil::DateTime;
 use super::{Playlist, User, UuidKey};
 
 /// A user's folder of playlists, which may sit in another folder.
-#[model(hooks)]
+#[model(hooks, morph = "App\\Models\\PlaylistFolder")]
 pub struct PlaylistFolder {
     pub id: UuidKey,
     pub name: String,
@@ -34,7 +34,6 @@ pub struct PlaylistFolder {
 impl Hooks for PlaylistFolder {
     async fn creating(folder: &mut Draft<Self>) -> laravel::Result<()> {
         super::stamp_new(folder, Self::created, Self::updated);
-        super::writing::<Self>();
 
         Ok(())
     }
@@ -43,7 +42,6 @@ impl Hooks for PlaylistFolder {
         if !changes.has(Self::updated) {
             self.updated = Some(super::now());
         }
-        super::writing::<Self>();
 
         Ok(())
     }

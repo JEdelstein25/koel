@@ -64,7 +64,6 @@ impl Artist {
 impl Hooks for Artist {
     async fn creating(artist: &mut Draft<Self>) -> laravel::Result<()> {
         super::stamp_new(artist, Self::created, Self::updated);
-        super::writing::<Self>();
 
         Ok(())
     }
@@ -73,7 +72,6 @@ impl Hooks for Artist {
         if !changes.has(Self::updated) {
             self.updated = Some(super::now());
         }
-        super::writing::<Self>();
 
         Ok(())
     }

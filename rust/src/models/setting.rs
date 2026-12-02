@@ -6,7 +6,7 @@ use crate::models::Organization;
 
 /// A row of `settings` (app/Models/Setting.php): a JSON `value` under a `key`, for one
 /// organization or, with no organization, for the whole install.
-#[model]
+#[model(morph = "App\\Models\\Setting")]
 pub struct Setting {
     pub id: i64,
     pub organization_id: Option<String>,

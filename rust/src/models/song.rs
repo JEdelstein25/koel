@@ -174,7 +174,6 @@ impl Hooks for Song {
                 );
             }
         }
-        super::writing::<Self>();
 
         Ok(())
     }
@@ -195,7 +194,6 @@ impl Hooks for Song {
                 self.title_sort = sort_title::from_title(&self.title());
             }
         }
-        super::writing::<Self>();
 
         Ok(())
     }

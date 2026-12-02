@@ -7,7 +7,7 @@ use super::{
 
 /// A playlist, or a smart playlist when it has rules. Its owner and collaborators are its
 /// [`PlaylistUser`] rows, and its songs its [`PlaylistSong`] rows.
-#[model(hooks)]
+#[model(hooks, morph = "playlist")]
 pub struct Playlist {
     pub id: UuidKey,
     pub name: String,
@@ -49,7 +49,6 @@ impl Playlist {
 impl Hooks for Playlist {
     async fn creating(playlist: &mut Draft<Self>) -> laravel::Result<()> {
         super::stamp_new(playlist, Self::created, Self::updated);
-        super::writing::<Self>();
 
         Ok(())
     }
@@ -58,7 +57,6 @@ impl Hooks for Playlist {
         if !changes.has(Self::updated) {
             self.updated = Some(super::now());
         }
-        super::writing::<Self>();
 
         Ok(())
     }

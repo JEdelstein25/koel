@@ -10,6 +10,7 @@ use laravel::http::{MiddlewareConfig, Next, Request, RequestId, Response, header
 
 use super::errors;
 use crate::config::koel::Koel;
+use crate::models::writes::AuditedRequest;
 
 /// Symfony's `IpUtils::PRIVATE_RANGES`, which `TRUSTED_PROXIES=PRIVATE_SUBNETS` (the default)
 /// stands for in the PHP app.
@@ -173,7 +174,9 @@ pub async fn add_request_context(request: Request, next: Next) -> Response {
     }
     laravel::context::add("user_id", serde_json::Value::Null);
 
-    next.run(request).await
+    // The request's model writes are audited with its URL, address and user agent...
+    let audited = AuditedRequest::of(&request);
+    audited.scope(next.run(request)).await
 }
 
 /// Sends the frontend's build ID as `X-Koel-Build`, so open tabs notice a new release.

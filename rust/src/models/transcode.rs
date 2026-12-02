@@ -28,7 +28,6 @@ pub struct Transcode {
 impl Hooks for Transcode {
     async fn creating(transcode: &mut Draft<Self>) -> laravel::Result<()> {
         super::stamp_new(transcode, Self::created, Self::updated);
-        super::writing::<Self>();
 
         Ok(())
     }
@@ -37,7 +36,6 @@ impl Hooks for Transcode {
         if !changes.has(Self::updated) {
             self.updated = Some(super::now());
         }
-        super::writing::<Self>();
 
         Ok(())
     }

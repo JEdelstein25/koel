@@ -25,14 +25,11 @@ impl Hooks for Genre {
         if genre.get(Self::public_id).is_none() {
             genre.set(Self::public_id, Ulid::generate());
         }
-        super::writing::<Self>();
 
         Ok(())
     }
 
     async fn updating(&mut self, _: &Changes<Self>) -> laravel::Result<()> {
-        super::writing::<Self>();
-
         Ok(())
     }
 }

@@ -58,6 +58,7 @@ mod theme;
 mod transcode;
 mod user;
 pub mod user_preferences;
+pub mod writes;
 
 pub use acl::{
     AclPermission, AclRole, ModelHasPermission, ModelHasRole, Permission, PermissionHolder, Role, RoleHolder,
@@ -110,11 +111,6 @@ pub fn now() -> DateTime {
         .build()
         .expect("whole seconds are a valid time")
 }
-
-/// Runs before every model write, from each model's hooks.
-///
-/// The audit trail and the search-index callback (#57) go here.
-pub(crate) fn writing<M: Model>() {}
 
 /// Fills `created_at` and `updated_at` on a create that doesn't set them, as Eloquent does.
 pub(crate) fn stamp_new<M: Model>(

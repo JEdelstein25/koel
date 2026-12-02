@@ -28,7 +28,6 @@ pub struct DuplicateUpload {
 impl Hooks for DuplicateUpload {
     async fn creating(upload: &mut Draft<Self>) -> laravel::Result<()> {
         super::stamp_new(upload, Self::created, Self::updated);
-        super::writing::<Self>();
 
         Ok(())
     }
@@ -37,7 +36,6 @@ impl Hooks for DuplicateUpload {
         if !changes.has(Self::updated) {
             self.updated = Some(super::now());
         }
-        super::writing::<Self>();
 
         Ok(())
     }

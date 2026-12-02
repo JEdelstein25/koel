@@ -27,7 +27,6 @@ pub struct Embed {
 impl Hooks for Embed {
     async fn creating(embed: &mut Draft<Self>) -> laravel::Result<()> {
         super::stamp_new(embed, Self::created, Self::updated);
-        super::writing::<Self>();
 
         Ok(())
     }
@@ -36,7 +35,6 @@ impl Hooks for Embed {
         if !changes.has(Self::updated) {
             self.updated = Some(super::now());
         }
-        super::writing::<Self>();
 
         Ok(())
     }

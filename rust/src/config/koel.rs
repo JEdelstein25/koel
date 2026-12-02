@@ -33,6 +33,9 @@ pub struct Koel {
     pub asset_url: Option<String>,
     #[env("ALLOW_DOWNLOAD", default = true)]
     pub allow_download: bool,
+    /// Whether model writes made during a request are audited: config/audit.php's `enabled`.
+    #[env("AUDITING_ENABLED", default = true)]
+    pub auditing_enabled: bool,
     #[env("MEDIA_BROWSER_ENABLED", default = false)]
     pub media_browser_enabled: bool,
     #[env("CLEAN_URLS_ENABLED", default = false)]

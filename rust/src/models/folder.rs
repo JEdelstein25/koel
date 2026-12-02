@@ -60,14 +60,11 @@ impl Hooks for Folder {
             let hash = simple_hash(folder.get(Self::path).map(String::as_str));
             folder.set(Self::hash, Some(hash));
         }
-        super::writing::<Self>();
 
         Ok(())
     }
 
     async fn updating(&mut self, _: &Changes<Self>) -> laravel::Result<()> {
-        super::writing::<Self>();
-
         Ok(())
     }
 }

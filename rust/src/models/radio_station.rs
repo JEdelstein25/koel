@@ -4,7 +4,7 @@ use laravel::time::civil::DateTime;
 use super::{UlidKey, User};
 
 /// An internet radio station a user added, public or for themselves.
-#[model(hooks)]
+#[model(hooks, morph = "radio-station")]
 pub struct RadioStation {
     pub id: UlidKey,
     pub user_id: i64,
@@ -30,7 +30,6 @@ pub struct RadioStation {
 impl Hooks for RadioStation {
     async fn creating(station: &mut Draft<Self>) -> laravel::Result<()> {
         super::stamp_new(station, Self::created, Self::updated);
-        super::writing::<Self>();
 
         Ok(())
     }
@@ -39,7 +38,6 @@ impl Hooks for RadioStation {
         if !changes.has(Self::updated) {
             self.updated = Some(super::now());
         }
-        super::writing::<Self>();
 
         Ok(())
     }
