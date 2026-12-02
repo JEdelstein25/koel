@@ -109,6 +109,35 @@ fn respond(mut response: Response, error: &laravel::Error, request: &Request, de
     response
 }
 
+/// The page PHP renders for a `404` that a browser opened: koel's errors/404.blade.php, which
+/// shows the error's message. It isn't in `resources/views/errors`, where Laravel Rust would render
+/// it for every `404` with the status's reason instead of the message (#195 decides those).
+pub fn not_found_page(message: &str) -> Response {
+    let page = include_str!("../../resources/koel-errors/404.html")
+        .replace("{title}", "Not Found")
+        .replace("{details}", &html_escape(message));
+
+    Response::new((
+        StatusCode::NOT_FOUND,
+        [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+        page,
+    ))
+}
+
+/// The page PHP renders for an `abort(401)` that a browser opened: Laravel's errors::401.
+pub fn unauthorized_page() -> Response {
+    error_view(StatusCode::UNAUTHORIZED).expect("errors.401 renders")
+}
+
+/// Blade's `e()`: `htmlspecialchars` with `ENT_QUOTES`.
+fn html_escape(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#039;")
+}
+
 /// The status's error view (`resources/views/errors`), as Laravel Rust renders it outside debug mode.
 fn error_view(status: StatusCode) -> Option<Response> {
     let name = format!("errors.{}", status.as_u16());

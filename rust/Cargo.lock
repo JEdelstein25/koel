@@ -2778,6 +2778,7 @@ dependencies = [
  "lofty",
  "md-5",
  "mimalloc",
+ "percent-encoding",
  "quick-xml",
  "regex",
  "serde",

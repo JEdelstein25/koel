@@ -4,6 +4,10 @@ Last.fm's connect flow (#129): the authorization URL, setting and forgetting a s
 Last.fm sends the user back to. The callback's success page needs a real Last.fm session key exchange, so it is
 checked in rust/tests/lastfm_connect.rs instead (PHP's rendered view against Rust's response, byte for byte);
 here it covers the validation, the unknown state and the error pages.
+
+itunes/song (#136) is checked on every answer that doesn't reach iTunes: the guest's redirect, the token checks,
+validation, and unknown albums. A lookup that reaches iTunes (the redirect to the store, and the 404 when iTunes
+finds nothing) calls the real API, so rust/tests/itunes.rs covers it with fakes instead.
 """
 
 from parity import RUST_FRAMEWORK_HEADERS, Case
@@ -54,6 +58,31 @@ CASES = [
          name="lastfm/callback/unknown-state/json", headers=JSON, env=NO_DEBUG),
     Case("/lastfm/callback", query={"token": "t", "state": "unknown"}, name="lastfm/callback/unknown-state/env",
          env={**LASTFM, **NO_DEBUG}, scrub=BOOST),
+]
+
+
+
+def itunes(name: str, path: str = "/itunes/song/{{album.sigur}}", **kwargs) -> Case:
+    kwargs.setdefault("auth", None)
+    return Case(path, name=f"itunes/song/{name}", scrub=BOOST, **kwargs)
+
+
+CASES += [
+    # The token comes from the query, or from the bearer header...
+    itunes("guest", query={"q": "Hoppípolla", "api_token": "nope"}),
+    itunes("guest/json", query={"q": "Hoppípolla"}, headers=JSON),
+    itunes("audio token", query={"q": "Hoppípolla", "api_token": "{{audio.admin}}"}),
+    itunes("unknown query token with bearer", query={"q": "Hoppípolla", "api_token": "nope"}, auth="admin"),
+    # Route model binding comes before validation...
+    itunes("unknown album", path="/itunes/song/00000000000000000000000000",
+           query={"q": "Hoppípolla", "api_token": "{{token.alice}}"}),
+    itunes("unknown album/bearer", path="/itunes/song/nope", auth="alice"),
+    itunes("missing q", query={"api_token": "{{token.admin}}"}),
+    itunes("blank q", query={"q": "   ", "api_token": "{{token.admin}}"}),
+    itunes("missing q/referer", query={"api_token": "{{token.admin}}"},
+           headers={"Referer": "http://parity.koel.test/#/albums"}),
+    itunes("missing api_token/bearer", query={"q": "Hoppípolla"}, auth="admin"),
+    itunes("missing both/json", auth="admin", headers=JSON),
 ]
 
 # Rust serves these routes, so --strict leaves out the headers only the frameworks differ in.

@@ -7,10 +7,11 @@ use crate::{cache, config, http, jobs, logging, models, routes};
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(laravel::db::migrations!("database/migrations"))
-        .with_routing(|routing, _| {
+        .with_routing(|routing, config| {
+            let config = config.clone();
             routing
                 .api(routes::api::routes)
-                .routes(routes::web::routes)
+                .routes(move |route| routes::web::routes(route, &config))
                 .routes(http::proxy::routes)
                 .health("/up");
         })
