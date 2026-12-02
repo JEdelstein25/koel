@@ -3,9 +3,9 @@
 
 use std::path::Path;
 
-use laravel::console::{Console, Progress, PromptError, command, escape_markup};
+use laravel::console::{Console, PromptError, command, escape_markup};
 
-use super::output::ArtisanOutput;
+use super::output::{ArtisanOutput, ProgressBar};
 use crate::config::koel::{Koel, Scan};
 use crate::media::scanning::configuration::ScanConfiguration;
 use crate::media::scanning::directory_scanner::{self, ScanProgress};
@@ -103,21 +103,16 @@ pub async fn scan(
     let verbose = verbose_files || console.is_verbose();
     let summary = {
         let mut reporter = Reporter {
-            console: Some(&mut *console),
+            console: &mut *console,
             progress: None,
             verbose,
             media_path: &media_path,
         };
-        let summary =
-            directory_scanner::scan(Path::new(&media_path), &config, jobs, |event| reporter.report(event)).await;
-        if let Some(progress) = reporter.progress.take() {
-            progress.finish("")?;
-        }
-
-        summary?
+        // PHP never finishes its bar: the last step draws the last frame.
+        directory_scanner::scan(Path::new(&media_path), &config, jobs, |event| reporter.report(event)).await?
     };
 
-    // PHP's `newLine(2)`, after its progress bar, which ours draws on stderr.
+    // PHP's `newLine(2)`: the first ends the progress bar's line.
     console.blank_line();
     console.blank_line();
     console.components_info("Scanning completed!");
@@ -217,9 +212,8 @@ async fn owner_of_new_songs(owner: Option<&str>, console: &mut Console) -> larav
 
 /// Shows a scan's progress: a progress bar, or each file's result when verbose.
 struct Reporter<'a> {
-    /// The console until the progress bar takes it.
-    console: Option<&'a mut Console>,
-    progress: Option<Progress<'a>>,
+    console: &'a mut Console,
+    progress: Option<ProgressBar>,
     verbose: bool,
     media_path: &'a str,
 }
@@ -228,20 +222,19 @@ impl Reporter<'_> {
     fn report(&mut self, event: ScanProgress<'_>) {
         match event {
             ScanProgress::PathsGathered(count) => {
-                if !self.verbose
-                    && let Some(console) = self.console.take()
-                {
-                    self.progress = console.progress(count as u64, "").ok();
+                if !self.verbose {
+                    self.progress = Some(ProgressBar::new(count as u64));
                 }
             }
             ScanProgress::Scanned(result) => {
                 if let Some(progress) = &mut self.progress {
-                    progress.advance(1);
+                    progress.advance(self.console, 1);
                 }
 
-                let Some(console) = self.console.as_deref_mut().filter(|_| self.verbose) else {
+                if !self.verbose {
                     return;
-                };
+                }
+                let console = &mut *self.console;
                 let path = result
                     .path
                     .replacen(self.media_path, "", 1)

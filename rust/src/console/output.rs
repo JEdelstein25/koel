@@ -3,8 +3,8 @@
 //! Laravel Rust's `Console::info`, `success`, `step`, `warn`, `error` and `note` write to stderr,
 //! but artisan's `$this->info()`, `$this->components->info()` and their siblings write to stdout,
 //! where cron jobs and scripts capture them. Commands print through [`ArtisanOutput`] instead,
-//! and `rust/clippy.toml` refuses the framework's methods everywhere else. Progress bars and
-//! prompts stay the framework's, on stderr.
+//! and `rust/clippy.toml` refuses the framework's methods everywhere else. [`ProgressBar`] is
+//! Symfony's progress bar on the same stdout, as artisan draws it; prompts stay the framework's.
 //!
 //! Like Laravel's `OutputStyle`, the helper counts the newlines the last line ended with, so a
 //! component block (`components_*`) starts after exactly one blank line however it was reached.
@@ -13,7 +13,9 @@
 
 #![allow(clippy::disallowed_methods)]
 
+use std::io::{IsTerminal, Write};
 use std::sync::LazyLock;
+use std::time::{Duration, Instant};
 
 use laravel::console::{Console, escape_markup};
 use laravel::context::{self, Context};
@@ -33,6 +35,20 @@ fn set_new_lines_written(count: usize) {
     if Context::current().is_some() {
         context::add_hidden(NEW_LINES_WRITTEN, count);
     }
+}
+
+/// Set when a [`ProgressBar`] frame was written as a whole line where Symfony leaves the line
+/// open: the next `blank_line` is then the newline that ends it, already written.
+const LINE_ENDED_EARLY: &str = "koel_console_line_ended_early";
+
+fn take_line_ended_early() -> bool {
+    Context::current().is_some_and(|_| {
+        let ended = context::get_hidden::<bool>(LINE_ENDED_EARLY).unwrap_or(false);
+        if ended {
+            context::forget_hidden(LINE_ENDED_EARLY);
+        }
+        ended
+    })
 }
 
 /// Artisan's ways of printing a message, each one line or block on stdout. Plain text is escaped;
@@ -104,6 +120,7 @@ pub trait ArtisanOutput {
 impl ArtisanOutput for Console {
     fn markup_line(&mut self, markup: impl AsRef<str>) {
         let markup = markup.as_ref();
+        take_line_ended_early();
         self.markup(markup);
         set_new_lines_written(trailing_newlines(markup) + 1);
     }
@@ -113,7 +130,9 @@ impl ArtisanOutput for Console {
     }
 
     fn blank_line(&mut self) {
-        self.new_line();
+        if !take_line_ended_early() {
+            self.new_line();
+        }
         set_new_lines_written(new_lines_written() + 1);
     }
 }
@@ -164,4 +183,130 @@ fn relative_paths(text: &str) -> String {
     };
 
     text.replace(&format!("{}/", base.to_string_lossy()), "")
+}
+
+/// Symfony's `ProgressBar` as `new ProgressBar($this->output, $max)` draws it on artisan's stdout,
+/// in the normal format (` 3/10 [========>-------------------]  30%`), without `start()` or
+/// `finish()`, as koel:scan uses it. Like Symfony, it draws the first step, the last, and each
+/// tenth of the way at most 25 times a second (or after a second without drawing), nothing with
+/// `-q` or a `max` of 0. On a terminal it redraws its line; otherwise each frame starts a new line
+/// and the last one stays open until the next `blank_line`, as Symfony's does.
+#[derive(Debug)]
+pub struct ProgressBar {
+    max: u64,
+    step: u64,
+    previous: Option<String>,
+    last_write: Option<Instant>,
+}
+
+impl ProgressBar {
+    const WIDTH: u64 = 28;
+
+    pub const fn new(max: u64) -> Self {
+        Self {
+            max,
+            step: 0,
+            previous: None,
+            last_write: None,
+        }
+    }
+
+    /// Symfony's `advance($steps)`.
+    pub fn advance(&mut self, console: &mut Console, steps: u64) {
+        if self.max == 0 {
+            return;
+        }
+
+        let step = self.step + steps;
+        self.max = self.max.max(step);
+        #[allow(clippy::cast_precision_loss)]
+        let period = |step: u64| (step as f64 / (self.max as f64 / 10.0)) as u64;
+        let changed = period(self.step) != period(step);
+        self.step = step;
+        let since = self.last_write.map_or(Duration::MAX, |last| last.elapsed());
+
+        if step == self.max || (since >= Duration::from_millis(40) && (changed || since >= Duration::from_secs(1))) {
+            self.display(console);
+        }
+    }
+
+    fn frame(&self) -> String {
+        // PHP's float arithmetic, so the bar and percentage round down the same way.
+        #[allow(
+            clippy::cast_precision_loss,
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss
+        )]
+        let (complete, percent) = {
+            let ratio = self.step as f64 / self.max as f64;
+            (
+                (ratio * Self::WIDTH as f64).floor() as u64,
+                (ratio * 100.0).floor() as u64,
+            )
+        };
+        let width = self.max.to_string().len();
+        let mut bar = "=".repeat(complete as usize);
+        if complete < Self::WIDTH {
+            bar.push('>');
+            bar.push_str(&"-".repeat((Self::WIDTH - complete - 1) as usize));
+        }
+
+        format!(" {:>width$}/{} [{bar}] {percent:>3}%", self.step, self.max)
+    }
+
+    fn display(&mut self, console: &mut Console) {
+        if console.is_quiet() {
+            return;
+        }
+
+        let frame = self.frame();
+        if self.previous.as_ref() == Some(&frame) {
+            return;
+        }
+        let first = self.previous.replace(frame.clone()).is_none();
+        self.last_write = Some(Instant::now());
+
+        // Symfony overwrites only on a decorated stdout. Laravel Rust's console has no unended
+        // write, so a terminal gets the frame directly, the way Symfony's `Cursor` redraws it.
+        // `is_interactive` keeps a test's captured console out of it.
+        if console.is_interactive() && stdout_is_decorated() {
+            take_line_ended_early();
+            let mut stdout = std::io::stdout().lock();
+            let redraw = if first { "" } else { "\x1b[1G\x1b[2K" };
+            let _ = write!(stdout, "{redraw}{frame}").and_then(|()| stdout.flush());
+        } else {
+            console.markup(escape_markup(&frame));
+            if Context::current().is_some() {
+                context::add_hidden(LINE_ENDED_EARLY, true);
+            }
+        }
+        set_new_lines_written(0);
+    }
+}
+
+/// Symfony's `StreamOutput::hasColorSupport()` for stdout on Linux, which decides whether its
+/// progress bar redraws its line.
+fn stdout_is_decorated() -> bool {
+    static TERMINALS: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^((screen|xterm|vt100|vt220|putty|rxvt|ansi|cygwin|linux).*)|(.*-256(color)?(-bce)?)$")
+            .expect("a valid pattern")
+    });
+    let set = |name: &str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+    let term = std::env::var("TERM").unwrap_or_default();
+
+    if set("NO_COLOR") {
+        false
+    } else if set("FORCE_COLOR") {
+        true
+    } else if !std::io::stdout().is_terminal() {
+        false
+    } else if std::env::var("TERM_PROGRAM").is_ok_and(|program| program == "Hyper")
+        || std::env::var_os("COLORTERM").is_some()
+        || std::env::var_os("ANSICON").is_some()
+        || std::env::var("ConEmuANSI").is_ok_and(|value| value == "ON")
+    {
+        true
+    } else {
+        term != "dumb" && TERMINALS.is_match(&term)
+    }
 }
