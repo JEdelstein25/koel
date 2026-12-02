@@ -8,6 +8,7 @@ in against a fake OpenID Connect provider that parity.py starts (OIDC_ENV).
 """
 
 import base64
+import hashlib
 
 from corpus._auth import Authenticator, bearer, location_param, mail, totp
 from parity import MAIL_ENV, OIDC_ENV, Case, Response, oidc_code
@@ -33,6 +34,29 @@ PASSKEY = Authenticator(b"parity-passkey-credential-0001")
 
 def login(creds: dict, **kw) -> Case:
     return Case("/api/me", method="POST", auth=None, json=creds, expect=200, name="log in", **kw)
+
+
+REGENERATE = "/api/me/subsonic-api-key/regenerate"
+SUBSONIC_KEY = r'"subsonic_api_key":"[^"]+"'
+
+
+def regenerated() -> Case:
+    """Step: alice regenerates her Subsonic API key; saves it as k and its token for the salt paritysalt as t."""
+    return Case(REGENERATE, method="POST", auth="alice", expect=200,
+                save={"k": "subsonic_api_key",
+                      "t": lambda r: hashlib.md5((r.json()["subsonic_api_key"] + "paritysalt").encode()).hexdigest()})
+
+
+def subsonic_answer(code: int | None = None):
+    """A check that both sides' Subsonic response is ok, or the error with this code: a ping both sides fail the
+    same way would otherwise compare equal."""
+    def check(a: Response, b: Response) -> list[str]:
+        def answer(res: Response):
+            body = res.json()["subsonic-response"]
+            return body.get("error", {}).get("code") if body["status"] == "failed" else None
+        return [f"{side}: Subsonic error {got}, expected {code or 'ok'}"
+                for side, res in (("A", a), ("B", b)) if (got := answer(res)) != code]
+    return check
 
 
 def erin_challenge(on: str = "self") -> list[Case]:
@@ -185,6 +209,20 @@ CASES = [
          name="current user with a wrong token", expect=401),
     Case("/api/me", auth=None, query={"api_token": "{{token.alice}}"}, name="current user with a query token", expect=401),
     Case("/api/user", name="current user's alias route as admin", expect=200),
+
+    # ---------------------------------------------------------------- Subsonic API key (#16)
+    *[Case(REGENERATE, method="POST", auth=user, name=f"subsonic api key/regenerate as {user}", expect=200,
+           scrub=[SUBSONIC_KEY], rows=ROWS) for user in ["alice", "gina"]],
+    Case(REGENERATE, method="POST", auth=None, name="subsonic api key/regenerate as a guest", expect=401, rows=ROWS),
+    Case(REGENERATE, method="POST", auth=None, headers={"Authorization": "Bearer {{audio.alice}}"},
+         name="subsonic api key/regenerate with an audio token", expect=401, rows=ROWS),
+    Case("/rest/ping.view", auth=None, name="subsonic api key/new key signs in", expect=200, write=True,
+         steps=[regenerated()], query={"f": "json", "apiKey": "{{k}}"}, check=subsonic_answer()),
+    Case("/rest/ping.view", auth=None, name="subsonic api key/old key is rejected", expect=200, write=True,
+         steps=[regenerated()], query={"f": "json", "apiKey": "{{subsonic.alice}}"}, check=subsonic_answer(40)),
+    # PHP's 405 for the methods it has no route for (Rust sends them to PHP), without the debug trace.
+    *[Case(REGENERATE, method=method, json={} if method != "GET" else None, name=f"subsonic api key/other methods/{method}",
+           env={"APP_DEBUG": "false"}) for method in ["GET", "PUT", "DELETE"]],
     Case("/api/me", method="PUT", auth="alice", json={"name": "Alice Renamed", "email": "{{user.alice.email}}"},
          name="update profile name", expect=200, rows=ROWS),
     Case("/api/me", method="PUT", auth="alice", json={"name": "Alice", "email": "alice-new@parity.test"},
@@ -507,6 +545,14 @@ CASES = [
                 mail("{{user.alice.email}}", reset=reset_token)],
          json={"email": "{{user.alice.email}}", "password": NEW_PASSWORD, "token": "{{reset}}"}, on="other",
          rows=ROWS),
+    # A key regenerated on one backend signs in on the other with each Subsonic login, so each reads the other's
+    # encrypted key and lookup hash.
+    *[Case("/rest/ping.view", auth=None, name=f"cross/subsonic api key regenerated on one backend signs in on the other/{via}",
+           expect=200, write=True, steps=[regenerated()], query={"f": "json", **query}, on="other",
+           check=subsonic_answer())
+      for via, query in [("apikey", {"apiKey": "{{k}}"}),
+                         ("token", {"u": "{{user.alice.email}}", "t": "{{t}}", "s": "paritysalt"}),
+                         ("password", {"u": "{{user.alice.email}}", "p": "{{k}}"})]],
     Case("/api/me/passkey-login", method="POST", auth=None,
          name="cross/passkey registered on one backend signs in on the other", expect=200, ignore=LOGIN,
          steps=[*passkey_registered(),

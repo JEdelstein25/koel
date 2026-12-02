@@ -56,6 +56,7 @@ struct ClientMethod(Method);
 const SERVED_BY_RUST: &[(&str, &[Method])] = &[
     ("/api/me", &[Method::GET, Method::POST, Method::DELETE]),
     ("/api/me/otp", &[Method::POST]),
+    ("/api/me/subsonic-api-key/regenerate", &[Method::POST]),
     ("/api/one-time-token", &[Method::GET]),
     ("/api/me/password", &[Method::PUT]),
     ("/api/me/sessions/others", &[Method::DELETE]),

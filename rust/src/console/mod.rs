@@ -7,6 +7,7 @@ mod podcasts_sync;
 mod release;
 mod scan;
 mod search_import;
+mod subsonic_api_key;
 
 use laravel::config::Config;
 use laravel::schedule::{self, Schedule};

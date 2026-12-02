@@ -21,6 +21,7 @@ pub mod ratings;
 pub mod scrobble;
 pub mod song_waveform;
 pub mod subsonic;
+pub mod subsonic_api_key;
 pub mod themes;
 pub mod youtube;
 

@@ -104,3 +104,17 @@ pub async fn assign_api_key_when_missing(user: &mut Draft<User>) -> laravel::Res
 
     Ok(())
 }
+
+/// `AuthenticationService::assignApiKey($user)` as `RegenerateSubsonicApiKeyController` calls it:
+/// gives the user a new UUID key and its lookup hash and saves them quietly. PHP reads the key
+/// back from the same encrypted column, so it signs in with it on either backend.
+pub async fn regenerate_api_key(user: &mut User) -> laravel::Result<()> {
+    let api_key = Uuid::generate();
+    let hash = hash_api_key(&api_key);
+    laravel::model::update!(user {
+        subsonic_api_key: api_key.as_str(),
+        subsonic_api_key_hash: hash,
+    })
+    .quietly()
+    .await
+}

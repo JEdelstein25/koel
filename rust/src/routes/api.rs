@@ -5,7 +5,7 @@ use crate::http::auth::ApiToken;
 use crate::http::handlers::{
     albums, artist_events, artists, auth, broadcasting, embed, favorites, genres, hidden_songs, interactions, lastfm,
     library_statistics, listenbrainz, media_browser, playlist_folders, profile, ratings, scrobble, song_waveform,
-    themes, youtube,
+    subsonic_api_key, themes, youtube,
 };
 use crate::http::middleware::{disabled_in_demo, embeds_enabled, embeds_throttle, requires_plus, strict_throttle};
 use crate::http::proxy::php_unless_song_uuid;
@@ -39,6 +39,7 @@ pub fn routes(route: &mut Router) {
             .delete("/me/sessions/others", auth::log_out_other_sessions)
             .middleware(disabled_in_demo(403, true));
         route.get("/one-time-token", auth::one_time_token);
+        route.post("/me/subsonic-api-key/regenerate", subsonic_api_key::regenerate);
 
         // Section #3's browsing and editing routes.
         route.get("/albums", albums::index);

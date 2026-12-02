@@ -138,7 +138,9 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               "POST api/me", "POST api/me/otp", "DELETE api/me", "GET api/one-time-token", "PUT api/me/password",
               "DELETE api/me/sessions/others",
               # #220: album and artist editing.
-              "PUT api/albums/{album}", "PUT api/artists/{artist}"]:
+              "PUT api/albums/{album}", "PUT api/artists/{artist}",
+              # #16: regenerating the Subsonic API key.
+              "POST api/me/subsonic-api-key/regenerate"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 
