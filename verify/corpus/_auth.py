@@ -15,7 +15,7 @@ import tempfile
 import time
 import urllib.parse
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from parity import HOST, Case, Response
 
@@ -89,10 +89,20 @@ class Authenticator:
         return json.dumps({"type": kind, "challenge": challenge, "origin": ORIGIN, "crossOrigin": False},
                           separators=(",", ":")).encode()
 
-    def register(self, options: dict[str, Any]) -> dict[str, Any]:
-        """The credential navigator.credentials.create() returns for these registration options."""
+    def cose_key(self, **changes: Any) -> dict[Any, Any]:
+        """The credential's COSE key, with entries changed by label (`alg=..` for 3, `x=..` for -2, ...);
+        None removes one."""
         x, y = self._public_xy()
-        cose = cbor({1: 2, 3: -7, -1: 1, -2: x, -3: y})
+        labels = {"kty": 1, "alg": 3, "crv": -1, "x": -2, "y": -3}
+        key: dict[Any, Any] = {1: 2, 3: -7, -1: 1, -2: x, -3: y}
+        for name, value in changes.items():
+            key[labels[name]] = value
+        return {label: value for label, value in key.items() if value is not None}
+
+    def register(self, options: dict[str, Any], cose_key: dict[Any, Any] | None = None) -> dict[str, Any]:
+        """The credential navigator.credentials.create() returns for these registration options, optionally
+        with another COSE key."""
+        cose = cbor(cose_key if cose_key is not None else self.cose_key())
         auth_data = (hashlib.sha256(options["rp"]["id"].encode()).digest() + bytes([0x45]) + struct.pack(">I", 0)
                      + bytes(16) + struct.pack(">H", len(self.credential_id)) + self.credential_id + cose)
         attestation = cbor({"fmt": "none", "attStmt": {}, "authData": auth_data})
@@ -100,14 +110,25 @@ class Authenticator:
                 "response": {"clientDataJSON": b64u(self._client_data("webauthn.create", options["challenge"])),
                              "attestationObject": b64u(attestation), "transports": ["internal"]}}
 
-    def sign_in(self, options: dict[str, Any], user_handle: str, counter: int = 1) -> dict[str, Any]:
-        """The credential navigator.credentials.get() returns for these request options."""
+    def sign_in(self, options: dict[str, Any], user_handle: str, counter: int = 1,
+                signature: Callable[[bytes], bytes] | None = None) -> dict[str, Any]:
+        """The credential navigator.credentials.get() returns for these request options; `signature` turns the
+        DER signature into another."""
         client_data = self._client_data("webauthn.get", options["challenge"])
         auth_data = hashlib.sha256(options["rpId"].encode()).digest() + bytes([0x05]) + struct.pack(">I", counter)
-        signature = self._sign(auth_data + hashlib.sha256(client_data).digest())
+        signature = (signature or (lambda der: der))(self._sign(auth_data + hashlib.sha256(client_data).digest()))
         return {"id": b64u(self.credential_id), "rawId": b64u(self.credential_id), "type": "public-key",
                 "response": {"clientDataJSON": b64u(client_data), "authenticatorData": b64u(auth_data),
                              "signature": b64u(signature), "userHandle": user_handle}}
+
+
+def bracketed(name: str, value: Any) -> dict[str, Any]:
+    """`value` as the `name[key][...]` query parameters PHP's `parse_str` nests back into it."""
+    if isinstance(value, dict):
+        return {k: v for key, item in value.items() for k, v in bracketed(f"{name}[{key}]", item).items()}
+    if isinstance(value, list):
+        return {k: v for index, item in enumerate(value) for k, v in bracketed(f"{name}[{index}]", item).items()}
+    return {name: value}
 
 
 def mail(to: str, **save: Any) -> Case:

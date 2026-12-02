@@ -96,7 +96,7 @@ class Case:
     path: str
     method: str = "GET"
     name: str = ""
-    query: dict[str, Any] | None = None
+    query: dict[str, Any] | Callable[[dict[str, Any]], dict[str, Any]] | None = None  # a function of the saved values, like json
     headers: dict[str, str] | None = None
     json: Any = None
     form: dict[str, Any] | None = None
@@ -575,6 +575,8 @@ def build_request(case: Case, manifest: dict[str, Any],
                   cookies: dict[str, str] | None = None) -> tuple[str, str, dict[str, str], bytes | None]:
     if callable(case.json):
         case = dataclasses.replace(case, json=case.json(manifest))
+    if callable(case.query):
+        case = dataclasses.replace(case, query=case.query(manifest))
     path = fill(case.path, manifest)
     if case.query:
         q = fill(case.query, manifest)

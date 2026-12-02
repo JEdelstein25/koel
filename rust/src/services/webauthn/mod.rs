@@ -4,9 +4,10 @@
 //! `passkeys.credential` JSON (`CredentialRecord`), and the creation and request ceremonies
 //! (`CeremonyStepManagerFactory` with "none" attestation, ES256 and RS256, and allowed origins).
 //!
-//! Every way a ceremony fails is a [`VerificationError`], PHP's `WebauthnException`, which
-//! koel's passkey service turns into one message per ceremony; a credential that can't be read at
-//! all is [`InvalidData`].
+//! Every way a ceremony fails is a [`VerificationError`]: PHP's `WebauthnException`, which
+//! koel's passkey service turns into one message per ceremony, or another exception (cose-lib's
+//! `InvalidArgumentException`), which it doesn't catch. A credential that can't be read at all is
+//! [`InvalidData`].
 
 pub mod cbor;
 pub mod cose;
@@ -21,13 +22,22 @@ use subtle::ConstantTimeEq;
 
 use cbor::Cbor;
 
-/// A ceremony check that failed (PHP's `WebauthnException`).
+/// A ceremony check that failed.
 #[derive(Debug)]
-pub struct VerificationError(pub String);
+pub enum VerificationError {
+    /// PHP's `WebauthnException`.
+    Ceremony(String),
+    /// Any other exception, which koel answers with a 500.
+    Unexpected(String),
+}
 
 impl VerificationError {
     pub fn new(message: impl Into<String>) -> Self {
-        Self(message.into())
+        Self::Ceremony(message.into())
+    }
+
+    pub fn unexpected(message: impl Into<String>) -> Self {
+        Self::Unexpected(message.into())
     }
 }
 

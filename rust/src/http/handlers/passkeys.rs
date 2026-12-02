@@ -7,14 +7,15 @@
 //! form requests validate before the controllers run, so each handler checks its input the way
 //! PHP's rules do, after `TrimStrings` and `ConvertEmptyStringsToNull`.
 
+use laravel::db::col;
 use laravel::http::{NoContent, Request, Response, StatusCode};
 use laravel::prelude::*;
-use laravel::validation::{InvalidInput, Sometimes};
-use serde_json::{Value, json};
+use laravel::validation::InvalidInput;
+use serde_json::{Map, Value, json};
 
 use crate::http::errors::route_model_not_found;
 use crate::http::resources::serialize_date;
-use crate::http::{normalize_input, php_json};
+use crate::http::{normalize_input, php_json, php_query};
 use crate::models::{Passkey, User};
 use crate::policies::PasskeyPolicy;
 use crate::services::webauthn::Credential;
@@ -25,17 +26,11 @@ pub async fn login_options() -> laravel::Result<Response> {
     Ok(php_json(&passkey_service::generate_login_options().await?))
 }
 
-#[laravel::input]
-pub struct LoginInput {
-    login_token: Option<Value>,
-    credential: Option<Value>,
-}
-
 /// `POST api/me/passkey-login`: a composite token for a passkey's assertion. Two-factor doesn't
 /// apply: a passkey is already a second factor.
 pub async fn login(request: Request) -> laravel::Result<Response> {
-    let input: LoginInput = request.parse()?;
-    let (login_token, credential) = (normalize_input(input.login_token), normalize_input(input.credential));
+    let input = all_input(&request)?;
+    let (login_token, credential) = (field(&input, "login_token"), field(&input, "credential"));
 
     let mut errors = InvalidInput::new();
     check_rules(
@@ -77,13 +72,6 @@ pub async fn confirmation_options(Authenticated(user): Authenticated<User>) -> l
     Ok(php_json(&passkey_service::generate_confirmation_options(&user).await?))
 }
 
-#[laravel::input]
-pub struct RegistrationOptionsInput {
-    credential: Sometimes<Value>,
-    password: Option<Value>,
-    code: Option<Value>,
-}
-
 /// `POST api/me/passkeys/registration-options` (`#[DisabledInDemo]`): once the user confirms who
 /// they are with a passkey, or else their password and two-factor code, the options to register a
 /// new passkey.
@@ -91,11 +79,11 @@ pub async fn registration_options(
     Authenticated(mut user): Authenticated<User>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let input: RegistrationOptionsInput = request.parse()?;
+    let input = all_input(&request)?;
     let mut errors = InvalidInput::new();
 
-    if let Sometimes::Present(credential) = input.credential {
-        let credential = normalize_input(Some(credential));
+    if input.contains_key("credential") {
+        let credential = field(&input, "credential");
         check_credential_rules(&mut errors, credential.as_ref());
         if !errors.is_empty() {
             return Err(errors.into());
@@ -106,8 +94,11 @@ pub async fn registration_options(
         passkey_service::confirm_identity_with_passkey(&user, &credential, &origins).await?;
     } else {
         // `TrimStrings` leaves the password alone; `ConvertEmptyStringsToNull` doesn't.
-        let password = input.password.filter(|password| password.as_str() != Some(""));
-        let code = normalize_input(input.code);
+        let password = input
+            .get("password")
+            .filter(|password| password.as_str() != Some(""))
+            .cloned();
+        let code = field(&input, "code");
         check_rules(&mut errors, "password", "password", password.as_ref(), &[Rule::String]);
         check_rules(&mut errors, "code", "code", code.as_ref(), &[Rule::String]);
         if !errors.is_empty() {
@@ -125,17 +116,11 @@ pub async fn registration_options(
     Ok(php_json(&passkey_service::generate_registration_options(&user).await?))
 }
 
-#[laravel::input]
-pub struct StoreInput {
-    name: Option<Value>,
-    credential: Option<Value>,
-}
-
 /// `POST api/me/passkeys` (`#[DisabledInDemo]`): registers the credential the browser made from
 /// the registration options (201).
 pub async fn store(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<Response> {
-    let input: StoreInput = request.parse()?;
-    let (name, credential) = (normalize_input(input.name), normalize_input(input.credential));
+    let input = all_input(&request)?;
+    let (name, credential) = (field(&input, "name"), field(&input, "credential"));
 
     let mut errors = InvalidInput::new();
     check_rules(
@@ -164,9 +149,11 @@ pub async fn destroy(
     Params(id): Params<String>,
     request: Request,
 ) -> laravel::Result<Response> {
+    // Route model binding compares the id as text, so each engine answers as it does for PHP: MariaDB
+    // reads `1abc` as 1, SQLite matches nothing, and PostgreSQL refuses to compare (a 500).
     let passkey = match id.parse::<i64>() {
         Ok(key) => Passkey::find(key).await?,
-        Err(_) => None,
+        Err(_) => Passkey::query().filter(col("id").eq(id.as_str())).first().await?,
     };
     let Some(passkey) = passkey else {
         return route_model_not_found(&request, "Passkey", &id);
@@ -176,6 +163,21 @@ pub async fn destroy(
     passkey_service::delete_passkey(passkey).await?;
 
     Ok(NoContent.into_response())
+}
+
+/// `$request->all()`: the body's fields, then the query string's for the keys the body doesn't have.
+fn all_input(request: &Request) -> laravel::Result<Map<String, Value>> {
+    let mut input: Map<String, Value> = request.parse()?;
+    for (key, value) in php_query(request) {
+        input.entry(key).or_insert(value);
+    }
+
+    Ok(input)
+}
+
+/// A field after `TrimStrings` and `ConvertEmptyStringsToNull`.
+fn field(input: &Map<String, Value>, key: &str) -> Option<Value> {
+    normalize_input(input.get(key).cloned())
 }
 
 /// `PasskeyResource`.

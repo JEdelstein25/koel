@@ -22,7 +22,9 @@ use crate::config::koel::Koel;
 use crate::helpers::php;
 use crate::models::{Passkey, User, now};
 use crate::services::two_factor_authenticator;
-use crate::services::webauthn::{self, CreationOptions, Credential, Origin, RequestOptions, Response, UserEntity};
+use crate::services::webauthn::{
+    self, CreationOptions, Credential, Origin, RequestOptions, Response, UserEntity, VerificationError,
+};
 
 /// How long a ceremony's options stay usable (PHP: `CEREMONY_TTL_SECONDS`).
 const CEREMONY_TTL: SignedDuration = SignedDuration::from_secs(300);
@@ -235,7 +237,7 @@ pub async fn register_passkey(
         return Err(invalid_passkey("Unable to register passkey. Please try again."));
     };
     let record = webauthn::check_attestation(response, &options, origins)
-        .map_err(|_| invalid_passkey("Unable to register this passkey."))?;
+        .map_err(|error| rejection(error, "Unable to register this passkey."))?;
 
     let credential_id = webauthn::b64u(&record.id);
     if Passkey::query()
@@ -293,7 +295,7 @@ async fn verify_passkey(
 
         let mut record = webauthn::CredentialRecord::from_json(&passkey.credential)?;
         webauthn::check_assertion(&mut record, response, options, origins)
-            .map_err(|_| invalid_passkey("Unable to verify this passkey."))?;
+            .map_err(|error| rejection(error, "Unable to verify this passkey."))?;
 
         update!(passkey {
             credential: record.to_json(),
@@ -316,6 +318,15 @@ fn ensure_origin_is_allowed(credential: &Credential, origins: &[String], rejecti
         Ok(())
     } else {
         Err(invalid_passkey(rejection))
+    }
+}
+
+/// koel's `catch (WebauthnException)`: a failed check is `message` on `credential`, and any other
+/// exception goes through as a 500.
+fn rejection(error: VerificationError, message: &str) -> laravel::Error {
+    match error {
+        VerificationError::Ceremony(_) => invalid_passkey(message),
+        VerificationError::Unexpected(reason) => laravel::Error::msg(reason),
     }
 }
 

@@ -307,6 +307,71 @@ async fn log_in_with_a_passkey_that_does_not_verify(app: Application) -> laravel
     Ok(())
 }
 
+/// cose-lib reads a DER signature its own way: one it can't read is an exception koel doesn't
+/// catch (500), and bytes after `s` inside the sequence are ignored.
+#[laravel::test(app = passkey_app)]
+async fn log_in_with_a_signature_as_cose_lib_reads_it(app: Application) -> laravel::Result<()> {
+    let user = create_user().await?;
+    let authenticator = Authenticator::new(6);
+    register(&app, &user, &authenticator).await;
+    let with_signature = |mut credential: Value, der: &[u8]| {
+        credential["response"]["signature"] = json!(b64u(der));
+        credential
+    };
+
+    let (options, login_token) = login_options(&app).await;
+    let credential = authenticator.sign_in(&options, &handle(&user), 1, ORIGIN);
+    app.post("/api/me/passkey-login")
+        .json(json!({ "login_token": login_token, "credential": with_signature(credential, &[0x30, 0x01, 0x00]) }))
+        .await
+        .assert_server_error();
+
+    let (options, login_token) = login_options(&app).await;
+    let credential = authenticator.sign_in(&options, &handle(&user), 2, ORIGIN);
+    let der = b64u_decode(credential["response"]["signature"].as_str().unwrap()).unwrap();
+    let padded = [&[der[0], der[1] + 2], &der[2..], &[0, 0]].concat();
+    app.post("/api/me/passkey-login")
+        .json(json!({ "login_token": login_token, "credential": with_signature(credential, &padded) }))
+        .await
+        .assert_ok();
+
+    Ok(())
+}
+
+/// Passkey input is `$request->all()`: the body, then the query string for the keys it lacks.
+#[laravel::test(app = passkey_app)]
+async fn passkey_input_includes_the_query_string(app: Application) -> laravel::Result<()> {
+    let user = create_user().await?;
+    let authenticator = Authenticator::new(7);
+    register(&app, &user, &authenticator).await;
+
+    let (options, login_token) = login_options(&app).await;
+    app.post(format!("/api/me/passkey-login?login_token={login_token}"))
+        .json(json!({ "credential": authenticator.sign_in(&options, &handle(&user), 1, ORIGIN) }))
+        .await
+        .assert_ok();
+
+    // The body's password wins, and a null credential still asks for a passkey.
+    app.post("/api/me/passkeys/registration-options?password=secret")
+        .acting_as(&user)
+        .json(json!({ "password": "wrong" }))
+        .await
+        .assert_unprocessable();
+    app.post("/api/me/passkeys/registration-options?password=secret")
+        .acting_as(&user)
+        .json(json!({ "credential": null }))
+        .await
+        .assert_unprocessable()
+        .assert_json_path("errors.credential.0", json!("The credential field is required."));
+    app.post("/api/me/passkeys/registration-options?password=secret")
+        .acting_as(&user)
+        .json(json!({}))
+        .await
+        .assert_ok();
+
+    Ok(())
+}
+
 #[laravel::test(app = passkey_app)]
 async fn log_in_with_an_unreadable_or_incomplete_credential(app: Application) -> laravel::Result<()> {
     let (_, login_token) = login_options(&app).await;

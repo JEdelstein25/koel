@@ -11,7 +11,7 @@ import base64
 import hashlib
 import re
 
-from corpus._auth import Authenticator, bearer, location_param, mail, totp
+from corpus._auth import Authenticator, bearer, bracketed, location_param, mail, totp
 from parity import MAIL_ENV, OIDC_ENV, Case, Response, oidc_code
 
 # Columns that differ on every write (random salts, IVs, tokens) or hold the current time: null vs set only.
@@ -90,6 +90,26 @@ def passkey_registered(auth: str = "admin") -> list[Case]:
         Case("/api/me/passkeys", method="POST", auth=auth, expect=201, save={"passkey": "id"},
              json=lambda v: {"name": "Parity key", "credential": PASSKEY.register(v["reg"])}),
     ]
+
+
+def passkey_login_options(on: str = "self") -> Case:
+    """Step: options to sign in with a passkey, and their login token."""
+    return Case("/api/me/passkey-login-options", auth=None, expect=200, on=on,
+                save={"login_options": lambda r: r.json()["options"], "login_token": "login_token"})
+
+
+def passkey_with_key(**changes) -> list[Case]:
+    """Steps: register PASSKEY for admin with its COSE key changed in a way registration accepts (it reads
+    only the key's type and algorithm), then get options to sign in."""
+    return [passkey_registered()[0],
+            Case("/api/me/passkeys", method="POST", expect=201, save={"passkey": "id"},
+                 json=lambda v: {"name": "Parity key", "credential": PASSKEY.register(v["reg"], PASSKEY.cose_key(**changes))}),
+            passkey_login_options()]
+
+
+def der_with_padding(der: bytes) -> bytes:
+    """A DER signature with two bytes after `s` inside the sequence, which cose-lib's reader ignores."""
+    return bytes([der[0], der[1] + 2]) + der[2:] + b"\0\0"
 
 
 def email_change_path(res: Response) -> str:
@@ -414,6 +434,70 @@ CASES = [
                                    ("DELETE", "/api/me/passkeys/confirmation-options", None),
                                    ("GET", "/api/me/passkey-login", 404),
                                    ("POST", "/api/me/passkey-login-options", 405)]],
+
+    # Odd keys, signatures, ids and inputs answer as PHP does. cose-lib rejects a key or signature it can't
+    # use with an exception koel doesn't catch (a 500); registration reads only a key's type and algorithm.
+    *[Case("/api/me/passkeys", method="POST", name=f"register a passkey with a COSE key {label}", expect=status,
+           steps=passkey_registered()[:1], env=NO_DEBUG, ignore=["created_at"], rows={"passkeys": ["credential"]},
+           json=lambda v, changes=changes: {"name": "Parity key",
+                                            "credential": PASSKEY.register(v["reg"], PASSKEY.cose_key(**changes))})
+      for label, changes, status in [("without alg", {"alg": None}, 500),
+                                     ("without kty", {"kty": None}, 500),
+                                     ("whose alg is text", {"alg": "abc"}, 500),
+                                     ("whose alg is a numeric string", {"alg": " -7"}, 201),
+                                     ("of another algorithm", {"alg": -8}, 422),
+                                     ("with a short x", {"x": b"\1" * 31}, 201)]],
+    *[Case("/api/me/passkey-login", method="POST", auth=None, name=f"log in with a passkey whose key {label}",
+           expect=status, steps=passkey_with_key(**changes), env=NO_DEBUG, ignore=LOGIN,
+           rows={"personal_access_tokens": TOKENS, "passkeys": ["credential"]},
+           json=lambda v: {"login_token": v["login_token"],
+                           "credential": PASSKEY.sign_in(v["login_options"], v["handle"])})
+      for label, changes, status in [("has a numeric string alg", {"alg": "-7"}, 200),
+                                     ("has a short x", {"x": b"\1" * 31}, 500),
+                                     ("is on another curve", {"crv": 2}, 500),
+                                     ("is an RSA key", {"kty": 3}, 500),
+                                     ("names its type", {"kty": "EC", "crv": "P-256"}, 200)]],
+    *[Case("/api/me/passkey-login", method="POST", auth=None, name=f"log in with a passkey and {label}",
+           expect=status, steps=[*passkey_registered(), passkey_login_options()], env=NO_DEBUG, ignore=LOGIN,
+           rows={"personal_access_tokens": TOKENS, "passkeys": ["credential"]},
+           json=lambda v, signature=signature: {"login_token": v["login_token"], "credential": PASSKEY.sign_in(
+               v["login_options"], v["handle"], signature=signature)})
+      for label, signature, status in [
+          ("a signature that isn't DER", lambda der: b"\x30\x01\x00", 500),
+          ("a signature with a negative r", lambda der: b"\x30\x06\x02\x01\x80\x02\x01\x01", 500),
+          ("a signature with bytes after the sequence", lambda der: der + b"\0", 500),
+          ("a signature with bytes after s", der_with_padding, 200),
+          ("a raw signature that doesn't match", lambda der: bytes(range(64)), 422)]],
+    Case("/api/me/passkeys/registration-options", method="POST",
+         name="passkey registration options confirmed by a passkey with a signature that isn't DER", expect=500,
+         steps=[*passkey_registered(),
+                Case("/api/me/passkeys/confirmation-options", expect=200, save={"confirm": lambda r: r.json()})],
+         json=lambda v: {"credential": PASSKEY.sign_in(v["confirm"], v["handle"], signature=lambda der: b"\x30")},
+         env=NO_DEBUG),
+    # The {passkey} binding compares the id as text: MariaDB reads "1abc" as 1, SQLite matches nothing, and
+    # PostgreSQL won't compare the bigint key with text (500).
+    Case("/api/me/passkeys/abc", method="DELETE", name="delete a passkey by a non-numeric id", expect=None,
+         env=NO_DEBUG, write=True),
+    Case("/api/me/passkeys/{{passkey}}abc", method="DELETE", name="delete a passkey by its id and letters", expect=None,
+         steps=passkey_registered(), rows={"passkeys": ["credential"]}, env=NO_DEBUG),
+    # Input is `$request->all()`: the body, then the query string for the keys the body doesn't have.
+    Case("/api/me/passkeys/registration-options", method="POST", json={}, query={"password": "{{password.admin}}"},
+         name="passkey registration options with the password in the query", expect=200, ignore=["challenge"]),
+    Case("/api/me/passkeys/registration-options", method="POST", json={"password": "wrong"},
+         query={"password": "{{password.admin}}"}, name="passkey registration options with the password in both",
+         expect=422),
+    Case("/api/me/passkeys/registration-options", method="POST", json={"credential": None},
+         name="passkey registration options with a null credential", expect=422),
+    Case("/api/me/passkeys/registration-options", method="POST", json={}, query={"credential[type]": "x"},
+         name="passkey registration options with a credential in the query", expect=422),
+    Case("/api/me/passkeys", method="POST", name="register a passkey named in the query", expect=201,
+         ignore=["created_at"], steps=passkey_registered()[:1], query={"name": " Query key "},
+         json=lambda v: {"credential": PASSKEY.register(v["reg"])}, rows={"passkeys": ["credential"]}),
+    Case("/api/me/passkey-login", method="POST", auth=None, name="log in with a passkey from the query", expect=200,
+         ignore=LOGIN, steps=[*passkey_registered(), passkey_login_options()], json={},
+         query=lambda v: {"login_token": v["login_token"],
+                          **bracketed("credential", PASSKEY.sign_in(v["login_options"], v["handle"]))},
+         rows={"personal_access_tokens": TOKENS, "passkeys": ["credential"]}),
 
     # ---------------------------------------------------------------- forgot and reset password (mail)
     Case("/api/forgot-password", method="POST", auth=None, json={"email": "{{user.alice.email}}"}, env=MAIL_ENV,

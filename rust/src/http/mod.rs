@@ -73,6 +73,74 @@ pub fn query_param(request: &laravel::http::Request, name: &str) -> QueryParam {
     param
 }
 
+/// The whole query string as PHP's `parse_str` reads it into `$request->query`, before koel's
+/// input middleware: `a[b]=..` nests, `a[]=..` appends, the last of repeated keys wins, and `.` or
+/// a space in a base name becomes `_`. Arrays whose keys are `0` to `n - 1` in order are lists, as
+/// `json_encode` writes them.
+pub fn php_query(request: &laravel::http::Request) -> serde_json::Map<String, serde_json::Value> {
+    use serde_json::{Map, Value};
+
+    fn insert(target: &mut Map<String, Value>, segments: &[Option<&str>], value: String) {
+        let key = match segments[0] {
+            Some(key) => key.to_owned(),
+            None => {
+                let next = target
+                    .keys()
+                    .filter_map(|key| key.parse::<i64>().ok())
+                    .max()
+                    .map_or(0, |max| max + 1);
+                next.to_string()
+            }
+        };
+        if segments.len() == 1 {
+            target.insert(key, Value::String(value));
+            return;
+        }
+        let child = target.entry(key).or_insert_with(|| Value::Object(Map::new()));
+        if !child.is_object() {
+            *child = Value::Object(Map::new());
+        }
+        if let Value::Object(child) = child {
+            insert(child, &segments[1..], value);
+        }
+    }
+
+    fn lists(value: Value) -> Value {
+        let Value::Object(fields) = value else { return value };
+        let is_list = fields.keys().enumerate().all(|(index, key)| *key == index.to_string());
+        let items = fields.into_iter().map(|(key, value)| (key, lists(value)));
+        if is_list {
+            Value::Array(items.map(|(_, value)| value).collect())
+        } else {
+            Value::Object(items.collect())
+        }
+    }
+
+    let mut query = Map::new();
+    for (key, value) in url::form_urlencoded::parse(request.uri().query().unwrap_or_default().as_bytes()) {
+        let key = key.trim_start_matches(' ');
+        let (base, rest) = match key.find('[') {
+            Some(start) if key[start..].contains(']') => key.split_at(start),
+            _ => (key, ""),
+        };
+        if base.is_empty() {
+            continue;
+        }
+        // An unclosed `[` becomes `_` too.
+        let base = base.replace(['.', ' ', '['], "_");
+        let mut segments = vec![Some(base.as_str())];
+        let mut rest = rest;
+        while let Some(inner) = rest.strip_prefix('[') {
+            let Some(end) = inner.find(']') else { break };
+            segments.push(Some(&inner[..end]).filter(|segment| !segment.is_empty()));
+            rest = &inner[end + 1..];
+        }
+        insert(&mut query, &segments, value.into_owned());
+    }
+
+    query.into_iter().map(|(key, value)| (key, lists(value))).collect()
+}
+
 /// The query parameter as PHP's `$request->input()` reads it after koel's `TrimStrings` and
 /// `ConvertEmptyStringsToNull`: the last of repeated keys, trimmed, `None` when blank.
 pub fn query_input(request: &laravel::http::Request, name: &str) -> Option<String> {
