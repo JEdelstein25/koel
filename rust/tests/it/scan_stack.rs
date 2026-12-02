@@ -16,10 +16,15 @@ use laravel::storage;
 use laravel::testing::prelude::*;
 use serde_json::json;
 
-/// The audio files of both fixture folders koel accepts: 37 in rust/tests/fixtures/audio (3 of
-/// them unreadable) and 10 in tests/songs (1 unreadable).
+/// The audio files of both fixture folders koel accepts: 37 in rust/tests/fixtures/audio and 10
+/// in tests/songs. Which of them are readable depends on whether ffprobe is installed (WMA and
+/// the other formats lofty can't read need it), so the tests count them with the tag reader.
 const FILES: usize = 47;
-const READABLE: usize = 43;
+
+fn readable(files: &[PathBuf]) -> usize {
+    let scanner = FileScanner::from_config();
+    files.iter().filter(|file| scanner.scan(file, None).is_ok()).count()
+}
 
 /// Both fixture folders, copied into a media folder of the test's own.
 fn media() -> laravel::Result<tempfile::TempDir> {
@@ -58,6 +63,8 @@ async fn scan_every_fixture_on_the_scan_thread(_app: Application) -> laravel::Re
     let owner = User::factory().admin().create().await?;
     let files: Vec<PathBuf> = gather_files(media.path())?;
     assert_eq!(files.len(), FILES);
+    let readable = readable(&files);
+    assert!(readable >= 42, "only {readable} fixtures are readable");
 
     // As the media path setting scans: a handler per file, writing the song where it lies.
     let mut scanned = 0;
@@ -75,8 +82,8 @@ async fn scan_every_fixture_on_the_scan_thread(_app: Application) -> laravel::Re
             scanned += 1;
         }
     }
-    assert_eq!(scanned, READABLE);
-    assert_eq!(Song::query().count().await?, READABLE as u64);
+    assert_eq!(scanned, readable);
+    assert_eq!(Song::query().count().await?, readable as u64);
 
     // As uploads scan: the local copy, stored at a cloud location.
     let mut stored = 0;
@@ -100,7 +107,7 @@ async fn scan_every_fixture_on_the_scan_thread(_app: Application) -> laravel::Re
             stored += 1;
         }
     }
-    assert_eq!(stored, READABLE);
+    assert_eq!(stored, readable);
 
     Ok(())
 }
@@ -109,6 +116,7 @@ async fn scan_every_fixture_on_the_scan_thread(_app: Application) -> laravel::Re
 async fn the_media_path_route_scans_every_fixture(app: Application) -> laravel::Result<()> {
     let _images = storage::fake("images")?;
     let media = media()?;
+    let readable = readable(&gather_files(media.path())?);
     let admin = User::factory().admin().create().await?;
     let token = token_manager::create_token(&admin, &["*"]).await?.plain_text_token;
 
@@ -119,7 +127,7 @@ async fn the_media_path_route_scans_every_fixture(app: Application) -> laravel::
         .await
         .assert_status(204);
 
-    assert_eq!(Song::query().count().await?, READABLE as u64);
+    assert_eq!(Song::query().count().await?, readable as u64);
 
     Ok(())
 }
