@@ -20,6 +20,7 @@ mod album;
 mod artist;
 mod library;
 mod song;
+mod theme;
 mod user;
 
 use std::sync::Arc;
@@ -31,6 +32,7 @@ pub use album::{album, load_album_relations};
 pub use artist::artist;
 pub use library::{excerpt_search, folder, genre, library_statistic};
 pub use song::{Collaboration, collaborative_song, load_song_relations, song, song_file};
+pub use theme::theme;
 pub use user::{user, user_prospect};
 
 use crate::config::integrations::MusicBrainz;

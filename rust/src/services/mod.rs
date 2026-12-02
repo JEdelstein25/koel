@@ -3,6 +3,7 @@
 pub mod album_service;
 pub mod application_information_service;
 pub mod build_identifier;
+pub mod html_purifier;
 pub mod integrations;
 pub mod interaction_service;
 pub mod library_manager;
@@ -27,4 +28,5 @@ pub mod song_service;
 pub mod spotify;
 pub mod streamer;
 pub mod subsonic_auth;
+pub mod theme_service;
 pub mod token_manager;

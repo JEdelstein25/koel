@@ -229,15 +229,26 @@ pub async fn add_build_header(request: Request, next: Next) -> Response {
 /// ```
 #[middleware]
 pub async fn requires_plus(request: Request, next: Next, code: u16) -> laravel::Result<Response> {
+    if let Some(refused) = refuse_unless_plus(&request, code).await? {
+        return Ok(refused);
+    }
+
+    Ok(next.run(request).await)
+}
+
+/// [`requires_plus`]'s check, for a handler whose route binds a model: PHP's `SubstituteBindings`
+/// runs before `RestrictPlusFeatures`, so an unknown model answers its 404 first. Call it after the
+/// binding; `Some` is the page to answer with.
+pub async fn refuse_unless_plus(request: &Request, code: u16) -> laravel::Result<Option<Response>> {
     if crate::services::license::is_community().await? {
         // PHP renders `abort(404)` for a browser as koel's errors/404 page.
-        if code == 404 && !errors::expects_json(&request) {
-            return Ok(errors::not_found_page(""));
+        if code == 404 && !errors::expects_json(request) {
+            return Ok(Some(errors::not_found_page("")));
         }
         return Err(laravel::abort(code));
     }
 
-    Ok(next.run(request).await)
+    Ok(None)
 }
 
 /// PHP's `#[DisabledInDemo($code, $allowAdminOverride)]` (`HandleDemoMode`): in demo mode

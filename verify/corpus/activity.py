@@ -41,6 +41,11 @@ def write(path: str, method: str = "POST", *, name: str, masked: dict[str, list[
                 **kwargs)
 
 
+IMAGE_NAME = r"\b[0-9a-z]{26}\.(avif|webp|png|jpe?g)"  # stored images' ULID names
+# tests/Helpers.php's minimal_base64_encoded_image(): an 8×8 PNG, unpadded.
+THEME_PNG = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIAQMAAAD+wSzIAAAABlBMVEX///+/v7+jQ3Y5AAAADklEQVQI"
+             "12P4AIX8EAgALgAD/aNpbtEAAAAASUVORK5CYII")
+
 NO_DEBUG = {"APP_DEBUG": "false"}  # PHP's debug mode adds the exception and trace to JSON errors
 
 SONGS = ["{{song.sigur}}", "{{song.sakamoto}}"]
@@ -191,15 +196,36 @@ CASES = [
     write("/api/me/equalizer-presets/{{equalizer_preset.admin}}", "DELETE", name="me/equalizer-presets destroy"),
     write("/api/me/equalizer-presets/unknown", "DELETE", name="me/equalizer-presets destroy unknown"),
 
-    # Themes (Plus)
-    Case("/api/themes", name="themes"),
-    Case("/api/themes", auth="alice", name="themes as alice"),
+    # Themes (Plus), without PHP's debug mode, which adds a trace to the Community edition's 404s
+    Case("/api/themes", name="themes", env=NO_DEBUG),
+    Case("/api/themes", auth="alice", name="themes as alice", env=NO_DEBUG),
     write("/api/themes", json={"name": "Parity Night", "fg_color": "#eeeeee", "bg_color": "#111111",
                                "highlight_color": "#ff0066", "font_family": "Inter", "font_size": 14},
-          name="themes store", masked={"themes": ["id"]}, ignore=["id"]),
-    write("/api/themes", json={"name": ""}, name="themes store 422"),
-    write("/api/themes/{{theme.admin}}", "DELETE", name="themes destroy"),
-    write("/api/themes/{{theme.admin}}", "DELETE", auth="alice", name="themes destroy as non-owner"),
+          name="themes store", masked={"themes": ["id"]}, ignore=["id"], env=NO_DEBUG),
+    write("/api/themes", json={"name": "Parity Day", "bg_image": THEME_PNG, "font_size": "16.5"},
+          name="themes store with background", masked={"themes": ["id"]}, ignore=["id"], scrub=[IMAGE_NAME],
+          env=NO_DEBUG),
+    write("/api/themes", json={"name": " <b>Marked</b> up ", "fg_color": " #eee<script>x</script> ",
+                               "bg_color": "a & b < c", "highlight_color": "<i>red</b>",
+                               "font_family": "\"Fira Sans\", serif", "font_size": None, "bg_image": ""},
+          name="themes store purified", masked={"themes": ["id"]}, ignore=["id"], env=NO_DEBUG),
+    write("/api/themes", json={"name": "Bare"}, name="themes store name only", masked={"themes": ["id"]},
+          ignore=["id"], env=NO_DEBUG),
+    write("/api/themes", form={"name": "Form", "font_size": "12"}, name="themes store form",
+          masked={"themes": ["id"]}, ignore=["id"], env=NO_DEBUG),
+    write("/api/themes", json={"name": ""}, name="themes store 422", env=NO_DEBUG),
+    write("/api/themes", json={"name": "x" * 192, "font_size": "big", "bg_image": "not an image!"},
+          name="themes store 422 invalid fields", env=NO_DEBUG),
+    write("/api/themes", json={"name": "Guest"}, auth=None, name="themes store as guest", env=NO_DEBUG),
+    Case("/api/themes", auth=None, name="themes as guest", env=NO_DEBUG),
+    write("/api/themes/{{theme.admin}}", "DELETE", name="themes destroy", env=NO_DEBUG),
+    write("/api/themes/{{theme.admin}}", "DELETE", auth="alice", name="themes destroy as non-owner",
+          env=NO_DEBUG),
+    write("/api/themes/01jfakefakefakefakefakefak", "DELETE", name="themes destroy unknown", env=NO_DEBUG),
+    write("/api/themes/{{theme.admin}}", "DELETE", auth=None, name="themes destroy as guest", env=NO_DEBUG),
+    Case("/api/themes/{{theme.admin}}", name="themes other methods/GET", env=NO_DEBUG),
+    write("/api/themes/{{theme.admin}}", "PUT", json={"name": "x"}, name="themes other methods/PUT",
+          env=NO_DEBUG),
 
     # Playlist folders
     Case("/api/playlist-folders", name="playlist-folders"),

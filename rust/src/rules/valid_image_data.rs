@@ -2,6 +2,8 @@
 
 use laravel::validation::{Field, InputValue, RuleError, ValidationRule};
 
+use crate::helpers::php;
+
 /// Accepts what PHP's rule accepts: text whose part after the first `base64,` (all of it without
 /// the marker) is strict base64 that decodes to something PHP finds truthy.
 ///
@@ -16,7 +18,7 @@ impl ValidationRule for ValidImageData {
             let payload = value.split_once("base64,").map_or(value.as_str(), |(_, after)| after);
 
             // `base64_decode(..) ?: throw`: an empty result and "0" are falsy.
-            php_base64_decode_strict(payload).is_some_and(|bytes| !bytes.is_empty() && bytes != b"0")
+            php::base64_decode_strict(payload).is_some_and(|bytes| !bytes.is_empty() && bytes != b"0")
         });
 
         if valid {
@@ -45,46 +47,4 @@ fn php_string(value: Option<&InputValue>) -> Option<String> {
         }),
         Some(_) => None,
     }
-}
-
-/// PHP's `base64_decode($text, true)`: skips spaces, tabs and line breaks, accepts missing padding,
-/// and fails on any other character outside the alphabet, data after padding, a dangling last
-/// character, or too much padding.
-fn php_base64_decode_strict(text: &str) -> Option<Vec<u8>> {
-    let mut bytes = Vec::with_capacity(text.len() * 3 / 4);
-    let (mut accumulator, mut bits, mut count, mut padding) = (0u32, 0u32, 0usize, 0usize);
-
-    for byte in text.bytes() {
-        let sextet = match byte {
-            b'=' => {
-                padding += 1;
-                continue;
-            }
-            b' ' | b'\t' | b'\n' | b'\r' => continue,
-            _ if padding > 0 => return None,
-            b'A'..=b'Z' => byte - b'A',
-            b'a'..=b'z' => byte - b'a' + 26,
-            b'0'..=b'9' => byte - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => return None,
-        };
-
-        accumulator = (accumulator << 6) | u32::from(sextet);
-        bits += 6;
-        count += 1;
-
-        if bits >= 8 {
-            bits -= 8;
-            #[allow(clippy::cast_possible_truncation, reason = "the top byte of the buffer")]
-            bytes.push((accumulator >> bits) as u8);
-            accumulator &= (1 << bits) - 1;
-        }
-    }
-
-    if count % 4 == 1 || (padding > 0 && (padding > 2 || (count + padding) % 4 != 0)) {
-        return None;
-    }
-
-    Some(bytes)
 }

@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use crate::http::auth::ApiToken;
 use crate::http::handlers::{
     albums, artists, broadcasting, genres, interactions, lastfm, library_statistics, listenbrainz, media_browser,
-    profile, ratings, scrobble, youtube,
+    profile, ratings, scrobble, themes, youtube,
 };
 use crate::http::middleware::requires_plus;
 use crate::http::proxy::php_unless_song_uuid;
@@ -43,7 +43,11 @@ pub fn routes(route: &mut Router) {
             route.get("/browse/songs", media_browser::paginate_songs);
             route.get("/songs/in-folder", media_browser::songs_in_folder);
             route.post("/songs/by-folders", media_browser::songs_by_folders);
+            route.get("/themes", themes::index);
+            route.post("/themes", themes::store);
         });
+        // Also `#[RequiresPlus]`, checked after the theme's binding, as PHP's middleware order does.
+        route.delete("/themes/{theme}", themes::destroy);
 
         // Their other methods go to PHP (`app::http::proxy`).
         route.put("/albums/{album}/rating", ratings::album);

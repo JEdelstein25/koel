@@ -5,9 +5,9 @@ use laravel::cache;
 use laravel::db::{self, col};
 
 use crate::helpers::cache_key;
-use crate::media::image::ImageStorage;
 use crate::models::{Favorite, Playlist, PlaylistRole, User};
 use crate::repositories::themes;
+use crate::services::theme_service;
 
 /// `ListeningPeriod`'s values, the last part of a listening-statistics cache key.
 const LISTENING_PERIODS: [&str; 4] = ["week", "month", "year", "all"];
@@ -42,21 +42,7 @@ pub async fn delete_personal_data_for_user(user: &User) -> laravel::Result<()> {
     Favorite::query().filter(Favorite::user_id.eq(user.id)).delete().await?;
 
     for theme in themes::get_all_by_user(user.id).await? {
-        let bg_image = theme.decoded_properties().bg_image;
-
-        // ThemeObserver::deleted, failures ignored as its `rescue_if` does.
-        if !bg_image.is_empty() {
-            let deleted = match laravel::resolve::<ImageStorage>().await {
-                Ok(storage) => storage.delete(&[Some(&bg_image), theme.thumbnail.as_deref()]).await,
-                Err(error) => Err(error),
-            };
-
-            if let Err(error) = deleted {
-                tracing::debug!("couldn't delete the images of theme {}: {error}", theme.id);
-            }
-        }
-
-        theme.delete().await?;
+        theme_service::delete_theme(theme).await?;
     }
 
     cache::forget(&cache_key(&[&"plays changed at", &user.id])).await?;

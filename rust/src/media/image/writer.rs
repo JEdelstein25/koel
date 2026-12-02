@@ -3,8 +3,6 @@
 use std::io::Cursor;
 use std::path::Path;
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD;
 use image::codecs::avif::AvifEncoder;
 use image::imageops::FilterType;
 use image::{DynamicImage, ImageDecoder, ImageReader};
@@ -96,10 +94,12 @@ impl ImageWriter {
     async fn read_bytes(&self, source: &[u8]) -> laravel::Result<Vec<u8>> {
         if let Some(data) = source.strip_prefix(b"data:") {
             // `Str::after('base64,')`: the whole string when the marker is missing. A payload that
-            // isn't base64 decodes to nothing, which then fails to decode as an image.
+            // isn't base64 (PHP's strict `base64_decode`, which accepts missing padding) decodes to
+            // nothing, which then fails to decode as an image.
             let payload = find(data, b"base64,").map_or(source, |at| &data[at + b"base64,".len()..]);
+            let payload = String::from_utf8_lossy(payload);
 
-            return Ok(STANDARD.decode(payload).unwrap_or_default());
+            return Ok(crate::helpers::php::base64_decode_strict(&payload).unwrap_or_default());
         }
 
         let Ok(text) = std::str::from_utf8(source) else {

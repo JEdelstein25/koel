@@ -14,6 +14,7 @@ pub mod profile;
 pub mod ratings;
 pub mod scrobble;
 pub mod subsonic;
+pub mod themes;
 pub mod youtube;
 
 use laravel::http::Request;

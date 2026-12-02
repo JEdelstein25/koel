@@ -81,10 +81,11 @@ OVERRIDES: dict[str, dict] = {
     "GET auth/google/callback": {"compare": "status"},
     # Rust serves it (#129); its 501 runs as in production, since PHP's debug mode adds the trace to the JSON.
     "GET api/lastfm/authorization-url/admin": {"env": {"APP_DEBUG": "false"}},
-    # Rust serves the media browser (#216): without Plus, PHP's debug mode adds the trace to the 404.
+    # Rust serves the media browser (#216) and themes (#161): without Plus, PHP's debug mode adds the trace to the 404.
     **{f"{route}/admin": {"env": {"APP_DEBUG": "false"}}
        for route in ["GET api/browse/folders", "GET api/browse/songs", "GET api/songs/in-folder",
-                     "POST api/songs/by-folders"]},
+                     "POST api/songs/by-folders", "GET api/themes", "POST api/themes",
+                     "DELETE api/themes/{theme}"]},
     # Rust serves it (#215); without `limit` PHP fails with a TypeError, whose trace debug mode adds.
     "GET api/genres/{genre?}/songs/queue/admin": {"env": {"APP_DEBUG": "false"}},
 }
@@ -102,7 +103,9 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               "GET api/genres/{genre?}/songs/queue",
               "PUT api/songs/{song}/rating", "PUT api/albums/{album}/rating", "PUT api/artists/{artist}/rating",
               # #157: play registration and recently played.
-              "POST api/interaction/play", "GET api/songs/recently-played"]:
+              "POST api/interaction/play", "GET api/songs/recently-played",
+              # #161: themes.
+              "GET api/themes", "POST api/themes", "DELETE api/themes/{theme}"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 
