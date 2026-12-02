@@ -6,8 +6,10 @@
 //! Jobs that fail for good land in PHP's `failed_jobs` table.
 
 pub mod database;
+mod delete_podcast_if_no_subscribers;
 mod run_command;
 
+pub use delete_podcast_if_no_subscribers::DeletePodcastIfNoSubscribers;
 pub use run_command::RunCommand;
 
 use laravel::config::queue::ConnectionConfig;
