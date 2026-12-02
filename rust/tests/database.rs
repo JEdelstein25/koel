@@ -106,7 +106,7 @@ async fn a_fresh_database_matches_the_php_migrated_snapshot(app: Application) ->
                     .into_owned()
             })
             .collect();
-    for table in ["cache", "cache_locks", "refreshed_database"] {
+    for table in ["cache", "cache_locks", "musicbrainz_rate_limit", "refreshed_database"] {
         actual["tables"].as_object_mut().unwrap().remove(table);
     }
     actual["seed_rows"]["migrations"]

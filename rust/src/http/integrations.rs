@@ -11,6 +11,8 @@
 //! Spotify's SDK client, Last.fm's request signing, and LemonSqueezy (#10) are not here: their
 //! tasks build them on this base.
 
+pub mod musicbrainz;
+
 use laravel::http::Method;
 use laravel::http::client::{self, Error, PendingRequest, Response};
 

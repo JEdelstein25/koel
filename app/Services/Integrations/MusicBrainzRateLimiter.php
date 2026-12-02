@@ -6,22 +6,25 @@ use App\Exceptions\MusicBrainzBusyException;
 use Closure;
 use Illuminate\Container\Attributes\Config;
 use Illuminate\Container\Attributes\Singleton;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Sleep;
 
 /**
  * Keeps every process of this installation — web requests, queue workers and commands alike — to one
  * MusicBrainz request per second, the rate MusicBrainz allows per IP address.
  *
+ * The next free slot lives in the one row of the `musicbrainz_rate_limit` table, in microseconds since
+ * the Unix epoch, because the Rust backend takes its slots from the same row while both backends call
+ * MusicBrainz, and the two caches share neither values nor locks. A conditional UPDATE takes a slot
+ * atomically on every database engine, so no mutex is needed.
+ *
  * @link https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting
  */
 #[Singleton]
 class MusicBrainzRateLimiter
 {
-    private const string SLOT_MUTEX_KEY = 'musicbrainz request slot mutex';
-    private const string NEXT_SLOT_KEY = 'musicbrainz next request slot at';
+    private const string TABLE = 'musicbrainz_rate_limit';
     private const float BACK_OFF_SECONDS = 30.0;
-    private const float MUTEX_RETRY_SECONDS = 0.05;
     private const float INLINE_WAIT_SECONDS = 3.0;
 
     private ?float $slotDeadline = null;
@@ -81,11 +84,12 @@ class MusicBrainzRateLimiter
 
     public function backOff(): void
     {
-        Cache::lock(self::SLOT_MUTEX_KEY, 5)->block(1, static function (): void {
-            $backOffUntil = self::currentTimeInSeconds() + self::BACK_OFF_SECONDS;
+        $backOffUntil = self::currentTimeInMicroseconds() + self::toMicroseconds(self::BACK_OFF_SECONDS);
 
-            Cache::forever(self::NEXT_SLOT_KEY, max($backOffUntil, (float) Cache::get(self::NEXT_SLOT_KEY, 0)));
-        });
+        DB::table(self::TABLE)
+            ->where('id', 1)
+            ->where('next_slot_at', '<', $backOffUntil)
+            ->update(['next_slot_at' => $backOffUntil]);
     }
 
     private function resolveDefaultWaitSeconds(): float
@@ -98,20 +102,32 @@ class MusicBrainzRateLimiter
      */
     private function tryTakeRequestSlot(): float
     {
-        $waitSeconds = Cache::lock(self::SLOT_MUTEX_KEY, 5)->get(function (): float {
-            $now = self::currentTimeInSeconds();
-            $nextSlotAt = (float) Cache::get(self::NEXT_SLOT_KEY, 0);
+        $now = self::currentTimeInMicroseconds();
 
-            if ($now < $nextSlotAt) {
-                return $nextSlotAt - $now;
-            }
+        $taken = DB::table(self::TABLE)
+            ->where('id', 1)
+            ->where('next_slot_at', '<=', $now)
+            ->update(['next_slot_at' => $now + self::toMicroseconds($this->requestIntervalSeconds)]);
 
-            Cache::forever(self::NEXT_SLOT_KEY, $now + $this->requestIntervalSeconds);
-
+        if ($taken > 0) {
             return 0.0;
-        });
+        }
 
-        return $waitSeconds === false ? self::MUTEX_RETRY_SECONDS : $waitSeconds;
+        // A slot that's already free here means the UPDATE wrote the value the row had, which MySQL and
+        // MariaDB count as no row changed: only a zero interval does that.
+        $nextSlotAt = (int) DB::table(self::TABLE)->where('id', 1)->value('next_slot_at');
+
+        return max($nextSlotAt - $now, 0) / 1_000_000;
+    }
+
+    private static function toMicroseconds(float $seconds): int
+    {
+        return (int) round($seconds * 1_000_000);
+    }
+
+    private static function currentTimeInMicroseconds(): int
+    {
+        return (int) now()->format('Uu');
     }
 
     private static function currentTimeInSeconds(): float
