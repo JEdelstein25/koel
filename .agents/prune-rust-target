@@ -29,7 +29,24 @@ if [[ $# -gt 0 && -d "$build_dir/koel" ]]; then
   fi
 fi
 
-find "$rust_dir/target/debug/incremental" -mindepth 1 -maxdepth 1 -type d -mtime +2 -exec rm -rf {} + 2>/dev/null || true
+incremental_dir="$rust_dir/target/debug/incremental"
+find "$incremental_dir" -mindepth 1 -maxdepth 1 -type d -mtime +2 -exec rm -rf {} + 2>/dev/null || true
+
+# Each change to a target's build settings starts a new <crate>-<hash> cache (0.2 to 1.2 GB for tests/it), and
+# the old ones stay: #177 found eight it caches, and a full test rebuild ran out of memory on a small orb until
+# they were deleted. Keep the newest cache per crate, two for app and koel, which are each built twice (the lib
+# or bin, and its unit tests).
+if [[ -d "$incremental_dir" ]]; then
+  declare -A kept=()
+  while read -r dir; do
+    crate="$(basename "$dir")"
+    crate="${crate%-*}"
+    limit=1
+    [[ "$crate" == app || "$crate" == koel ]] && limit=2
+    kept[$crate]=$((${kept[$crate]:-0} + 1))
+    if ((kept[$crate] > limit)); then rm -rf "$dir"; fi
+  done < <(find "$incremental_dir" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' | sort -rn | cut -d' ' -f2-)
+fi
 
 if (($(free_gb) < min_free_gb)); then
   echo "prune-rust-target: $(free_gb) GB free, removing incremental caches and koel's build output" >&2

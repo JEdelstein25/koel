@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Installs the Debian packages both systems need that are missing. Setup and resume both run it, so an orb
+# set up before a package was added here gets it when it next wakes.
+set -euo pipefail
+
+packages=(
+  php8.4-cli php8.4-sqlite3 php8.4-mysql php8.4-pgsql php8.4-gd php8.4-xml php8.4-mbstring
+  php8.4-zip php8.4-curl php8.4-intl php8.4-bcmath
+  mariadb-server postgresql redis-server rclone pkg-config ffmpeg libssl-dev libsqlite3-dev build-essential
+  libdav1d-dev libmagic-dev
+)
+missing=()
+for package in "${packages[@]}"; do
+  dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q 'install ok installed' || missing+=("$package")
+done
+if ((${#missing[@]})); then
+  echo "system-packages: installing ${missing[*]}" >&2
+  sudo apt-get update -qq
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "${missing[@]}"
+fi

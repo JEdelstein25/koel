@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Makes sure the databases both systems share are up after the orb wakes, and that the legacy SFTP
-# driver, which always connects on port 22, reaches the rclone SFTP service at 127.0.0.2:22, and that
-# stale Rust build output has not filled the disk.
+# Installs system packages added to setup since the orb was set up, makes sure the databases both systems
+# share are up after the orb wakes, that the legacy SFTP driver, which always connects on port 22, reaches the
+# rclone SFTP service at 127.0.0.2:22, and that stale Rust build output has not filled the disk.
 set -euo pipefail
+
+"$(dirname "${BASH_SOURCE[0]}")/system-packages"
 
 for unit in mariadb postgresql; do
   systemctl is-active --quiet "$unit" || sudo systemctl start "$unit"

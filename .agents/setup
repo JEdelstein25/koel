@@ -18,23 +18,6 @@ step() {
   echo "    $name took $((SECONDS - started))s"
 }
 
-install_system_packages() {
-  local packages=(
-    php8.4-cli php8.4-sqlite3 php8.4-mysql php8.4-pgsql php8.4-gd php8.4-xml php8.4-mbstring
-    php8.4-zip php8.4-curl php8.4-intl php8.4-bcmath
-    mariadb-server postgresql redis-server rclone pkg-config ffmpeg libssl-dev libsqlite3-dev build-essential
-    libdav1d-dev libmagic-dev
-  )
-  local missing=()
-  for package in "${packages[@]}"; do
-    dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q 'install ok installed' || missing+=("$package")
-  done
-  if ((${#missing[@]})); then
-    sudo apt-get update -qq
-    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "${missing[@]}"
-  fi
-}
-
 install_composer() {
   command -v composer >/dev/null && return
   sudo curl -sSfL --compressed https://getcomposer.org/download/latest-stable/composer.phar -o /usr/local/bin/composer
@@ -282,7 +265,7 @@ build_rust() {
 }
 
 step "Free disk space" "$repo_root/.agents/prune-rust-target"
-step "System packages" install_system_packages
+step "System packages" "$repo_root/.agents/system-packages"
 step "Composer" install_composer
 step "Rust toolchain" install_rust
 step "Storage test servers" install_storage_servers
