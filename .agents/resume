@@ -13,14 +13,31 @@ sudo iptables -t nat -C "${sftp_redirect[@]}" 2>/dev/null || sudo iptables -t na
 
 "$(dirname "${BASH_SOURCE[0]}")/repair-legacy-storage"
 
-# Cargo compiles the koel crate's lib and its unit tests at the same time, about 1.4 GB each; on an orb with
-# less than 7 GB of memory two jobs run out of memory (the kernel kills the build), while one job rebuilds the
-# crate in about 3.5 minutes. The user-level Cargo config makes one job the default for every cargo command
-# in the orb; CARGO_BUILD_JOBS or -j overrides it.
+# Small orbs (less than 7 GB of memory) need two things to build the Rust app. Commands and orb services share a
+# 3 GiB memory cap there, and compiling the koel crate takes about 2.1 GB (the lib) to 2.4 GB (the tests/it
+# binary) on its own.
+small_orb=""
+(($(awk '/^MemTotal/ { print int($2 / 1048576) }' /proc/meminfo) < 7)) && small_orb=1
+
+# One cargo job: Cargo otherwise compiles the crate's lib and its unit tests at the same time, and the kernel
+# kills the build. The user-level Cargo config applies to every cargo command in the orb; CARGO_BUILD_JOBS or -j
+# overrides it.
 cargo_config="$HOME/.cargo/config.toml"
-if (($(awk '/^MemTotal/ { print int($2 / 1048576) }' /proc/meminfo) < 7)) && ! grep -q '^jobs = 1$' "$cargo_config" 2>/dev/null; then
+if [[ -n "$small_orb" ]] && ! grep -q '^jobs = 1$' "$cargo_config" 2>/dev/null; then
   mkdir -p "$(dirname "$cargo_config")"
   printf '[build]\njobs = 1\n' >"$cargo_config"
+fi
+
+# A 2 GB swapfile with zswap, so idle memory (orb services, databases) is compressed or paged out while the
+# compiler needs it, instead of the build thrashing or being killed.
+if [[ -n "$small_orb" ]] && ! grep -q '^/swapfile ' /proc/swaps; then
+  if [[ ! -f /swapfile ]]; then
+    sudo fallocate -l 2G /swapfile
+    sudo chmod 600 /swapfile
+    sudo /sbin/mkswap /swapfile >/dev/null
+  fi
+  sudo /sbin/swapon /swapfile || echo "resume: could not turn on /swapfile" >&2
+  echo Y | sudo tee /sys/module/zswap/parameters/enabled >/dev/null || true
 fi
 
 "$(dirname "${BASH_SOURCE[0]}")/prune-rust-target"
