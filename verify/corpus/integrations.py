@@ -10,7 +10,7 @@ validation, and unknown albums. A lookup that reaches iTunes (the redirect to th
 finds nothing) calls the real API, so rust/tests/it/itunes.rs covers it with fakes instead.
 """
 
-from parity import RUST_FRAMEWORK_HEADERS, Case
+from parity import LISTENBRAINZ_ENV, LISTENBRAINZ_GOOD_TOKEN, RUST_FRAMEWORK_HEADERS, Case
 
 LASTFM = {"LASTFM_API_KEY": "parity-lastfm-key", "LASTFM_API_SECRET": "parity-lastfm-secret"}
 # Error cases run as in production: PHP's debug mode adds the exception and its trace to a JSON error.
@@ -126,6 +126,79 @@ CASES += [
     youtube_settings("other organization", json={"api_key": "carol-key"}, auth="carol"),
     youtube_settings("guest", json={"api_key": "nope"}, auth=None),
 ]
+
+
+
+# ListenBrainz and scrobbling (#128). Both apps talk to parity.py's fake ListenBrainz API, which accepts only
+# LISTENBRAINZ_GOOD_TOKEN; an endpoint nothing listens on is the unreachable service. The token is stored
+# encrypted in users.preferences, so the payload is scrubbed (it differs on every write). Scrobbles run inline in
+# both apps (BROADCAST_CONNECTION=log), so a connected user's scrobble reaches the fake API on each side.
+LB = {**NO_DEBUG, **LISTENBRAINZ_ENV}
+LB_TOKEN = [r'listenbrainz_token\\*":\\*"[A-Za-z0-9+/=]+']
+
+
+def listenbrainz_token(name: str, method: str = "POST", **kwargs) -> Case:
+    kwargs.setdefault("env", LB)
+    return Case("/api/listenbrainz/token", method=method, name=f"listenbrainz/token/{name}", rows=USERS,
+                scrub=LB_TOKEN, **kwargs)
+
+
+def scrobble(name: str, song: str = "{{song.sigur}}", **kwargs) -> Case:
+    kwargs.setdefault("env", LB)
+    kwargs.setdefault("json", {"timestamp": 1764547200})
+    kwargs["scrub"] = LB_TOKEN + kwargs.get("scrub", [])
+    return Case(f"/api/songs/{song}/scrobble", method="POST", name=f"scrobble/{name}", rows=USERS, **kwargs)
+
+
+CONNECT = [Case("/api/listenbrainz/token", method="POST", json={"token": LISTENBRAINZ_GOOD_TOKEN}, expect=204)]
+
+CASES += [
+    listenbrainz_token("set", json={"token": LISTENBRAINZ_GOOD_TOKEN}),
+    listenbrainz_token("set/padded", json={"token": f"  {LISTENBRAINZ_GOOD_TOKEN}  "}, auth="alice"),
+    listenbrainz_token("set/form", form={"token": LISTENBRAINZ_GOOD_TOKEN}, auth="gina"),
+    listenbrainz_token("rejected", json={"token": "parity-bad-token"}),
+    listenbrainz_token("unreachable", json={"token": LISTENBRAINZ_GOOD_TOKEN},
+                       env={**NO_DEBUG, "LISTENBRAINZ_API_ENDPOINT": "http://127.0.0.1:9"}),
+    listenbrainz_token("missing", json={}),
+    listenbrainz_token("blank", json={"token": "   "}),
+    listenbrainz_token("not a string", json={"token": ["not", "a", "string"]}),
+    listenbrainz_token("number", json={"token": 123}),
+    listenbrainz_token("guest", json={"token": LISTENBRAINZ_GOOD_TOKEN}, auth=None),
+    listenbrainz_token("delete", method="DELETE", steps=CONNECT),
+    listenbrainz_token("delete/not connected", method="DELETE", auth="bob"),
+    listenbrainz_token("delete/guest", method="DELETE", auth=None),
+
+    scrobble("not connected"),
+    scrobble("connected", steps=CONNECT),
+    scrobble("connected/text timestamp", steps=CONNECT, json={"timestamp": "1764547200.5"}),
+    scrobble("connected/episode", song="{{episode.1}}", steps=CONNECT),
+    # In the Community edition every song is accessible; in Plus another user's private song is a 403.
+    scrobble("connected/private song of another user", song="{{song.bob_private}}", auth="alice",
+             steps=[Case("/api/listenbrainz/token", method="POST", auth="alice",
+                         json={"token": LISTENBRAINZ_GOOD_TOKEN}, expect=204)], plus=False, expect=204),
+    scrobble("connected/private song of another user/plus", song="{{song.bob_private}}", auth="alice",
+             steps=[Case("/api/listenbrainz/token", method="POST", auth="alice",
+                         json={"token": LISTENBRAINZ_GOOD_TOKEN}, expect=204)], plus=True, expect=403),
+    scrobble("missing timestamp", json={}),
+    scrobble("non-numeric timestamp", json={"timestamp": "yesterday"}),
+    scrobble("form", json=None, form={"timestamp": "1764547200"}),
+    scrobble("unknown song", song="00000000-0000-0000-0000-000000000000", json={}, headers=JSON),
+    scrobble("unknown song/html", song="00000000-0000-0000-0000-000000000000", scrub=BOOST,
+             headers={"Accept": "text/html"}),
+    scrobble("not a uuid", song="nope", headers=JSON),
+    scrobble("not a uuid/guest", song="NOPE", auth=None, headers=JSON),
+    scrobble("guest", auth=None, headers=JSON),
+]
+
+# PHP keeps answering the methods Rust doesn't serve on these paths: a GET (PHP's 404), other methods (its 405)
+# and CORS preflights.
+PREFLIGHT = {"Origin": "http://elsewhere.test", "Access-Control-Request-Method": "POST"}
+for path, name in [("/api/listenbrainz/token", "listenbrainz/token"), ("/api/songs/{{song.sigur}}/scrobble", "scrobble")]:
+    CASES += [
+        Case(path, name=f"{name}/other methods/get", headers=JSON, env=NO_DEBUG),
+        Case(path, method="PUT", json={}, name=f"{name}/other methods/put", headers=JSON, env=NO_DEBUG),
+        Case(path, method="OPTIONS", auth=None, name=f"{name}/other methods/preflight", headers=PREFLIGHT),
+    ]
 
 # Rust serves these routes, so --strict leaves out the headers only the frameworks differ in.
 for case in CASES:

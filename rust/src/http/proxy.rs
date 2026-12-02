@@ -48,17 +48,21 @@ pub struct Proxied;
 #[derive(Clone)]
 struct ClientMethod(Method);
 
-/// Paths of which Rust serves one method while PHP answers the others, such as `GET api/me` (`POST`
-/// signs in, `PUT` updates the profile, `DELETE` signs out), or the 405 of a path PHP serves with
-/// one method only. The router answers a method a path has no route for with its own 405 instead
-/// of falling back, so the other methods are sent to PHP here. A `GET` route answers `HEAD` too.
-const SERVED_BY_RUST: [(&str, Method); 6] = [
-    ("/api/me", Method::GET),
-    ("/api/me/library-statistics", Method::GET),
-    ("/api/browse/folders", Method::GET),
-    ("/api/browse/songs", Method::GET),
-    ("/api/songs/in-folder", Method::GET),
-    ("/api/songs/by-folders", Method::POST),
+/// Paths Rust serves only some methods of, with those methods, such as `GET api/me` (`POST` signs
+/// in, `PUT` updates the profile, `DELETE` signs out), or the 405 of a path PHP serves with only
+/// the methods Rust took. The router answers a method a path has no route for with its own 405
+/// instead of falling back, so the other methods are sent to PHP here, which answers them as
+/// before: CORS preflights, PHP's 404 for a `GET` of a path it has only other routes on, and its
+/// own 405s. A `GET` route answers `HEAD` too.
+const SERVED_BY_RUST: [(&str, &[Method]); 8] = [
+    ("/api/me", &[Method::GET]),
+    ("/api/me/library-statistics", &[Method::GET]),
+    ("/api/browse/folders", &[Method::GET]),
+    ("/api/browse/songs", &[Method::GET]),
+    ("/api/songs/in-folder", &[Method::GET]),
+    ("/api/songs/by-folders", &[Method::POST]),
+    ("/api/listenbrainz/token", &[Method::POST, Method::DELETE]),
+    ("/api/songs/{song}/scrobble", &[Method::POST]),
 ];
 
 const METHODS: [Method; 6] = [
@@ -75,7 +79,7 @@ pub fn routes(route: &mut Router) {
     let limits = || (LimitBody::none(), LimitUploads::none(), Timeout::none());
 
     for (path, served) in SERVED_BY_RUST {
-        let others: Vec<Method> = METHODS.into_iter().filter(|method| *method != served).collect();
+        let others: Vec<Method> = METHODS.into_iter().filter(|method| !served.contains(method)).collect();
         route.on(&others, path, proxy).middleware(limits());
     }
     route.fallback(proxy).middleware(limits());
@@ -87,6 +91,34 @@ pub async fn remember_method(mut request: Request, next: Next) -> Response {
     request.extensions_mut().insert(ClientMethod(method));
 
     next.run(request).await
+}
+
+/// Sends a request to PHP when the segment after `/api/songs/` isn't a UUID. PHP's song routes
+/// match only `Uuid::REGEX` (lowercase), so PHP answers such a request with its route-not-found
+/// `404`, before authentication; put this outside a song route's `Authenticate`.
+#[middleware]
+pub async fn php_unless_song_uuid(request: Request, next: Next) -> Response {
+    let song = request
+        .path()
+        .strip_prefix("/api/songs/")
+        .and_then(|rest| rest.split('/').next())
+        .unwrap_or_default();
+
+    if is_lowercase_uuid(song) {
+        next.run(request).await
+    } else {
+        proxy(request.into_http()).await
+    }
+}
+
+/// Matches PHP's `Uuid::REGEX`: `8-4-4-4-12` lowercase hex digits.
+fn is_lowercase_uuid(value: &str) -> bool {
+    let groups: Vec<&str> = value.split('-').collect();
+
+    groups.iter().map(|group| group.len()).eq([8, 4, 4, 4, 12])
+        && groups
+            .iter()
+            .all(|group| group.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')))
 }
 
 // The raw request, not `Request`, whose extractor would read the body into memory first...

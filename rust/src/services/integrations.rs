@@ -3,6 +3,7 @@
 pub mod cover_art_archive;
 pub mod itunes;
 pub mod lastfm_service;
+pub mod listenbrainz_service;
 pub mod mbid;
 pub mod musicbrainz;
 pub mod musicbrainz_rate_limiter;

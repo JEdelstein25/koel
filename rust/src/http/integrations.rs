@@ -12,6 +12,7 @@
 //! the submodules; Spotify's client is `crate::services::spotify`, and LemonSqueezy belongs to #10.
 
 pub mod lastfm;
+pub mod listenbrainz;
 pub mod musicbrainz;
 
 use laravel::http::Method;

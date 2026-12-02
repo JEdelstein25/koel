@@ -109,6 +109,24 @@ impl Song {
         self.playable_type() == PlayableType::PodcastEpisode
     }
 
+    /// `isScrobbleable()`: a song, not an episode, whose artist isn't Unknown Artist. A song with no
+    /// artist row counts as scrobbleable, as PHP's `$this->artist?->is_unknown` reads `null` then.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the artist can't be loaded.
+    pub async fn is_scrobbleable(&self) -> laravel::Result<bool> {
+        if self.is_episode() {
+            return Ok(false);
+        }
+        let artist = match self.artist.try_loaded() {
+            Some(artist) => artist.clone(),
+            None => self.artist().first().await?,
+        };
+
+        Ok(!artist.is_some_and(|artist| artist.is_unknown()))
+    }
+
     /// The file name of a song's path. PHP asserts it isn't an episode.
     pub fn basename(&self) -> &str {
         basename(&self.path)

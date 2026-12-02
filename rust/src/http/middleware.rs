@@ -203,8 +203,11 @@ pub async fn add_request_context(mut request: Request, next: Next) -> laravel::R
 pub async fn add_build_header(request: Request, next: Next) -> Response {
     let response = next.run(request).await;
 
-    // PHP checks the user and the rate limit outside this middleware, so their errors go without it...
-    if response.extensions().get::<errors::SkipBuildHeader>().is_some() {
+    // PHP checks the user and the rate limit outside this middleware, so their errors go without it,
+    // and a response PHP sent (`proxy::php_unless_song_uuid`) already has PHP's headers...
+    if response.extensions().get::<errors::SkipBuildHeader>().is_some()
+        || response.extensions().get::<super::proxy::Proxied>().is_some()
+    {
         return response;
     }
 

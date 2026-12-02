@@ -91,7 +91,8 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               "GET lastfm/callback", "GET itunes/song/{album}", "POST api/broadcasting/auth",
               "PUT api/settings/youtube", "GET api/youtube/search/song/{song}", "GET api/me",
               "GET api/me/library-statistics", "GET api/browse/folders", "GET api/browse/songs",
-              "GET api/songs/in-folder", "POST api/songs/by-folders"]:
+              "GET api/songs/in-folder", "POST api/songs/by-folders", "POST api/songs/{song}/scrobble",
+              "POST api/listenbrainz/token", "DELETE api/listenbrainz/token"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 

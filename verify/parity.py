@@ -651,6 +651,48 @@ def fake_oidc() -> None:
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
 
+FAKE_LISTENBRAINZ_PORT = 8115
+# Settings for the ListenBrainz cases (#128): both apps talk to fake_listenbrainz(), which accepts one token.
+LISTENBRAINZ_ENV = {"LISTENBRAINZ_API_ENDPOINT": f"http://127.0.0.1:{FAKE_LISTENBRAINZ_PORT}"}
+LISTENBRAINZ_GOOD_TOKEN = "parity-listenbrainz-token"
+
+
+def fake_listenbrainz() -> None:
+    """A local ListenBrainz API in a background thread: validate-token answers valid only for
+    LISTENBRAINZ_GOOD_TOKEN, and submit-listens accepts every listen, as the real API answers them."""
+    import http.server
+    import threading
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def _json(self, data: Any, status: int = 200) -> None:
+            body = json.dumps(data).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self) -> None:  # noqa: N802
+            if self.path == "/1/validate-token":
+                valid = self.headers.get("Authorization") == f"Token {LISTENBRAINZ_GOOD_TOKEN}"
+                self._json({"code": 200, "message": "Token valid." if valid else "Token invalid.", "valid": valid})
+            else:
+                self._json({"code": 404, "error": "Not found"}, 404)
+
+        def do_POST(self) -> None:  # noqa: N802
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            if self.path == "/1/submit-listens":
+                self._json({"status": "ok"})
+            else:
+                self._json({"code": 404, "error": "Not found"}, 404)
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", FAKE_LISTENBRAINZ_PORT), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
 def oidc_code(claims: dict[str, Any]) -> str:
     """The fake provider's authorization code for these userinfo claims."""
     return base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
@@ -1158,6 +1200,9 @@ def main() -> int:
     env.prepare()
     if any((c.env or {}).get("SSO_OIDC_ISSUER") == OIDC_ENV["SSO_OIDC_ISSUER"] for c in cases):
         fake_oidc()
+    if any((c.env or {}).get("LISTENBRAINZ_API_ENDPOINT") == LISTENBRAINZ_ENV["LISTENBRAINZ_API_ENDPOINT"]
+           for c in cases):
+        fake_listenbrainz()
     try:
         ports = env.start()
         if args.serve:
