@@ -2,7 +2,7 @@ use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 
 use crate::mail::smtp::{SmtpSettings, SmtpTransport};
-use crate::routes;
+use crate::{http, routes};
 
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
@@ -10,6 +10,8 @@ pub fn configure() -> ApplicationBuilder {
         .with_routing(|routing, _| {
             routing.api(routes::api::routes).health("/up");
         })
+        .with_middleware(http::middleware::configure)
+        .with_errors(http::errors::configure)
         .with_services(|app| {
             app.mail().extend("smtp", async |_, mailer| {
                 SmtpTransport::new(mailer.settings::<SmtpSettings>()?)

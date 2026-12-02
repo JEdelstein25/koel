@@ -1,0 +1,174 @@
+//! Error responses shaped like the PHP app's (bootstrap/app.php's `withExceptions`).
+//!
+//! - An unauthenticated request gets `401 {"error":"Unauthenticated."}` when it expects JSON, and
+//!   a redirect to `/` otherwise.
+//! - Other errors keep Laravel Rust's `{"message": ..}` body. As in PHP, it's pretty-printed with
+//!   non-ASCII characters escaped, and an `abort` without a message, such as `abort(404)`, has an
+//!   empty one.
+//! - Validation errors keep Laravel's compact `422 {"message": .., "errors": {..}}`, which Laravel
+//!   Rust already renders like PHP.
+//! - Errors under `rest/*` render as Subsonic errors, once the Subsonic section fills in
+//!   [`subsonic_error`].
+
+use laravel::config::Config;
+use laravel::errors::Errors;
+use laravel::http::{Json, Redirect, Request, Response, StatusCode, header};
+use laravel::rate_limit::TooManyAttempts;
+use serde_json::{Value, json};
+
+/// Marks a rendered error whose JSON body [`php_error_body`] pretty-prints, because its message
+/// is only in the body Laravel Rust rendered.
+#[derive(Clone, Copy)]
+pub(super) struct PhpErrorBody;
+
+/// Marks an error that PHP raises before `AddBuildHeader` runs, so its response has no build
+/// header.
+#[derive(Clone, Copy)]
+pub(super) struct SkipBuildHeader;
+
+pub fn configure(errors: &mut Errors, config: &Config) {
+    let debug = config.app.debug;
+    errors.respond(move |response, error, request| respond(response, error, request, debug));
+}
+
+fn respond(mut response: Response, error: &laravel::Error, request: &Request, debug: bool) -> Response {
+    let status = response.status();
+
+    if request.path().starts_with("/rest/")
+        && let Some(response) = subsonic_error(error, status)
+    {
+        return response;
+    }
+
+    if is_unauthenticated(error) {
+        let mut response = if expects_json(request) {
+            Response::new((StatusCode::UNAUTHORIZED, Json(json!({ "error": "Unauthenticated." }))))
+        } else {
+            Response::new(Redirect::to(super::url("/")))
+        };
+        response.extensions_mut().insert(SkipBuildHeader);
+        return response;
+    }
+
+    if error.is::<TooManyAttempts>() {
+        response.extensions_mut().insert(SkipBuildHeader);
+    }
+
+    let is_json = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .is_some_and(|value| value.as_bytes().starts_with(b"application/json"));
+    if !is_json {
+        return response;
+    }
+
+    // An `abort`'s message is its own, so it renders here. That covers errors from global middleware,
+    // which Laravel Rust renders after every middleware has run...
+    let message = if error.type_name().ends_with("::HttpError") {
+        let message = error.chain().last().map(ToString::to_string).unwrap_or_default();
+        // PHP's `abort(404)` has an empty message where Laravel Rust's has the status's reason...
+        Some(if Some(message.as_str()) == status.canonical_reason() {
+            String::new()
+        } else {
+            message
+        })
+    } else if status.is_server_error() && !debug {
+        Some("Server Error".to_owned())
+    } else {
+        None
+    };
+
+    match message {
+        Some(message) => {
+            response.headers_mut().remove(header::CONTENT_LENGTH);
+            *response.body_mut() = pretty_json(&json!({ "message": message })).into();
+        }
+        None => {
+            response.extensions_mut().insert(PhpErrorBody);
+        }
+    }
+
+    response
+}
+
+/// The Subsonic section renders errors under `rest/*` here, as PHP's `SubsonicAwareErrorRenderer`
+/// does. Until then, they render like any other error.
+fn subsonic_error(_error: &laravel::Error, _status: StatusCode) -> Option<Response> {
+    None
+}
+
+/// Whether the error is Laravel Rust's "Unauthenticated." from `Authenticate` or
+/// `Authenticated<User>`, PHP's `AuthenticationException`. A `401` from `abort`, such as PHP's
+/// "Invalid credentials", isn't.
+fn is_unauthenticated(error: &laravel::Error) -> bool {
+    error.status() == StatusCode::UNAUTHORIZED && error.type_name().ends_with("::Unauthenticated")
+}
+
+/// PHP's `$request->expectsJson()`: the client prefers JSON, or it's an `XMLHttpRequest` that
+/// accepts anything. Unlike Laravel Rust's `expects_json`, a route's group doesn't matter.
+pub fn expects_json(request: &Request) -> bool {
+    let accepts_anything = request
+        .acceptable_types()
+        .first()
+        .is_none_or(|preferred| preferred == "*/*" || preferred == "*");
+    let is_pjax = request.header("x-pjax").is_some_and(|value| value == "true");
+
+    request.wants_json() || (request.ajax() && !is_pjax && accepts_anything)
+}
+
+/// Rewrites a marked error's JSON body the way PHP's exception handler prints it.
+pub(super) async fn php_error_body(mut response: Response) -> Response {
+    if response.extensions_mut().remove::<PhpErrorBody>().is_none() {
+        return response;
+    }
+
+    let body = std::mem::take(response.body_mut());
+    let Ok(bytes) = axum::body::to_bytes(body, 64 * 1024).await else {
+        return response;
+    };
+    match serde_json::from_slice::<Value>(&bytes) {
+        Ok(body @ Value::Object(_)) if body.get("errors").is_none() => {
+            response.headers_mut().remove(header::CONTENT_LENGTH);
+            *response.body_mut() = pretty_json(&body).into();
+        }
+        _ => *response.body_mut() = bytes.into(),
+    }
+    response
+}
+
+/// `json_encode($value, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)`: four-space indents, and every
+/// non-ASCII character as a `\u` escape.
+fn pretty_json(value: &Value) -> String {
+    let mut buffer = Vec::new();
+    let formatter = serde_json::ser::PrettyFormatter::with_indent(b"    ");
+    let mut serializer = serde_json::Serializer::with_formatter(&mut buffer, formatter);
+    serde::Serialize::serialize(value, &mut serializer).expect("a JSON value serializes");
+
+    // Outside strings, JSON is ASCII, so this only escapes characters inside strings...
+    let mut json = String::with_capacity(buffer.len());
+    for character in String::from_utf8(buffer).expect("serde_json writes UTF-8").chars() {
+        if character.is_ascii() {
+            json.push(character);
+        } else {
+            for unit in character.encode_utf16(&mut [0; 2]) {
+                json.push_str(&format!("\\u{unit:04x}"));
+            }
+        }
+    }
+    json
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn json_prints_like_phps_pretty_print() {
+        let value = json!({ "message": "Café 🎵 a/b", "list": [], "nested": { "a": 1 } });
+
+        assert_eq!(
+            pretty_json(&value),
+            "{\n    \"message\": \"Caf\\u00e9 \\ud83c\\udfb5 a/b\",\n    \"list\": [],\n    \"nested\": {\n        \"a\": 1\n    }\n}"
+        );
+    }
+}

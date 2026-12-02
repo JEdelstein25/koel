@@ -1,1 +1,25 @@
 //! Resource handlers and middleware for the routes Rust serves.
+//!
+//! Handlers return resources unwrapped, as `Json(resource)`, the way koel's PHP resources render
+//! without a `data` key.
+
+pub mod errors;
+pub mod middleware;
+
+use crate::config::koel::Koel;
+
+/// The absolute URL of `path`, as PHP's `url()` builds it. Build every absolute URL with this or
+/// [`force_https`], so `FORCE_HTTPS` applies.
+pub fn url(path: &str) -> String {
+    force_https(laravel::url::to(path))
+}
+
+/// The URL with `https` when `FORCE_HTTPS` is on, as PHP's `ForceHttps` middleware makes the URL
+/// generator do. Laravel Rust takes the scheme from the request before middleware runs, so URLs
+/// from `laravel::url::route` and friends pass through here instead.
+pub fn force_https(url: String) -> String {
+    match url.strip_prefix("http://") {
+        Some(rest) if laravel::config().section::<Koel>().force_https => format!("https://{rest}"),
+        _ => url,
+    }
+}
