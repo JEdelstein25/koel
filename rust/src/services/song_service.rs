@@ -534,10 +534,7 @@ pub async fn update_songs(
         data.genre = Some(data.genre.filter(|genre| php::truthy(genre)).unwrap_or_default());
     }
 
-    // SQLite refuses a transaction's first write while another connection writes, without waiting,
-    // so a contested attempt runs again.
-    db::transaction_with_attempts(3, async |_| {
-        let mut data = data.clone();
+    db::transaction(async |_| {
         let mut result = SongUpdateResult::default();
         let no_track_update = ids.len() > 1 && data.track.is_none_or(|track| track == 0);
         let mut affected_albums: Vec<Album> = Vec::new();

@@ -14,8 +14,13 @@ fn cache(env: &Env) -> Cache {
         .or_else(|| env.get("CACHE_STORE"))
         .unwrap_or_else(|| "file".into());
 
-    let database = DatabaseStore::from_env(env);
+    // No background pruning, as in PHP, whose cache stores only drop an expired value when it's
+    // read: Laravel Rust's prunes on a second connection after a write, which on SQLite takes the
+    // write lock while the request's own transaction reads, and that transaction's first write
+    // then fails with "database is locked" (busy_timeout doesn't apply to that deadlock).
+    let database = DatabaseStore::from_env(env).without_pruning();
     cache
+        .add_store("database", database.clone())
         .add_store("file", database.clone())
         .add_store("memcached", database)
         .add_store("apc", StoreConfig::Memory)
