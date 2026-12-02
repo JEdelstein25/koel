@@ -1,6 +1,6 @@
 //! koel's own settings: config/koel.php, plus `TRUSTED_HOSTS` (config/app.php) and
-//! `TRUSTED_PROXIES` (config/trustedproxy.php). Third-party integrations are read by the sections
-//! that use them.
+//! `TRUSTED_PROXIES` (config/trustedproxy.php). Its `services` are in
+//! [`integrations`](super::integrations).
 
 use std::path::PathBuf;
 

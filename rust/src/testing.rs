@@ -5,6 +5,7 @@
 //! the last PHP release wrote names [`php_final_fixture`] instead:
 //! `#[laravel::test(app = app::testing::php_final_fixture)]`.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -13,6 +14,7 @@ use laravel::db::sqlx::sqlite::SqliteConnectOptions;
 use laravel::db::sqlx::{self, ConnectOptions as _};
 use laravel::db::{SchemaDumps, seeder};
 use laravel::foundation::ApplicationBuilder;
+use laravel::http::client;
 
 pub fn create() -> Application {
     configure().create()
@@ -77,6 +79,37 @@ pub fn legacy_php() -> Option<PathBuf> {
         .is_ok_and(|output| output.status.success());
 
     (php && checkout.join("artisan").is_file()).then_some(checkout)
+}
+
+/// A fake `200` response whose body is the PHP test fixture at `tests/fixtures/<path>` in the
+/// repository root, such as `ipinfo/lite-data.json`, sent as `application/json` when the file
+/// ends in `.json`. Chain `.status(404)` and friends for other answers, and register it with
+/// `client::fake().with(pattern, ..)`. Panics when the file is missing.
+pub fn http_fixture(path: &str) -> client::FakeResponse {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../tests/fixtures")
+        .join(path);
+    let body = std::fs::read(&file).unwrap_or_else(|error| panic!("{} is readable: {error}", file.display()));
+    let response = client::response().body(body);
+
+    if path.ends_with(".json") {
+        response.header("content-type", "application/json")
+    } else {
+        response
+    }
+}
+
+/// A faked request's query string as a map, for asserting parameters regardless of their order.
+/// A repeated name keeps its last value, as PHP's `$_GET` does.
+pub fn sent_query(request: &client::Request) -> BTreeMap<String, String> {
+    url::Url::parse(request.url())
+        .map(|url| url.query_pairs().into_owned().collect())
+        .unwrap_or_default()
+}
+
+/// A faked request's URL without its query string.
+pub fn sent_path(request: &client::Request) -> &str {
+    request.url().split_once('?').map_or(request.url(), |(path, _)| path)
 }
 
 /// The tables whose rows a freshly migrated and seeded PHP database has.

@@ -1,3 +1,4 @@
+use app::config::integrations::{ITunes, ListenBrainz, MusicBrainz, Ticketmaster};
 use app::config::koel::{Koel, Streaming};
 use laravel::config::database::Source;
 use laravel::db::sqlx::mysql::MySqlSslMode;
@@ -75,4 +76,30 @@ async fn every_php_connection_is_defined_and_mysql_ssl_ca_verifies_the_server(ap
     assert!(matches!(ssl_mode("mysql"), MySqlSslMode::VerifyCa));
     assert!(matches!(ssl_mode("mariadb"), MySqlSslMode::VerifyCa));
     assert!(matches!(ssl_mode("mysql-ci"), MySqlSslMode::Preferred));
+}
+
+fn app_with_service_env() -> Application {
+    app::configure()
+        .for_testing(tempfile::tempdir().unwrap().path())
+        .with_envs([
+            ("DB_CONNECTION", "sqlite"),
+            ("TICKETMASTER_DEFAULT_COUNTRY_CODE", ""),
+            ("USE_ITUNES", "false"),
+        ])
+        .create()
+}
+
+/// config/koel.php's `services`: `?: 'US'` treats an empty country code as unset.
+#[laravel::test(app = app_with_service_env)]
+async fn integration_services_read_php_env_vars_and_defaults(app: Application) {
+    let config = app.config();
+
+    assert_eq!(config.section::<Ticketmaster>().default_country_code, "US");
+    assert!(!config.section::<ITunes>().enabled);
+    assert_eq!(config.section::<ITunes>().affiliate_id, "1000lsGu");
+    assert!(config.section::<MusicBrainz>().enabled);
+    assert_eq!(
+        config.section::<ListenBrainz>().endpoint,
+        "https://api.listenbrainz.org"
+    );
 }

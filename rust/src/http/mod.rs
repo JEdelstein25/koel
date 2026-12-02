@@ -1,9 +1,11 @@
-//! Resource handlers and middleware for the routes Rust serves.
+//! Resource handlers and middleware for the routes Rust serves, and the connectors for outgoing
+//! integration requests.
 //!
 //! Handlers return resources unwrapped, as `Json(resource)`, the way koel's PHP resources render
 //! without a `data` key.
 
 pub mod errors;
+pub mod integrations;
 pub mod middleware;
 
 use crate::config::koel::Koel;
