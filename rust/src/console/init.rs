@@ -559,7 +559,7 @@ impl Wizard<'_> {
     }
 }
 
-async fn media_path_is_set() -> laravel::Result<bool> {
+pub(super) async fn media_path_is_set() -> laravel::Result<bool> {
     Ok(Setting::get("media_path", None)
         .await?
         .is_some_and(|path| php::truthy_value(&path)))

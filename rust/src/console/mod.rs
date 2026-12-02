@@ -2,6 +2,7 @@
 
 mod admin;
 mod announce_update;
+mod doctor;
 mod init;
 mod library;
 mod license;

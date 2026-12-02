@@ -79,6 +79,15 @@ pub fn job_line() -> laravel::Result<String> {
     ))
 }
 
+/// `InstallSchedulerCommand::schedulerInstalled()`: whether the crontab runs koel's scheduler.
+///
+/// # Errors
+///
+/// Fails when `crontab` can't read the crontab, as crontab-manager throws.
+pub async fn installed() -> laravel::Result<bool> {
+    Ok(scheduler_installed(&read_crontab().await?))
+}
+
 /// Whether a cron job runs koel's scheduler: PHP's `artisan schedule:run`, so an install PHP set up
 /// gets no second job, or `schedule:run` of a binary named like this one.
 fn scheduler_installed(crontab: &str) -> bool {

@@ -124,6 +124,24 @@ pub trait ArtisanOutput {
         ));
     }
 
+    /// `$this->components->twoColumnDetail($first, $second)` with Symfony's `<info>`, `<comment>`
+    /// and `<error>` tags in the texts, which artisan renders as green, yellow and white on red;
+    /// any other `<` is literal. Like Laravel, it strips the first text's final punctuation only.
+    fn components_two_column_detail_styled(&mut self, first: impl AsRef<str>, second: impl AsRef<str>) {
+        let first = relative_paths(no_punctuation(first.as_ref()));
+        let second = relative_paths(second.as_ref());
+        let visible = |text: &str| SYMFONY_TAGS.replace_all(text, "").chars().count();
+        let dots = terminal_width()
+            .min(150)
+            .saturating_sub(visible(&first) + visible(&second) + 6);
+        self.markup_line(format!(
+            "  {} <fg=gray>{}</> {}  ",
+            symfony_markup(&first),
+            ".".repeat(dots),
+            symfony_markup(&second)
+        ));
+    }
+
     /// `$this->output->success($text)`: Symfony's `[OK]` block, one line padded to the terminal's
     /// width (at most 120 columns), after a blank line unless one was just written, and before
     /// one. Text longer than the line isn't wrapped as Symfony would wrap it.
@@ -299,6 +317,33 @@ fn highlight_dynamic_content(text: &str) -> String {
     static BRACKETS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[([^\]]+)\]").expect("a valid pattern"));
 
     BRACKETS.replace_all(text, "<options=bold>[$1]</>").into_owned()
+}
+
+static SYMFONY_TAGS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"</?(info|comment|error)>").expect("a valid pattern"));
+
+/// Text with Symfony's `<info>`, `<comment>` and `<error>` tags as Laravel Rust markup, with
+/// `[...]` in bold, as `EnsureDynamicContentIsHighlighted` and Symfony's formatter render it.
+fn symfony_markup(text: &str) -> String {
+    // The tags as `escape_markup` leaves them.
+    static ESCAPED_TAGS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\\<(/)?(info|comment|error)>").expect("a valid pattern"));
+    let escaped = highlight_dynamic_content(&escape_markup(text));
+
+    ESCAPED_TAGS
+        .replace_all(&escaped, |captures: &regex::Captures<'_>| {
+            if captures.get(1).is_some() {
+                "</>".to_owned()
+            } else {
+                match &captures[2] {
+                    "info" => "<fg=green>",
+                    "comment" => "<fg=yellow>",
+                    _ => "<fg=white;bg=red>",
+                }
+                .to_owned()
+            }
+        })
+        .into_owned()
 }
 
 /// `EnsureRelativePaths`: paths under PHP's `base_path()`, the repository root (the Rust app's
