@@ -57,6 +57,10 @@ OVERRIDES: dict[str, dict] = {
     # PHP picks these at random or generates them fresh on every request.
     "GET api/albums/random": {"compare": "shape"},
     "GET api/artists/random": {"compare": "shape"},
+    # PHP picks an artist's album_cover arbitrarily among unplayed albums (ArtistBuilder::withAlbumCover has no
+    # tiebreaker; the scanned "Koel" artist has two albums with the same created_at). Section #3's decision.
+    "GET api/artists": {"ignore": ["**.album_cover"]},
+    "GET api/artists/{artist}": {"ignore": ["**.album_cover"]},
     "GET api/overview": {"compare": "shape"},
     # Random songs carry different optional keys (year, genre), so only the count is stable.
     "GET rest/getRandomSongs{format?}/admin": {"compare": "status",
