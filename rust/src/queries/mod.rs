@@ -23,6 +23,7 @@ pub mod albums;
 pub mod artists;
 pub mod podcasts;
 pub mod radio_stations;
+pub mod smart_playlists;
 pub mod songs;
 pub mod users;
 

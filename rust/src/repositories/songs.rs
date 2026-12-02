@@ -3,11 +3,8 @@
 //! Functions that depend on who asks take a [`Viewer`]; PHP falls back to `auth()->user()`.
 //! Rows come back with the viewer's context ([`SongRow`]) and the relations PHP's `Song` loads by
 //! default (album and its artist, artist, podcast, genres, owner), plus the analysis in Plus,
-//! unless PHP's query asks for no eager loads.
-//!
-//! Not here: `getBySmartPlaylist`, `getSmartPlaylistStats` and `limitToSmartPlaylistRules`
-//! belong to the smart playlist rule engine (#153), which also adds the smart branch of
-//! `getByPlaylist`.
+//! unless PHP's query asks for no eager loads. A smart playlist's rules become SQL in
+//! [`smart_playlists`].
 
 use futures_util::stream::BoxStream;
 use laravel::db::{self, AnyRow, Builder, Condition, Driver, FromRow, col};
@@ -18,9 +15,9 @@ use super::pagination::{self, CursorPage, Page, SortKey, Strategy};
 use super::{SEARCH_CANDIDATE_LIMIT, lazy_by_string_key, order_by_array, pluck_from_random_hash, shuffle};
 use crate::enums::PlayableType;
 use crate::models::search::SearchKeys;
-use crate::models::{Album, Song};
+use crate::models::{Album, Playlist, SmartPlaylistRuleGroup, Song};
 use crate::queries::songs::{self as query, UserContext};
-use crate::queries::{self, InUserContext, Viewer, WHERE_IN_CHUNK_SIZE};
+use crate::queries::{self, InUserContext, Viewer, WHERE_IN_CHUNK_SIZE, smart_playlists};
 
 /// A song in the viewer's context.
 pub type SongRow = InUserContext<Song>;
@@ -521,8 +518,86 @@ async fn hydrate_in_playlist(rows: Vec<InPlaylist>, viewer: &Viewer) -> laravel:
         .collect())
 }
 
-/// `getByStandardPlaylist`: the songs of a standard playlist in their order. A smart playlist's
-/// songs come from the rule engine (#153).
+/// `getByPlaylist`: a smart playlist's songs from its rules, or a standard one's in their order.
+pub async fn get_by_playlist(playlist: &Playlist, viewer: &Viewer) -> laravel::Result<Vec<InPlaylist>> {
+    if !playlist.is_smart() {
+        return get_by_standard_playlist(&playlist.id.to_string(), viewer).await;
+    }
+
+    Ok(get_by_smart_playlist(playlist, viewer)
+        .await?
+        .into_iter()
+        .map(|song| InPlaylist {
+            song,
+            collaborator: None,
+            added_at: None,
+        })
+        .collect())
+}
+
+/// `getBySmartPlaylist`: the viewer's songs (no episodes, none they hid) that the rules match, by
+/// title, at most [`LIST_SIZE_LIMIT`].
+pub async fn get_by_smart_playlist(playlist: &Playlist, viewer: &Viewer) -> laravel::Result<Vec<SongRow>> {
+    let query = smart_playlists::limit_to_rules(
+        query::where_not_hidden(in_context(viewer, Some(PlayableType::Song)), viewer),
+        smart_rules(playlist)?,
+    )?;
+
+    get(
+        query
+            .order_by("songs.title_sort")
+            .order_by("songs.id")
+            .limit(LIST_SIZE_LIMIT),
+        viewer,
+    )
+    .await
+}
+
+/// What `getSmartPlaylistStats` returns: how many songs a smart playlist has, and their total
+/// length in seconds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SmartPlaylistStats {
+    pub count: u64,
+    pub length: f64,
+}
+
+/// `getSmartPlaylistStats`: counts and totals the songs `get_by_smart_playlist` returns, without
+/// loading them.
+pub async fn get_smart_playlist_stats(playlist: &Playlist, viewer: &Viewer) -> laravel::Result<SmartPlaylistStats> {
+    let context = UserContext {
+        favorite_status: false,
+        ..UserContext::default()
+    };
+    let in_context = of_type(
+        query::with_user_context(query::table(), viewer, context),
+        Some(PlayableType::Song),
+    );
+    let matching =
+        smart_playlists::limit_to_rules(query::where_not_hidden(in_context, viewer), smart_rules(playlist)?)?
+            .select(["songs.length"])
+            .order_by("songs.title_sort")
+            .order_by("songs.id")
+            .limit(LIST_SIZE_LIMIT);
+    let matching = db::table(db::sub(matching, "matching_songs"));
+
+    Ok(SmartPlaylistStats {
+        count: matching.clone().count().await?,
+        length: matching.sum::<f64>("length").await?.unwrap_or(0.0),
+    })
+}
+
+/// The rule groups of a smart playlist; PHP's `NonSmartPlaylistException` for any other.
+fn smart_rules(playlist: &Playlist) -> laravel::Result<&[SmartPlaylistRuleGroup]> {
+    match playlist.rules.as_deref() {
+        Some(groups) if !groups.is_empty() => Ok(groups),
+        _ => Err(laravel::Error::msg(format!(
+            "{} is not a smart playlist.",
+            playlist.name
+        ))),
+    }
+}
+
+/// `getByStandardPlaylist`: the songs of a standard playlist in their order.
 pub async fn get_by_standard_playlist(playlist_id: &str, viewer: &Viewer) -> laravel::Result<Vec<InPlaylist>> {
     let query = in_context(viewer, None)
         .left_join("playlist_song", col("songs.id").eq(col("playlist_song.song_id")))

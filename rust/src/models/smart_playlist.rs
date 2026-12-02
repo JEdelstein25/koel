@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::helpers::{TestableIdentifier, Uuid};
+use crate::helpers::{TestableIdentifier, Uuid, php};
 
 /// A group of rules. A song matches a smart playlist when it matches every rule of any one group.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -13,11 +13,43 @@ pub struct SmartPlaylistRuleGroup {
     pub rules: Vec<SmartPlaylistRule>,
 }
 
+impl SmartPlaylistRuleGroup {
+    /// `SmartPlaylistRuleGroupCollection::create(Arr::wrap($payload))`, as
+    /// `ValidSmartPlaylistRulePayload` runs it on a request's rules: null is no groups, another
+    /// scalar a list of one invalid group, and an object a list of its values.
+    pub fn many_from_payload(payload: &Value) -> Result<Vec<Self>, String> {
+        php_list(payload)
+            .into_iter()
+            .map(|group| serde_json::from_value(object(group)?.clone()).map_err(|error| error.to_string()))
+            .collect()
+    }
+}
+
+/// `Arr::wrap` then `collect`: the items of a list or object, nothing for null, else the value.
+fn php_list(value: &Value) -> Vec<&Value> {
+    match value {
+        Value::Null => Vec::new(),
+        Value::Array(items) => items.iter().collect(),
+        Value::Object(items) => items.values().collect(),
+        other => vec![other],
+    }
+}
+
+/// A group or rule is a PHP array with string keys; serde would also read a struct from a list.
+fn object(value: &Value) -> Result<&Value, String> {
+    if value.is_object() {
+        Ok(value)
+    } else {
+        Err(format!("{value} is not an object"))
+    }
+}
+
 #[derive(Deserialize)]
 struct RawRuleGroup {
     id: String,
+    /// `collect(Arr::get($array, 'rules', []))`, so a missing or null list is empty.
     #[serde(default)]
-    rules: Vec<SmartPlaylistRule>,
+    rules: Value,
 }
 
 impl TryFrom<RawRuleGroup> for SmartPlaylistRuleGroup {
@@ -27,11 +59,12 @@ impl TryFrom<RawRuleGroup> for SmartPlaylistRuleGroup {
         if !is_uuid(&raw.id) {
             return Err(format!("`{}` is not a UUID", raw.id));
         }
+        let rules = php_list(&raw.rules)
+            .into_iter()
+            .map(|rule| serde_json::from_value(object(rule)?.clone()).map_err(|error| error.to_string()))
+            .collect::<Result<_, String>>()?;
 
-        Ok(Self {
-            id: raw.id,
-            rules: raw.rules,
-        })
+        Ok(Self { id: raw.id, rules })
     }
 }
 
@@ -48,7 +81,7 @@ pub struct SmartPlaylistRule {
 
 #[derive(Deserialize)]
 struct RawRule {
-    id: Option<String>,
+    id: Option<Value>,
     model: SmartPlaylistModel,
     operator: SmartPlaylistOperator,
     value: Vec<Value>,
@@ -59,10 +92,12 @@ impl TryFrom<RawRule> for SmartPlaylistRule {
     type Error = String;
 
     fn try_from(raw: RawRule) -> Result<Self, String> {
-        let id = match raw.id.filter(|id| !id.is_empty()) {
-            Some(id) if !is_uuid(&id) => return Err(format!("`{id}` is not a UUID")),
-            Some(id) => id,
-            None => Uuid::generate(),
+        // PHP checks a truthy id, and generates one only when it's missing or null.
+        let id = match raw.id {
+            None | Some(Value::Null) => Uuid::generate(),
+            Some(Value::String(id)) if is_uuid(&id) => id,
+            Some(id) if php::truthy_value(&id) => return Err(format!("{id} is not a UUID")),
+            Some(id) => php::string(&id).unwrap_or_default(),
         };
         let count = if raw.operator.takes_two_values() { 2 } else { 1 };
         if raw.value.len() != count {
