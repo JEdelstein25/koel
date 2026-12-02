@@ -90,6 +90,15 @@ impl SongStorageType {
         .find(|storage| storage.value() == value)
     }
 
+    /// Whether koel can use this storage: local and S3 Lambda always, the others only on Plus.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the license can't be read.
+    pub async fn supported(self) -> laravel::Result<bool> {
+        Ok(matches!(self, Self::Local | Self::S3Lambda) || crate::services::license::is_plus().await?)
+    }
+
     pub fn supports_folder_structure_extraction(self) -> bool {
         self == Self::Local
     }

@@ -8,12 +8,14 @@
 mod album_covers;
 pub mod database;
 mod delete_podcast_if_no_subscribers;
+mod delete_song_files;
 mod extract_song_folder_structure;
 mod run_command;
 mod scrobble;
 
 pub use album_covers::{GenerateAlbumSmallCover, GenerateAlbumThumbnail};
 pub use delete_podcast_if_no_subscribers::DeletePodcastIfNoSubscribers;
+pub use delete_song_files::DeleteSongFiles;
 pub use extract_song_folder_structure::ExtractSongFolderStructure;
 pub use run_command::RunCommand;
 pub use scrobble::Scrobble;

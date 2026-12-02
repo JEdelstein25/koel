@@ -5,11 +5,13 @@ use laravel::config::{self, Env};
 
 use crate::media::image::storage::DISK as IMAGES;
 
-/// Laravel Rust's disks plus koel's `images` disk of config/filesystems.php.
+/// Laravel Rust's disks plus koel's `images` disk of config/filesystems.php, and its `s3` disk
+/// (where S3 song storage keeps files) read from PHP's keys.
 #[config::section]
 fn filesystems(env: &Env) -> Filesystems {
     let mut filesystems = Filesystems::from_env(env);
     filesystems.add_disk(IMAGES, images(env));
+    filesystems.add_disk("s3", s3(env, env.get("AWS_BUCKET").unwrap_or_default()));
 
     filesystems
 }
@@ -36,15 +38,28 @@ fn images(env: &Env) -> DiskConfig {
         return LocalDisk::new(root).into();
     }
 
-    let mut disk = S3Disk::new(
+    let mut disk = s3(
+        env,
         env.get::<String>("IMAGE_STORAGE_BUCKET")
             .or_else(|| env.get("AWS_BUCKET"))
             .unwrap_or_default(),
+    );
+    disk.public_url = env.get("IMAGE_STORAGE_URL");
+
+    disk.into()
+}
+
+/// A bucket on config/filesystems.php's `s3` connection: `AWS_REGION` (default `us-east-1`; Laravel
+/// Rust's own `s3` disk reads `AWS_DEFAULT_REGION`), `AWS_ENDPOINT`, `AWS_USE_PATH_STYLE_ENDPOINT`,
+/// `AWS_URL` and the access keys.
+fn s3(env: &Env, bucket: String) -> S3Disk {
+    let mut disk = S3Disk::new(
+        bucket,
         env.get::<String>("AWS_REGION").unwrap_or_else(|| "us-east-1".into()),
     );
     disk.endpoint = env.get("AWS_ENDPOINT");
     disk.path_style = env.get("AWS_USE_PATH_STYLE_ENDPOINT").unwrap_or(false);
-    disk.public_url = env.get("IMAGE_STORAGE_URL");
+    disk.public_url = env.get("AWS_URL");
     if let (Some(key), Some(secret)) = (
         env.get::<String>("AWS_ACCESS_KEY_ID"),
         env.get::<String>("AWS_SECRET_ACCESS_KEY"),
@@ -52,5 +67,5 @@ fn images(env: &Env) -> DiskConfig {
         disk = disk.credentials(key, secret);
     }
 
-    disk.into()
+    disk
 }
