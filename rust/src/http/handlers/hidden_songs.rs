@@ -65,7 +65,7 @@ async fn accessible_songs(user: &User, request: &Request) -> laravel::Result<Vec
 
 /// `songs: [required, array, exists:songs,id]`, answering with the ids to bind. `exists` checks
 /// each item of a list (or each value of a JSON object, which PHP decodes to an array).
-async fn song_ids(request: &Request) -> laravel::Result<Vec<db::Value<'static>>> {
+pub(crate) async fn song_ids(request: &Request) -> laravel::Result<Vec<db::Value<'static>>> {
     let input: ChangeSongsHiddenStatus = request.validate().await?;
     let mut errors = InvalidInput::new();
 
@@ -91,11 +91,30 @@ async fn song_ids(request: &Request) -> laravel::Result<Vec<db::Value<'static>>>
         }
     };
 
-    // `validateExists` expects as many distinct ids as `array_unique` leaves, which compares the
-    // items as text: a list item fails that, except in a list of one, which `array_unique`
-    // returns as it is. `whereIn` then accepts a list item only if it holds exactly one value,
-    // and binds every value inside it.
-    let (expected, ids) = match items.as_slice() {
+    let items: Vec<&Value> = items.iter().collect();
+    match exists(&items, db::table("songs"), "id").await? {
+        Some(ids) => Ok(ids),
+        None => {
+            errors.add("songs", "The selected songs is invalid.");
+            Err(errors.into())
+        }
+    }
+}
+
+/// Laravel's `exists` of an array value (the items of a list, or the values of an object): the
+/// ids `whereIn` binds when every distinct item is found in `column` of `query`, `None` when one
+/// isn't.
+///
+/// `validateExists` expects as many distinct ids as `array_unique` leaves, which compares the
+/// items as text: a list item fails that (a 500), except in a list of one, which `array_unique`
+/// returns as it is. `whereIn` then accepts a list item only if it holds exactly one value, and
+/// binds every value inside it.
+pub(crate) async fn exists(
+    items: &[&Value],
+    query: db::Builder,
+    column: &str,
+) -> laravel::Result<Option<Vec<db::Value<'static>>>> {
+    let (expected, ids) = match items {
         [only] => {
             if let Some(inner) = children(only)
                 && inner.len() != 1
@@ -110,36 +129,36 @@ async fn song_ids(request: &Request) -> laravel::Result<Vec<db::Value<'static>>>
             if many.iter().any(|item| children(item).is_some()) {
                 return Err(laravel::Error::msg("Array to string conversion"));
             }
-            let mut unique: Vec<String> = many.iter().map(php_text).collect();
+            let mut unique: Vec<String> = many.iter().map(|item| php_text(item)).collect();
             unique.sort();
             unique.dedup();
-            (unique.len(), many.iter().collect())
+            (unique.len(), many.to_vec())
         }
     };
 
-    let driver = db::default_connection()?.driver();
-    let ids: Vec<db::Value<'static>> = ids.into_iter().filter_map(|id| binding(id, driver)).collect();
+    let ids = bindings(&ids)?;
     let found = if ids.is_empty() {
         0
     } else {
-        db::table("songs")
-            .select(["id"])
-            .filter(col("id").is_in(ids.clone()))
+        query
+            .filter(col(column).is_in(ids.clone()))
             .distinct()
-            .pluck::<String>("id")
+            .pluck::<String>(column)
             .await?
             .len()
     };
-    if found < expected {
-        errors.add("songs", "The selected songs is invalid.");
-        return Err(errors.into());
-    }
 
-    Ok(ids)
+    Ok((found >= expected).then_some(ids))
+}
+
+/// The values bound as Laravel binds them on the default connection (see [`binding`]).
+pub(crate) fn bindings(values: &[&Value]) -> laravel::Result<Vec<db::Value<'static>>> {
+    let driver = db::default_connection()?.driver();
+    Ok(values.iter().filter_map(|value| binding(value, driver)).collect())
 }
 
 /// The items of a list or the values of an object.
-fn children(value: &Value) -> Option<Vec<&Value>> {
+pub(crate) fn children(value: &Value) -> Option<Vec<&Value>> {
     match value {
         Value::Array(items) => Some(items.iter().collect()),
         Value::Object(fields) => Some(fields.values().collect()),
@@ -148,7 +167,7 @@ fn children(value: &Value) -> Option<Vec<&Value>> {
 }
 
 /// `Arr::flatten`: every scalar in the value.
-fn flatten(value: &Value) -> Vec<&Value> {
+pub(crate) fn flatten(value: &Value) -> Vec<&Value> {
     match children(value) {
         Some(items) => items.into_iter().flat_map(flatten).collect(),
         None => vec![value],
@@ -156,7 +175,7 @@ fn flatten(value: &Value) -> Vec<&Value> {
 }
 
 /// A scalar as PHP's `(string)` makes it.
-fn php_text(value: &Value) -> String {
+pub(crate) fn php_text(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
         Value::Number(number) => match number.as_i64() {
@@ -172,7 +191,7 @@ fn php_text(value: &Value) -> String {
 /// MariaDB compare with an id as numbers (`1` matches an id starting `01a`), anything else as
 /// text. PostgreSQL types every binding from the column, so it gets the text. A null matches
 /// nothing.
-fn binding(value: &Value, driver: Driver) -> Option<db::Value<'static>> {
+pub(crate) fn binding(value: &Value, driver: Driver) -> Option<db::Value<'static>> {
     let integer = match value {
         Value::Null => return None,
         Value::Bool(flag) => Some(i64::from(*flag)),

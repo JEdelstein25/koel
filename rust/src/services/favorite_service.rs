@@ -153,10 +153,11 @@ pub async fn batch_undo_favorite(entities: &[&dyn Favoriteable], user: &User) ->
     Ok(())
 }
 
-/// Moves the user's favorites with `moving_ids`, in that order, before or after `target`.
+/// Moves the user's favorites with `moving_ids`, in that order, before or after `target`. The
+/// ids are bound as the request gave them, as PHP binds them (an integer stays an integer).
 pub async fn move_favorites(
     user: &User,
-    moving_ids: &[String],
+    moving_ids: &[db::Value<'static>],
     target: &str,
     placement: Placement,
 ) -> laravel::Result<()> {
@@ -167,7 +168,11 @@ pub async fn move_favorites(
             .filter(col("favoriteable_id").eq(target))
             .value("position")
             .await?;
-        let target_position = target_position.unwrap_or_default();
+        // PHP compares `position` with a null it found nothing for, which the query builder
+        // refuses (a 500): the request's `exists` can match a number that this text doesn't.
+        let Some(target_position) = target_position else {
+            return Err(laravel::Error::msg("Illegal operator and value combination."));
+        };
         let before = placement == Placement::Before;
 
         // Opens a gap for the moving items...
@@ -179,7 +184,7 @@ pub async fn move_favorites(
         db::table("favorites")
             .filter(col("user_id").eq(user.id))
             .filter(after_target)
-            .filter(col("favoriteable_id").is_not_in(moving_ids))
+            .filter(col("favoriteable_id").is_not_in(moving_ids.to_vec()))
             .increment("position", moving_ids.len() as i64)
             .await?;
 
@@ -188,7 +193,7 @@ pub async fn move_favorites(
         for (position, id) in (first..).zip(moving_ids) {
             db::table("favorites")
                 .filter(col("user_id").eq(user.id))
-                .filter(col("favoriteable_id").eq(id.as_str()))
+                .filter(col("favoriteable_id").eq(id.clone()))
                 .update(values! { position: position })
                 .await?;
         }

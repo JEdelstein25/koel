@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 
 use crate::enums::Placement;
 use crate::http::errors::model_not_found;
+use crate::http::handlers::hidden_songs::{self, children, php_text};
 use crate::http::handlers::viewing;
 use crate::http::php_json;
 use crate::http::resources::{self, load_song_relations};
@@ -94,16 +95,43 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, request: Request)
 pub async fn toggle_like(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<Response> {
     let input: SongsInput = request.validate().await?;
     let mut rules = Rules::default();
-    let exists = song_ids_exist(given(&input.song)).await?;
-    rules.check("song", given(&input.song), &[Rule::Required, Rule::Exists(exists)]);
+    let song = given(&input.song);
+    let exists = match song {
+        Some(value) if !is_empty(value) => exists_value(value, db::table("songs"), "id").await?,
+        _ => None,
+    };
+    rules.check("song", song, &[Rule::Required, Rule::Exists(exists.is_some())]);
     rules.finish()?;
-    // PHP's `findOrFail` of an array returns a collection, which `toggleFavorite` refuses (a 500).
-    if let Some(song @ (Value::Array(_) | Value::Object(_))) = given(&input.song) {
-        return Err(laravel::Error::msg(format!(
-            "toggleFavorite() takes one model, given {song}"
-        )));
+    let (song, ids) = (song.expect("validated"), exists.expect("validated"));
+
+    // `findOrFail` of an array: the songs when it finds one per distinct item, which
+    // `toggleFavorite` then refuses (a 500), else a 404 naming the items it didn't find.
+    if let Some(items) = children(song) {
+        let found: Vec<String> = Song::query()
+            .filter(col("id").is_in(ids))
+            .pluck(Song::id)
+            .await?
+            .into_iter()
+            .map(|id| id.to_string())
+            .collect();
+        let distinct = items
+            .iter()
+            .map(|item| php_text(item))
+            .collect::<std::collections::BTreeSet<_>>();
+        if found.len() == distinct.len() || items.iter().any(|item| children(item).is_some()) {
+            return Err(laravel::Error::msg(
+                "toggleFavorite() takes one model, given a collection",
+            ));
+        }
+        let missing: Vec<String> = items
+            .iter()
+            .map(|item| php_text(item))
+            .filter(|id| !found.contains(id))
+            .collect();
+        return model_not_found(&request, "Song", &missing.join(", "));
     }
-    let id = text(given(&input.song));
+    // `findOrFail` of a scalar compares it with the string key as text.
+    let id = php_text(song);
 
     let Some(song) = Song::find(UuidKey::new(id.clone())).await? else {
         return model_not_found(&request, "Song", &id);
@@ -133,40 +161,39 @@ pub async fn unlike_many(Authenticated(user): Authenticated<User>, request: Requ
 pub async fn move_songs(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<NoContent> {
     let input: SongsInput = request.validate().await?;
     let mut rules = Rules::default();
+    // `Rule::notIn($this->input('songs'))` casts each item to text when the rules are parsed,
+    // which fails (a 500) on an item that is a list.
+    if items(given(&input.songs))
+        .iter()
+        .any(|(_, item)| children(item).is_some())
+    {
+        return Err(laravel::Error::msg("Array to string conversion"));
+    }
 
     // `songs.*` and `target` must be the user's favorite songs; `target` not one of `songs`.
-    let favorited = async |value: &Value| -> laravel::Result<bool> {
-        let ids = candidates(value);
-        let found = db::table("favorites")
+    let favorites = || {
+        db::table("favorites")
             .filter(col("user_id").eq(user.id))
             .filter(col("favoriteable_type").eq(FavoriteableType::Playable))
-            .filter(match &ids {
-                Some(ids) => col("favoriteable_id").is_in(ids),
-                None => col("favoriteable_id").is_null(),
-            })
-            .pluck::<String>("favoriteable_id")
-            .await?;
-        Ok(ids.is_some_and(|ids| all_found(&ids, found)))
     };
 
     rules.check("songs", given(&input.songs), &[Rule::Required, Rule::Array]);
     for (key, item) in items(given(&input.songs)) {
-        let exists = favorited(item).await?;
+        let exists = !is_blank(item) && exists_value(item, favorites(), "favoriteable_id").await?.is_some();
         rules.check(&format!("songs.{key}"), Some(item), &[Rule::Exists(exists)]);
     }
     let target_rules = match given(&input.target) {
         Some(target) if !is_blank(target) => {
             let excluded = match given(&input.songs) {
-                Some(Value::Array(songs)) => songs.iter().map(php_string).collect(),
-                Some(Value::Object(songs)) => songs.values().map(php_string).collect(),
+                Some(Value::Array(songs)) => songs.iter().map(php_text).collect(),
+                Some(Value::Object(songs)) => songs.values().map(php_text).collect(),
                 None => Vec::new(),
-                Some(song) => vec![php_string(song)],
+                Some(song) => vec![php_text(song)],
             };
-            let not_in =
-                matches!(target, Value::Array(_) | Value::Object(_)) || !excluded.contains(&php_string(target));
+            let not_in = matches!(target, Value::Array(_) | Value::Object(_)) || !excluded.contains(&php_text(target));
             [
                 Rule::Required,
-                Rule::Exists(favorited(target).await?),
+                Rule::Exists(exists_value(target, favorites(), "favoriteable_id").await?.is_some()),
                 Rule::NotIn(not_in),
             ]
         }
@@ -182,14 +209,13 @@ pub async fn move_songs(Authenticated(user): Authenticated<User>, request: Reque
         )));
     }
 
-    let moving: Vec<String> = items(given(&input.songs))
-        .into_iter()
-        .map(|(_, id)| php_string(id))
-        .collect();
+    // Each item bound as PHP binds it: an integer stays an integer.
+    let songs: Vec<&Value> = items(given(&input.songs)).into_iter().map(|(_, item)| item).collect();
+    let moving = hidden_songs::bindings(&songs)?;
     favorite_service::move_favorites(
         &user,
         &moving,
-        &text(given(&input.target)),
+        &php_text(given(&input.target).expect("validated")),
         Placement::from_value(placement.expect("validated")).expect("validated"),
     )
     .await?;
@@ -350,7 +376,7 @@ async fn entities_to_favorite(user: &User, request: &Request) -> laravel::Result
 
     let ids: Vec<String> = items(given(&input.ids))
         .into_iter()
-        .map(|(_, id)| php_string(id))
+        .map(|(_, id)| php_text(id))
         .collect();
     let entities = find_many(kind.expect("validated"), &ids).await?;
     for entity in &entities {
@@ -362,18 +388,9 @@ async fn entities_to_favorite(user: &User, request: &Request) -> laravel::Result
 
 /// `InteractWithMultipleSongsRequest`, then the songs (`Song::findMany`), each authorized.
 async fn songs_to_like(user: &User, request: &Request) -> laravel::Result<Vec<Song>> {
-    let input: SongsInput = request.validate().await?;
-    let mut rules = Rules::default();
-    let exists = song_ids_exist(given(&input.songs)).await?;
-    rules.check(
-        "songs",
-        given(&input.songs),
-        &[Rule::Required, Rule::Array, Rule::Exists(exists)],
-    );
-    rules.finish()?;
-
-    let ids = candidates(given(&input.songs).expect("validated")).unwrap_or_default();
-    let songs = Song::query().filter(col("id").is_in(&ids)).get().await?;
+    // The same rules as `ChangeSongsHiddenStatusRequest`, then `Song::findMany`.
+    let ids = hidden_songs::song_ids(request).await?;
+    let songs = songs::get_many_regardless_of_access(ids).await?;
     for song in &songs {
         user.authorize(SongPolicy::access, song).await?;
     }
@@ -381,17 +398,15 @@ async fn songs_to_like(user: &User, request: &Request) -> laravel::Result<Vec<So
     Ok(songs)
 }
 
-/// `Rule::exists('songs', 'id')` of a value.
-async fn song_ids_exist(value: Option<&Value>) -> laravel::Result<bool> {
-    let Some(ids) = value.and_then(candidates) else {
-        return Ok(false);
-    };
-    let found = db::table("songs")
-        .filter(col("id").is_in(&ids))
-        .pluck::<String>("id")
-        .await?;
-
-    Ok(all_found(&ids, found))
+/// `exists` of a value: a list or object item by item, a scalar bound as PHP binds it
+/// ([`hidden_songs::exists`]). The bound ids when found.
+async fn exists_value(
+    value: &Value,
+    query: db::Builder,
+    column: &str,
+) -> laravel::Result<Option<Vec<db::Value<'static>>>> {
+    let items = children(value).unwrap_or_else(|| vec![value]);
+    hidden_songs::exists(&items, query, column).await
 }
 
 fn favoriteables<T: AsFavoriteable>(entities: &[T]) -> Vec<&dyn Favoriteable> {
@@ -532,42 +547,7 @@ fn items(value: Option<&Value>) -> Vec<(String, &Value)> {
     }
 }
 
-/// The values `exists` looks up: the text of a scalar, or of each scalar in an array. `None` for
-/// null, which matches nothing.
-fn candidates(value: &Value) -> Option<Vec<String>> {
-    match value {
-        Value::Null => None,
-        Value::Array(_) | Value::Object(_) => Some(
-            items(Some(value))
-                .into_iter()
-                .map(|(_, item)| php_string(item))
-                .collect(),
-        ),
-        scalar => Some(vec![php_string(scalar)]),
-    }
-}
-
-/// Laravel's `exists` of several values: the distinct rows found are at least the distinct values.
-fn all_found(ids: &[String], found: Vec<String>) -> bool {
-    let distinct = |values: &mut Vec<String>| {
-        values.sort();
-        values.dedup();
-        values.len()
-    };
-    distinct(&mut found.clone()) >= distinct(&mut ids.to_vec())
-}
-
-/// `(string) $value` of a scalar.
-fn php_string(value: &Value) -> String {
-    match value {
-        Value::String(text) => text.clone(),
-        Value::Bool(true) => "1".to_owned(),
-        Value::Bool(false) | Value::Null => String::new(),
-        other => crate::helpers::json_encode(other),
-    }
-}
-
 /// A validated text field.
 fn text(value: Option<&Value>) -> String {
-    value.map(php_string).unwrap_or_default()
+    value.map(php_text).unwrap_or_default()
 }

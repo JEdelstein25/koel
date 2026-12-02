@@ -208,6 +208,31 @@ async fn validates_like_php(app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
+/// PHP's input quirks, kept as parity (Space decision, 2026-12-02).
+#[laravel::test]
+async fn keeps_php_input_quirks(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let songs = favorited_songs(&user, 2).await?;
+    let id = |index: usize| songs[index].id.to_string();
+
+    // findOrFail of a list returns a collection, which toggleFavorite() refuses.
+    post(&app, "/api/interaction/like", json!({ "song": [id(0)] }), &user)
+        .await?
+        .assert_status(500);
+    // A list item in `songs` breaks `Rule::notIn` while the rules are parsed.
+    post(
+        &app,
+        "/api/favorites/move",
+        json!({ "songs": [[id(0)]], "target": id(1), "placement": "after" }),
+        &user,
+    )
+    .await?
+    .assert_status(500);
+    assert_eq!(favorite_ids(&user).await?, ids(&songs));
+
+    Ok(())
+}
+
 #[laravel::test]
 async fn unknown_entity_is_404_and_inaccessible_is_403(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;

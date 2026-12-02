@@ -178,8 +178,33 @@ CASES = [
                           ("another organization's song", {"song": "{{song.carol}}"})]],
     write("/api/interaction/like", json={"song": "{{song.bob_private}}"}, auth="alice",
           name="interaction/like an inaccessible song", env=NO_DEBUG),
-    # PHP's findOrFail of a list returns a collection, which toggleFavorite() refuses: a 500.
-    write("/api/interaction/like", json={"song": ["{{song.motor}}"]}, name="interaction/like a list 500", env=NO_DEBUG),
+    # PHP's input quirks, matched (Space decision, 2026-12-02; #156's finding 460): `exists` binds integers and
+    # booleans as integers (MariaDB then matches ids starting "01"), findOrFail compares a scalar as text (404), and
+    # findOrFail of a list returns a collection, which toggleFavorite() refuses (a 500), or a 404 naming the misses.
+    *[write("/api/interaction/like", json={"song": song}, name=f"interaction/like quirk {label}", env=NO_DEBUG)
+      for label, song in [("a list 500", ["{{song.motor}}"]), ("a number", 1), ("true", True), ("a float 422", 1.5),
+                          ("an object 500", {"a": "{{song.motor}}"}), ("an object of a number", {"a": 1}),
+                          ("a list in a list 500", [["{{song.motor}}"]]),
+                          ("two songs 500", ["{{song.motor}}", "{{song.sigur}}"]),
+                          ("a number and a song", [1, "{{song.motor}}"]),
+                          ("two lists 500", [["{{song.motor}}"], ["{{song.sigur}}"]])]],
+    *[write(f"/api/interaction/batch/{verb}", json={"songs": songs}, name=f"interaction/batch/{verb} quirk {label}",
+            env=NO_DEBUG)
+      for verb in ["like", "unlike"]
+      for label, songs in [("a number", [1]), ("true and null", [True, None]), ("a list in a list", [["{{song.sigur}}"]]),
+                           ("two songs in a list in a list 500", [["{{song.motor}}", "{{song.sigur}}"]]),
+                           ("two lists 500", [["{{song.motor}}"], ["{{song.sigur}}"]]),
+                           ("false, a float and text 422", [False, 1.0, "1"])]],
+    *[write("/api/favorites/move", json=body, name=f"favorites/move quirk {label}", env=NO_DEBUG)
+      for label, body in [("a number", {"songs": [1], "target": "{{song.sakamoto}}", "placement": "after"}),
+                          ("true", {"songs": [True], "target": "{{song.sakamoto}}", "placement": "before"}),
+                          ("a number target", {"songs": ["{{song.sakamoto}}"], "target": 1, "placement": "after"}),
+                          ("a list in songs", {"songs": [["{{song.sakamoto}}"]], "target": "{{song.sigur}}",
+                                               "placement": "after"}),
+                          ("two in a list 500", {"songs": [["{{song.sakamoto}}", "{{song.sigur}}"]],
+                                                 "target": "{{album.sigur}}", "placement": "after"}),
+                          ("a number among the songs", {"songs": ["{{song.sigur}}", 1], "target": "{{song.sakamoto}}",
+                                                        "placement": "before"})]],
     write("/api/interaction/like", form={"song": "{{song.motor}}"}, name="interaction/like form body"),
     *[write(f"/api/interaction/batch/{verb}", json=body, name=f"interaction/batch/{verb} {label}", env=NO_DEBUG)
       for verb in ["like", "unlike"]
