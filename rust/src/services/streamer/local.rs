@@ -15,8 +15,10 @@ use crate::http::errors;
 use crate::http::proxy::Proxied;
 use crate::models::Setting;
 
-/// How much of the file each chunk of the body carries: Symfony's `BinaryFileResponse::$chunkSize`.
-const CHUNK_SIZE: u64 = 16 * 1024;
+/// How much of the file each chunk of the body carries. Symfony's `BinaryFileResponse` writes 16 KiB at a time;
+/// the client receives the same bytes either way, and each read here is a trip to tokio's blocking pool, so larger
+/// reads stream a whole song several times faster (verify/bench-reports).
+const CHUNK_SIZE: u64 = 256 * 1024;
 
 /// `StreamsLocalPath::streamLocalPath`: the file at `path`, or `abort(404)` when it can't be read
 /// (koel's 404 page for a browser).
@@ -401,7 +403,7 @@ fn raw_url_encode(value: &str) -> String {
     utf8_percent_encode(value, RAW).to_string()
 }
 
-/// `length` bytes of the file from `offset`, read in Symfony's chunks as the client takes them.
+/// `length` bytes of the file from `offset`, read in [`CHUNK_SIZE`] chunks as the client takes them.
 async fn file_body(
     mut file: tokio::fs::File,
     offset: u64,
@@ -416,8 +418,11 @@ async fn file_body(
         if left == 0 {
             return Ok(None);
         }
-        let mut chunk = Vec::new();
-        let read = (&mut file).take(left.min(CHUNK_SIZE)).read_to_end(&mut chunk).await?;
+        let want = left.min(CHUNK_SIZE);
+        // Sized up front: `read_to_end` into an empty Vec starts with tiny reads and grows it, each one a separate
+        // blocking-pool round trip.
+        let mut chunk = Vec::with_capacity(want as usize);
+        let read = (&mut file).take(want).read_to_end(&mut chunk).await?;
         if read == 0 {
             return Ok(None);
         }
