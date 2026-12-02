@@ -21,4 +21,5 @@ pub mod simple_lrc_reader;
 pub mod song_service;
 pub mod spotify;
 pub mod streamer;
+pub mod subsonic_auth;
 pub mod token_manager;

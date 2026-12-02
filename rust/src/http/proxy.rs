@@ -54,7 +54,7 @@ struct ClientMethod(Method);
 /// instead of falling back, so the other methods are sent to PHP here, which answers them as
 /// before: CORS preflights, PHP's 404 for a `GET` of a path it has only other routes on, and its
 /// own 405s. A `GET` route answers `HEAD` too.
-const SERVED_BY_RUST: [(&str, &[Method]); 29] = [
+const SERVED_BY_RUST: [(&str, &[Method]); 30] = [
     ("/api/me", &[Method::GET]),
     ("/api/me/library-statistics", &[Method::GET]),
     ("/api/browse/folders", &[Method::GET]),
@@ -84,6 +84,8 @@ const SERVED_BY_RUST: [(&str, &[Method]); 29] = [
     ("/api/songs/{song}/rating", &[Method::PUT]),
     ("/api/albums/{album}/rating", &[Method::PUT]),
     ("/api/artists/{artist}/rating", &[Method::PUT]),
+    // The Subsonic dispatch (`app::http::subsonic`)...
+    ("/rest/{endpoint}", &[Method::GET, Method::POST]),
 ];
 
 const METHODS: [Method; 6] = [
@@ -96,14 +98,16 @@ const METHODS: [Method; 6] = [
 ];
 
 pub fn routes(route: &mut Router) {
-    // PHP enforces its own body, upload and time limits; a stream may run for as long as the song...
-    let limits = || (LimitBody::none(), LimitUploads::none(), Timeout::none());
-
     for (path, served) in SERVED_BY_RUST {
         let others: Vec<Method> = METHODS.into_iter().filter(|method| !served.contains(method)).collect();
         route.on(&others, path, proxy).middleware(limits());
     }
     route.fallback(proxy).middleware(limits());
+}
+
+/// PHP enforces its own body, upload and time limits; a stream may run for as long as the song...
+pub(crate) fn limits() -> (LimitBody, LimitUploads, Timeout) {
+    (LimitBody::none(), LimitUploads::none(), Timeout::none())
 }
 
 #[middleware]

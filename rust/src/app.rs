@@ -15,6 +15,7 @@ pub fn configure() -> ApplicationBuilder {
             routing
                 .api(routes::api::routes)
                 .routes(move |route| routes::web::routes(route, &config))
+                .routes(http::subsonic::routes)
                 .routes(http::proxy::routes)
                 .health("/up");
         })

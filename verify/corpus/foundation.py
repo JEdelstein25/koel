@@ -131,6 +131,8 @@ def route_case(route: dict, auth: str | None) -> Case:
         # The Subsonic dispatch authenticates with query parameters: the admin's API key, or none for a guest.
         options.update(json=None, query={"v": "1.16.1", "c": "parity", "f": "json",
                                          **({"apiKey": "{{subsonic.admin}}"} if auth else {})})
+        # Rust reads and authenticates every Subsonic request (#14), so it answers the guests' errors itself.
+        options["ignore_headers"] = RUST_FRAMEWORK_HEADERS
     options.update(OVERRIDES.get(key, {}), **OVERRIDES.get(f"{key}/{auth or 'guest'}", {}))
     path = options.pop("path", path)
     return Case(path, method=method, auth=None if uri.startswith("rest/") else auth,

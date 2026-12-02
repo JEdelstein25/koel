@@ -7,8 +7,8 @@
 //!   empty one.
 //! - Validation errors keep Laravel's compact `422 {"message": .., "errors": {..}}`, with koel's
 //!   wording of the messages (see [`super::validation`]) and PHP's escaping.
-//! - Errors under `rest/*` render as Subsonic errors, once the Subsonic section fills in
-//!   [`subsonic_error`].
+//! - Errors under `rest/*` with a Subsonic code render as Subsonic errors, HTTP 200
+//!   (`app::http::subsonic`).
 
 use laravel::config::Config;
 use laravel::errors::Errors;
@@ -36,9 +36,9 @@ fn respond(mut response: Response, error: &laravel::Error, request: &Request, de
     let status = response.status();
 
     if request.path().starts_with("/rest/")
-        && let Some(response) = subsonic_error(error, status)
+        && let Some(subsonic) = super::subsonic::subsonic_error_for(error)
     {
-        return response;
+        return super::subsonic::response::error(&super::subsonic::format_of(request), &subsonic);
     }
 
     if is_unauthenticated(error) {
@@ -198,12 +198,6 @@ fn error_view(status: StatusCode) -> Option<Response> {
     .ok()?;
 
     Some(Response::new((status, page)))
-}
-
-/// The Subsonic section renders errors under `rest/*` here, as PHP's `SubsonicAwareErrorRenderer`
-/// does. Until then, they render like any other error.
-fn subsonic_error(_error: &laravel::Error, _status: StatusCode) -> Option<Response> {
-    None
 }
 
 /// Whether the error is Laravel Rust's "Unauthenticated." from `Authenticate` or

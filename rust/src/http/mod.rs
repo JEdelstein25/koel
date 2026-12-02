@@ -11,6 +11,7 @@ pub mod integrations;
 pub mod middleware;
 pub mod proxy;
 pub mod resources;
+pub mod subsonic;
 pub mod validation;
 
 use crate::config::koel::Koel;
@@ -86,7 +87,8 @@ pub fn query_boolean(request: &laravel::http::Request, name: &str) -> bool {
     query_input(request, name).is_some_and(|value| matches!(value.to_lowercase().as_str(), "1" | "true" | "on" | "yes"))
 }
 
-fn trim_input(value: &str) -> &str {
+/// koel's `TrimStrings`: whitespace and the zero-width characters it lists, trimmed from both ends.
+pub fn trim_input(value: &str) -> &str {
     value.trim_matches(|c: char| c.is_whitespace() || matches!(c, '\u{FEFF}' | '\u{200B}' | '\u{200E}'))
 }
 

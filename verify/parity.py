@@ -155,6 +155,8 @@ def subsonic(endpoint: str, params: dict[str, Any] | None = None, *, user: str |
     elif user and via == "password":
         query.update(u=f"{{{{user.{user}.email}}}}", p=f"{{{{subsonic.{user}}}}}")
     query.update(params or {})
+    # Rust reads and authenticates every Subsonic request (#14), so --strict leaves out the framework headers.
+    kwargs.setdefault("ignore_headers", RUST_FRAMEWORK_HEADERS)
     return Case(path=f"/rest/{endpoint}.view", query=query, auth=None, name=name or f"{endpoint}/{f or 'xml'}",
                 **kwargs)
 

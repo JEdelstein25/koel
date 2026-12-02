@@ -306,11 +306,13 @@ impl UserFactory {
 }
 
 impl Hooks for User {
-    /// Gives a new user a public ID (UserObserver) and its timestamps.
+    /// Gives a new user a public ID and, without one, a Subsonic API key (UserObserver), and its
+    /// timestamps.
     async fn creating(user: &mut Draft<Self>) -> laravel::Result<()> {
         if user.get(User::public_id).is_none_or(Option::is_none) {
             user.set(User::public_id, Some(Uuid::generate()));
         }
+        crate::services::subsonic_auth::assign_api_key_when_missing(user).await?;
         let now = now();
         user.set(User::created, Some(now));
         user.set(User::updated, Some(now));
