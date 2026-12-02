@@ -66,3 +66,29 @@ impl Hooks for Rating {
         Ok(())
     }
 }
+
+/// app/Models/Contracts/Rateable: a model users rate, keyed in `ratings` by its key and morph
+/// alias.
+pub trait Rateable {
+    fn rateable_id(&self) -> &str;
+    fn rateable_type(&self) -> RateableType;
+}
+
+macro_rules! rateable {
+    ($model:ty, $kind:expr) => {
+        impl Rateable for $model {
+            fn rateable_id(&self) -> &str {
+                self.id.as_str()
+            }
+
+            fn rateable_type(&self) -> RateableType {
+                $kind
+            }
+        }
+    };
+}
+
+rateable!(Song, RateableType::Playable);
+rateable!(super::Album, RateableType::Album);
+rateable!(super::Artist, RateableType::Artist);
+rateable!(super::Podcast, RateableType::Podcast);

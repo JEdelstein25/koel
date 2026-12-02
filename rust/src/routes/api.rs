@@ -3,8 +3,8 @@ use laravel::prelude::*;
 
 use crate::http::auth::ApiToken;
 use crate::http::handlers::{
-    albums, artists, broadcasting, genres, lastfm, library_statistics, listenbrainz, media_browser, profile, scrobble,
-    youtube,
+    albums, artists, broadcasting, genres, lastfm, library_statistics, listenbrainz, media_browser, profile, ratings,
+    scrobble, youtube,
 };
 use crate::http::middleware::requires_plus;
 use crate::http::proxy::php_unless_song_uuid;
@@ -44,12 +44,17 @@ pub fn routes(route: &mut Router) {
             route.get("/songs/in-folder", media_browser::songs_in_folder);
             route.post("/songs/by-folders", media_browser::songs_by_folders);
         });
+
+        // Their other methods go to PHP (`app::http::proxy`).
+        route.put("/albums/{album}/rating", ratings::album);
+        route.put("/artists/{artist}/rating", ratings::artist);
     });
 
     // PHP's `{song}` routes match only UUIDs; PHP answers the rest, before authentication.
     route.middleware(php_unless_song_uuid).group(|route| {
         route.middleware(Authenticate::via::<ApiToken>()).group(|route| {
             route.post("/songs/{song}/scrobble", scrobble::store);
+            route.put("/songs/{song}/rating", ratings::song);
         });
     });
 }

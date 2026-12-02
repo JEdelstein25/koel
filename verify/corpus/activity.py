@@ -41,6 +41,8 @@ def write(path: str, method: str = "POST", *, name: str, masked: dict[str, list[
                 **kwargs)
 
 
+NO_DEBUG = {"APP_DEBUG": "false"}  # PHP's debug mode adds the exception and trace to JSON errors
+
 SONGS = ["{{song.sigur}}", "{{song.sakamoto}}"]
 
 CASES = [
@@ -104,6 +106,49 @@ CASES = [
     write("/api/albums/{{album.sigur}}/rating", "PUT", json={"rating": 5}, name="albums/rating new"),
     write("/api/albums/{{album.motor}}/rating", "PUT", json={"rating": 1}, name="albums/rating change"),
     write("/api/artists/{{artist.sakamoto}}/rating", "PUT", json={"rating": 3}, name="artists/rating"),
+    # #155: what reaches Rust's rating routes besides a valid rating.
+    write("/api/songs/{{song.motor}}/rating", "PUT", form={"rating": "5"}, name="songs/rating form body"),
+    write("/api/songs/{{song.motor}}/rating", "PUT", json={"rating": "3"}, name="songs/rating as text"),
+    write("/api/songs/{{song.motor}}/rating", "PUT", json={"rating": 2.5}, name="songs/rating a fraction 422"),
+    write("/api/songs/{{song.motor}}/rating", "PUT", json={"rating": -1}, name="songs/rating negative 422"),
+    write("/api/songs/{{song.motor}}/rating", "PUT", json={}, name="songs/rating missing 422"),
+    write("/api/songs/{{song.motor}}/rating", "PUT", json={"rating": "four"}, name="songs/rating not a number 422"),
+    write("/api/songs/{{song.motor}}/rating", "PUT", json={"rating": 4}, auth=None, name="songs/rating guest 401"),
+    *[write("/api/songs/{{song.motor}}/rating", "PUT", json={"rating": value}, name=f"songs/rating {label}")
+      for label, value in [("too long text 422", "sixsix"), ("true", True), ("false 422", False), ("a list 422", [1]),
+                           ("a long list 422", [1, 2, 3, 4, 5, 6]), ("a whole float", 5.0),
+                           ("a whole float over 5 422", 6.0), ("leading zero 422", "03"), ("plus sign", "+3"),
+                           ("blank 422", " "), ("null 422", None), ("an object 422", {"a": 1})]],
+    write("/api/songs/00000000-0000-0000-0000-000000000000/rating", "PUT", json={"rating": 4},
+          name="songs/rating unknown song 404",
+          env=NO_DEBUG),
+    write("/api/songs/00000000-0000-0000-0000-000000000000/rating", "PUT", json={"rating": 9},
+          name="songs/rating unknown song with a bad rating 404",
+          env=NO_DEBUG),
+    write("/api/songs/not-a-uuid/rating", "PUT", json={"rating": 4}, name="songs/rating not a UUID 404",
+          env=NO_DEBUG),
+    write("/api/songs/not-a-uuid/rating", "PUT", json={"rating": 4}, auth=None,
+          name="songs/rating not a UUID as a guest 404",
+          env=NO_DEBUG),
+    write("/api/songs/{{song.bob_private}}/rating", "PUT", json={"rating": 9}, auth="alice",
+          name="songs/rating an inaccessible song with a bad rating"),
+    write("/api/songs/{{episode.1}}/rating", "PUT", json={"rating": 4}, name="songs/rating an episode"),
+    write("/api/songs/{{song.carol}}/rating", "PUT", json={"rating": 4}, name="songs/rating another organization's song"),
+    Case("/api/songs/{{song.motor}}/rating", name="songs/rating GET 405"),
+    write("/api/albums/{{album.motor}}/rating", "PUT", json={"rating": 0}, name="albums/rating clear"),
+    write("/api/albums/{{album.bob_private}}/rating", "PUT", json={"rating": 3}, auth="alice",
+          name="albums/rating an inaccessible album"),
+    write("/api/albums/{{album.carol}}/rating", "PUT", json={"rating": 3}, name="albums/rating another organization's album"),
+    write("/api/albums/nope/rating", "PUT", json={"rating": 3}, name="albums/rating unknown album 404",
+          env=NO_DEBUG),
+    write("/api/albums/{{album.motor}}/rating", "PUT", json={"rating": 6}, name="albums/rating 422"),
+    write("/api/artists/{{artist.sakamoto}}/rating", "PUT", json={"rating": 0}, name="artists/rating clear"),
+    write("/api/artists/{{artist.bob_private}}/rating", "PUT", json={"rating": 3}, auth="alice",
+          name="artists/rating an inaccessible artist"),
+    write("/api/artists/{{artist.unknown}}/rating", "PUT", json={"rating": 2}, name="artists/rating unknown artist"),
+    write("/api/artists/nope/rating", "PUT", json={"rating": 3}, name="artists/rating not found 404",
+          env=NO_DEBUG),
+    write("/api/artists/{{artist.sakamoto}}/rating", "PUT", json={"rating": 6}, auth="gina", name="artists/rating 422 as guest"),
 
     # Queue
     Case("/api/queue/state", name="queue/state"),

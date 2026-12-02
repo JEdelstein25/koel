@@ -12,6 +12,7 @@ pub mod personal_data;
 pub mod podcast_feed;
 pub mod podcast_service;
 pub mod radio_service;
+pub mod rating_service;
 pub mod rich_text_sanitizer;
 pub mod safe_http;
 pub mod scrobble_service;

@@ -136,28 +136,12 @@ fn valid_value(model: SmartPlaylistModel, operator: SmartPlaylistOperator, value
 
 /// Webmozart's `Assert::integerish`: a number, or a numeric string, without a fractional part.
 fn is_integerish(value: &Value) -> bool {
-    is_numeric(value) && numeric(value).is_some_and(|number| number.fract() == 0.0)
+    is_numeric(value) && crate::helpers::php::numeric(value).is_some_and(|number| number.fract() == 0.0)
 }
 
 /// PHP's `is_numeric` for the JSON values a rule can hold.
 fn is_numeric(value: &Value) -> bool {
-    numeric(value).is_some()
-}
-
-fn numeric(value: &Value) -> Option<f64> {
-    match value {
-        Value::Number(number) => number.as_f64(),
-        Value::String(text) => {
-            let text = text.trim_start_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
-            let text = text.trim_end_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
-            // Rust also parses "inf" and "nan", which PHP doesn't take for numbers.
-            let unsigned = text.strip_prefix(['+', '-']).unwrap_or(text);
-            let well_formed = unsigned.starts_with(|c: char| c.is_ascii_digit() || c == '.');
-
-            well_formed.then(|| text.parse::<f64>().ok()).flatten()
-        }
-        _ => None,
-    }
+    crate::helpers::php::numeric(value).is_some()
 }
 
 /// Webmozart's `Assert::uuid`: any version, in either case, with an optional `urn:uuid:` prefix.

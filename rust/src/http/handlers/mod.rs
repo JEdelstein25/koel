@@ -10,6 +10,7 @@ pub mod library_statistics;
 pub mod listenbrainz;
 pub mod media_browser;
 pub mod profile;
+pub mod ratings;
 pub mod scrobble;
 pub mod youtube;
 

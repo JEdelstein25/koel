@@ -374,3 +374,42 @@ pub(crate) fn rawurlencode(value: &str) -> String {
 
     encoded
 }
+
+/// The number a value is when PHP's `is_numeric` takes it: a number, or a numeric string.
+pub(crate) fn numeric(value: &Value) -> Option<f64> {
+    match value {
+        Value::Number(number) => number.as_f64(),
+        Value::String(text) => {
+            let text = text.trim_start_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
+            let text = text.trim_end_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
+            // Rust also parses "inf" and "nan", which PHP doesn't take for numbers.
+            let unsigned = text.strip_prefix(['+', '-']).unwrap_or(text);
+            let well_formed = unsigned.starts_with(|c: char| c.is_ascii_digit() || c == '.');
+
+            well_formed.then(|| text.parse::<f64>().ok()).flatten()
+        }
+        _ => None,
+    }
+}
+
+/// `filter_var($value, FILTER_VALIDATE_INT)` of a decoded JSON or form value: an integer, a whole
+/// float PHP prints without an exponent, `true` (`"1"`), or text of an optional sign and digits
+/// without leading zeros, around whitespace.
+pub(crate) fn filter_int(value: &Value) -> Option<i64> {
+    let text = match value {
+        Value::Bool(true) => return Some(1),
+        Value::Number(number) if number.is_f64() => {
+            let float = number.as_f64()?;
+            // PHP prints floats from 1e15 up with an exponent, which isn't an integer.
+            return (float.fract() == 0.0 && float.abs() < 1e15).then_some(float as i64);
+        }
+        Value::Number(number) => return number.as_i64(),
+        Value::String(text) => text.trim_matches([' ', '\t', '\n', '\r', '\x0b']),
+        _ => return None,
+    };
+    let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+    let well_formed = digits == "0"
+        || (digits.starts_with(|c: char| ('1'..='9').contains(&c)) && digits.bytes().all(|b| b.is_ascii_digit()));
+
+    if well_formed { text.parse().ok() } else { None }
+}
