@@ -2,6 +2,7 @@
 
 mod admin;
 mod announce_update;
+mod init;
 mod library;
 mod license;
 mod model_prune;
@@ -10,6 +11,7 @@ mod parity_scan_tags;
 mod podcasts_sync;
 mod release;
 mod scan;
+mod scheduler_install;
 mod search_import;
 mod song_previews;
 mod storage;

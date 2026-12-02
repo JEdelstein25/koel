@@ -26,6 +26,8 @@ hyper-util = { version = "=0.1.21", default-features = false, features = ["clien
 image = { version = "=0.25.10", default-features = false, features = ["avif", "avif-native", "bmp", "gif", "jpeg", "png", "webp"] }
 imagesize = "=0.15.0"
 indexmap = "=2.14.2"
+# Its `Migrator`, which `koel:init` migrates with as the `migrate` command does; `laravel-rust` builds it.
+laravel_database = { package = "laravel-rust-database", version = "=0.1.4", default-features = false }
 laravel-rust = { version = "=0.1.4", default-features = false, features = ["database-sqlite", "database-mysql", "database-postgres", "minijinja", "opentelemetry", "redis", "reverb", "s3", "search", "sqs"] }
 axum = { version = "=0.8.9", default-features = false }
 lettre = { version = "=0.11.24", default-features = false, features = ["smtp-transport", "tokio1", "tokio1-rustls", "ring", "rustls-platform-verifier", "hostname"] }

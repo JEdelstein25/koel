@@ -141,6 +141,51 @@ pub trait ArtisanOutput {
         symfony_block(self, "ERROR", "fg=white;bg=red", text.as_ref());
     }
 
+    /// `$this->components->alert($text)`: the text in capitals, centered on a yellow band three
+    /// lines high across the terminal's width, after a blank line.
+    fn components_alert(&mut self, text: impl AsRef<str>) {
+        let text = relative_paths(&punctuation(text.as_ref())).to_uppercase();
+        let width = terminal_width();
+        let left = width.saturating_sub(text.chars().count()) / 2;
+        let right = width.saturating_sub(text.chars().count() + left);
+        let band = " ".repeat(width);
+
+        self.blank_line();
+        self.markup_line(format!("<fg=black;bg=yellow>{band}</>"));
+        self.markup_line(format!(
+            "<fg=black;bg=yellow>{}{}{}</>",
+            " ".repeat(left),
+            highlight_dynamic_content(&escape_markup(&text)),
+            " ".repeat(right)
+        ));
+        self.markup_line(format!("<fg=black;bg=yellow>{band}</>"));
+    }
+
+    /// `$this->components->task($description, $task)`: the description, gray dots across the
+    /// terminal's width (at most 150 columns), the task's run time (`None` for a task without a
+    /// closure) and its result. Laravel writes the description before the task runs; Laravel
+    /// Rust's console has no unended write, so the line is written once the task has finished.
+    fn components_task(&mut self, description: impl AsRef<str>, run_time: Option<Duration>, result: TaskResult) {
+        let description = relative_paths(no_punctuation(description.as_ref()));
+        let run_time = run_time
+            .map(|run_time| format!(" {}", run_time_for_humans(run_time)))
+            .unwrap_or_default();
+        let dots = terminal_width()
+            .min(150)
+            .saturating_sub(description.chars().count() + run_time.chars().count() + 10);
+        let result = match result {
+            TaskResult::Success => "<fg=green;options=bold>DONE</>",
+            TaskResult::Failure => "<fg=red;options=bold>FAIL</>",
+            TaskResult::Skipped => "<fg=yellow;options=bold>SKIPPED</>",
+        };
+
+        self.markup_line(format!(
+            "  {} <fg=gray>{}</><fg=gray>{run_time}</> {result}",
+            highlight_dynamic_content(&escape_markup(&description)),
+            ".".repeat(dots)
+        ));
+    }
+
     /// `$this->components->bulletList($markup)`: one gray `⇂` line per item.
     fn components_bullet_list<I, S>(&mut self, items: I)
     where
@@ -204,6 +249,31 @@ fn symfony_block(output: &mut (impl ArtisanOutput + ?Sized), kind: &str, style: 
     let padding = terminal_width().min(120).saturating_sub(line.chars().count());
     output.markup_line(format!("<{style}>{}{}</>", escape_markup(&line), " ".repeat(padding)));
     output.blank_line();
+}
+
+/// Laravel's `TaskResult`: how a `components_task` line ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TaskResult {
+    Success,
+    Failure,
+    Skipped,
+}
+
+/// `InteractsWithTime::runTimeForHumans`: milliseconds with two decimals up to a second, then
+/// Carbon's short `forHumans` of the whole hours, minutes and seconds, such as `1m 5s`.
+fn run_time_for_humans(run_time: Duration) -> String {
+    let milliseconds = run_time.as_secs_f64() * 1000.0;
+    if milliseconds <= 1000.0 {
+        return format!("{milliseconds:.2}ms");
+    }
+
+    let seconds = run_time.as_secs();
+    [(seconds / 3600, "h"), (seconds / 60 % 60, "m"), (seconds % 60, "s")]
+        .into_iter()
+        .filter(|(count, _)| *count > 0)
+        .map(|(count, unit)| format!("{count}{unit}"))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn trailing_newlines(text: &str) -> usize {

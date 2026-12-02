@@ -3084,6 +3084,7 @@ dependencies = [
  "imagesize",
  "indexmap",
  "laravel-rust",
+ "laravel-rust-database",
  "lettre",
  "lofty",
  "magic",
