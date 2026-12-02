@@ -287,6 +287,23 @@ CASES = [
       for label, body in [("missing", {}), ("blank", {"song": ""}), ("null", {"song": None}),
                           ("empty list", {"song": []}), ("unknown song", {"song": "00000000-0000-0000-0000-000000000000"}),
                           ("number", {"song": 42})]],
+    # #240: values PHP's `exists` binds as integers or lists; on MariaDB 1 and true match ids starting 01a…, then
+    # findOrFail looks them up as text.
+    *[write("/api/interaction/play", json={"song": value}, name=f"interaction/play odd/{label}", env=NO_DEBUG)
+      for label, value in [("empty object", {}), ("object", {"a": "{{song.motor}}"}), ("true", True),
+                           ("false", False), ("one", 1), ("zero", 0), ("float", 1.5), ("numeric text", "1"),
+                           ("list", ["{{song.motor}}"]), ("list of two", ["{{song.motor}}", "{{song.sigur}}"]),
+                           ("list with a duplicate", ["{{song.motor}}", "{{song.motor}}"]),
+                           ("list of one", [1]), ("list with true", [True]),
+                           ("list of an unknown song", ["00000000-0000-0000-0000-000000000000"]),
+                           ("nested list", [["{{song.motor}}"]]), ("list of lists", [["{{song.motor}}"], ["x"]]),
+                           ("list of an episode", ["{{episode.1}}"])]],
+    write("/api/interaction/play", json={"song": ["{{song.bob_private}}"]}, auth="alice",
+          name="interaction/play odd/list of an inaccessible song", env=NO_DEBUG),
+    write("/api/interaction/play", json={"song": 1}, auth="alice", name="interaction/play odd/one as alice",
+          env=NO_DEBUG),
+    write("/api/interaction/play", json={"song": [["{{song.sigur}}"]]}, auth="alice",
+          name="interaction/play odd/nested list as alice", env=NO_DEBUG),
 
     # Hidden songs (Plus; 404 in Community, whose trace PHP's debug mode adds). #156: Rust serves them.
     *[dataclasses.replace(case, env=NO_DEBUG) for case in [

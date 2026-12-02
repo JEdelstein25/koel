@@ -7,9 +7,10 @@ use std::sync::Arc;
 
 use app::enums::Edition;
 use app::events::PlaybackStarted;
-use app::models::{Interaction, Play, Song, User};
+use app::models::{Interaction, Play, Song, User, UuidKey};
 use app::services::license::LicenseStatus;
 use app::services::{interaction_service, listening_statistics_service, token_manager};
+use laravel::db::{self, Driver};
 use laravel::event;
 use laravel::model::create;
 use laravel::testing::TestResponse;
@@ -98,6 +99,47 @@ async fn refuses_a_missing_or_unknown_song(app: Application) -> laravel::Result<
     assert_eq!(Interaction::query().count().await?, 0);
 
     app.post("/api/interaction/play").json(json!({})).await.assert_unauthorized();
+
+    Ok(())
+}
+
+/// #240: what PHP's `exists` and `findOrFail` make of values that aren't one song id.
+#[laravel::test]
+async fn answers_odd_song_values_as_php_does(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let user = User::factory().create().await?;
+    // Ids MariaDB reads as the number 1.
+    let first = create!(Song::factory().public() { id: UuidKey::new("1b000000-0000-4000-8000-000000000001") }).await?;
+    create!(Song::factory().public() { id: UuidKey::new("01c00000-0000-4000-8000-000000000002") }).await?;
+
+    play(&app, json!({ "song": {} }), &admin)
+        .await?
+        .assert_unprocessable()
+        .assert_json_path("errors.song.0", "The song field is required.");
+
+    // A list (or an object) passes both, and `findOrFail` gives a collection, which no policy
+    // takes: only admins may `access` it, and then PHP fails on its type.
+    for song in [json!([first.id.as_str()]), json!({ "a": first.id.as_str() })] {
+        play(&app, json!({ "song": song }), &admin).await?.assert_status(500);
+        play(&app, json!({ "song": song }), &user).await?.assert_forbidden();
+    }
+
+    // MySQL and MariaDB compare an integer (or a boolean) with the ids as numbers, so both songs
+    // pass `exists`; `findOrFail` then looks up "1" (or, for a list, finds two songs, not one).
+    let numeric = matches!(db::default_connection()?.driver(), Driver::MySql | Driver::MariaDb);
+    for song in [json!(1), json!(true), json!([1])] {
+        let response = play(&app, json!({ "song": song }), &admin).await?;
+        if numeric {
+            response
+                .assert_not_found()
+                .assert_json_path("message", "No query results for model [App\\Models\\Song] 1");
+        } else {
+            response
+                .assert_unprocessable()
+                .assert_json_path("errors.song.0", "The selected song is invalid.");
+        }
+    }
+    assert_eq!(Interaction::query().count().await?, 0);
 
     Ok(())
 }

@@ -1,14 +1,18 @@
 //! `RegisterPlayController` and `FetchRecentlyPlayedSongController`.
 
+use std::collections::BTreeSet;
+
+use laravel::db::{self, col};
 use laravel::http::{Request, Response, StatusCode};
 use laravel::model::FoundOrCreated;
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 use serde_json::{Value, json};
 
+use super::hidden_songs::{self, children, php_text};
 use super::viewing;
 use crate::events::PlaybackStarted;
-use crate::http::{php_json, resources};
+use crate::http::{errors, php_json, resources};
 use crate::models::{Song, User, UuidKey};
 use crate::policies::SongPolicy;
 use crate::repositories::songs;
@@ -25,37 +29,70 @@ pub struct IncreasePlayCount {
     song: Option<Value>,
 }
 
-/// The song `IncreasePlayCountRequest` names, or its 422 with koel's messages.
-async fn song(request: &Request) -> laravel::Result<Song> {
+/// The song `IncreasePlayCountRequest` names and the controller's `Song::findOrFail` loads, or
+/// PHP's answer: the request's 422, the 404 of `findOrFail`, or for a list (which both accept)
+/// what `authorize('access', $collection)` and `increasePlayCount` then do.
+async fn song(user: &User, request: &Request) -> laravel::Result<Result<Song, Response>> {
     let input: IncreasePlayCount = request.validate().await?;
-    let mut errors = InvalidInput::new();
+    let invalid = |message: &str| {
+        let mut errors = InvalidInput::new();
+        errors.add("song", message);
+        Err(errors.into())
+    };
 
-    // `exists` looks a scalar up as it is; PHP compares numbers to the text column too.
-    let id = match input.song {
+    // A JSON object is an array to PHP, so an empty one is missing too.
+    let value = match input.song {
         None | Some(Value::Null) => None,
         Some(Value::String(text)) if text.is_empty() => None,
         Some(Value::Array(items)) if items.is_empty() => None,
-        Some(Value::String(text)) => Some(Some(text)),
-        Some(Value::Number(number)) => Some(Some(number.to_string())),
-        Some(_) => Some(None),
+        Some(Value::Object(fields)) if fields.is_empty() => None,
+        Some(value) => Some(value),
     };
-    let Some(id) = id else {
-        errors.add("song", "The song field is required.");
-        return Err(errors.into());
+    let Some(value) = value else {
+        return invalid("The song field is required.");
     };
 
-    match id {
-        Some(id) => match Song::find(UuidKey::new(id)).await? {
-            Some(song) => Ok(song),
-            None => {
-                errors.add("song", "The selected song is invalid.");
-                Err(errors.into())
+    // `exists` checks each item of a list, or the value as PHP binds it: an integer or a boolean
+    // as an integer, which MariaDB compares with ids as numbers.
+    let list = children(&value);
+    let items = list.clone().unwrap_or_else(|| vec![&value]);
+    let Some(ids) = hidden_songs::exists(&items, db::table("songs"), "id").await? else {
+        return invalid("The selected song is invalid.");
+    };
+
+    if let Some(items) = list {
+        // `findOrFail` of a list is `findMany`, which fails unless it finds one song per distinct
+        // item (more when MariaDB matches an integer with several ids), naming the items
+        // `array_diff` (as text) leaves of the keys found.
+        let found: Vec<String> = db::table("songs").filter(col("id").is_in(ids)).pluck("id").await?;
+        let distinct: BTreeSet<String> = items.iter().map(|item| php_text(item)).collect();
+        if found.len() > distinct.len() {
+            if items.iter().any(|item| children(item).is_some()) {
+                return Err(laravel::Error::msg("Array to string conversion"));
             }
-        },
-        None => {
-            errors.add("song", "The selected song is invalid.");
-            Err(errors.into())
+            let missing: Vec<String> = items
+                .iter()
+                .map(|item| php_text(item))
+                .filter(|id| !found.contains(id))
+                .collect();
+            return errors::model_not_found(request, "Song", &missing.join(", ")).map(Err);
         }
+        // No policy takes a collection, so only `Gate::after` (admins) allows `access`, and
+        // `increasePlayCount(Song $playable)` then refuses the collection.
+        if !user.gate_after(None).await? {
+            return Err(laravel::abort_with(403, "This action is unauthorized."));
+        }
+        return Err(laravel::Error::msg(
+            "App\\Services\\InteractionService::increasePlayCount(): Argument #1 ($playable) must be of type \
+             App\\Models\\Song, Illuminate\\Database\\Eloquent\\Collection given",
+        ));
+    }
+
+    // `findOrFail` of a scalar looks it up as text (`whereKey` casts it for a string key).
+    let id = php_text(&value);
+    match Song::find(UuidKey::new(id.clone())).await? {
+        Some(song) => Ok(Ok(song)),
+        None => errors::model_not_found(request, "Song", &id).map(Err),
     }
 }
 
@@ -63,7 +100,10 @@ async fn song(request: &Request) -> laravel::Result<Song> {
 /// `InteractionResource`, `201` when it's the user's first play of the song (PHP's resource
 /// response for a model created in the request).
 pub async fn play(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<Response> {
-    let song = song(&request).await?;
+    let song = match song(&user, &request).await? {
+        Ok(song) => song,
+        Err(response) => return Ok(response),
+    };
     user.authorize(SongPolicy::access, &song).await?;
 
     let interaction = interaction_service::increase_play_count(&song, &user).await?;
