@@ -1,24 +1,25 @@
 use laravel::auth::Authenticate;
+use laravel::config::Config;
 use laravel::prelude::*;
 
+use crate::config::koel::Koel;
 use crate::http::auth::ApiToken;
 use crate::http::handlers::{
     ai_settings, albums, artist_events, artists, auth, broadcasting, embed, favorites, genres, hidden_songs,
     interactions, lastfm, library_statistics, listenbrainz, media_browser, playlist_folders, profile, ratings,
-    scrobble, song_waveform, songs, subsonic_api_key, themes, youtube,
+    scrobble, song_urls, song_waveform, songs, subsonic_api_key, themes, youtube,
 };
 use crate::http::middleware::{disabled_in_demo, embeds_enabled, embeds_throttle, requires_plus, strict_throttle};
 use crate::http::proxy::php_unless_song_uuid;
 
 /// The API routes Rust serves. Every other `/api` request goes to PHP through the front door
 /// (`app::http::proxy`), so register a route here only once it answers like PHP's.
-pub fn routes(route: &mut Router) {
+pub fn routes(route: &mut Router, config: &Config) {
     route.middleware(strict_throttle()).group(|route| {
         route.post("/me", auth::login);
         route.post("/me/otp", auth::login_with_one_time_token);
         route.delete("/me", auth::logout);
     });
-
     route.middleware(Authenticate::via::<ApiToken>()).group(|route| {
         route.post("/broadcasting/auth", broadcasting::auth);
         route.get("/lastfm/authorization-url", lastfm::authorization_url);
@@ -127,6 +128,12 @@ pub fn routes(route: &mut Router) {
             route.put("/songs/{song}/rating", ratings::song);
             // `#[RequiresPlus]`, checked in the handler after the song is bound, as PHP does.
             route.get("/songs/{song}/waveform", song_waveform::show);
+            route.get("/songs/{song}/play-url", song_urls::play);
+            // PHP registers it only when downloads are allowed; otherwise the request goes on to
+            // PHP, which doesn't have it either.
+            if config.section::<Koel>().allow_download {
+                route.get("/songs/{song}/download-url", song_urls::download);
+            }
         });
     });
 }

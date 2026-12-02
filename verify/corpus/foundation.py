@@ -32,7 +32,7 @@ CASES = [
          ignore=["id", "**.id", "**.album_id", "**.artist_id", "**.created_at", "**.album_cover",
                  "**.album_artist_id"],
          rows={"songs": ["id", "album_id", "artist_id", "path", "path_hash", "mtime", "folder_id"]}),
-    Case("/api/songs/{{song.file.full}}/play-url", name="signed play url",
+    Case("/api/songs/{{song.file.full}}/play-url", name="signed play url", ignore_headers=RUST_FRAMEWORK_HEADERS,
          # The expiry is "now + 1 year" in seconds, so the two sides differ when a second passes between them.
          scrub=[r"expires=\d+", r"signature=\w+"]),
 ]
@@ -145,7 +145,9 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               "POST api/me/subsonic-api-key/regenerate",
               # #214: song lists and lookups.
               "GET api/songs", "GET api/songs/{song}", "POST api/songs/by-ids", "GET api/queue/fetch",
-              "GET api/albums/{album}/songs", "GET api/artists/{artist}/songs"]:
+              "GET api/albums/{album}/songs", "GET api/artists/{artist}/songs",
+              # #37
+              "GET api/songs/{song}/play-url", "GET api/songs/{song}/download-url"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 

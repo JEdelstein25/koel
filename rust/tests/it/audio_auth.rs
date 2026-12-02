@@ -56,7 +56,7 @@ async fn play_with_signed_url(app: Application) -> laravel::Result<()> {
         // `time` (the player's position) may be added or changed...
         assert_acts_as(get(&app, &format!("{url}&time=42")).await, &user);
     }
-    let url = audio_url_signer::sign_song_play_url(&song, &user, false, &["flac", "alac"]);
+    let url = audio_url_signer::sign_song_play_url(&song, &user, false, &[("0", "flac"), ("1", "alac")]);
     assert_acts_as(get(&app, &url).await, &user);
 
     // A signed URL needs no token, and a wrong one doesn't spoil it...

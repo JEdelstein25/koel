@@ -20,6 +20,7 @@ pub mod playlist_folders;
 pub mod profile;
 pub mod ratings;
 pub mod scrobble;
+pub mod song_urls;
 pub mod song_waveform;
 pub mod songs;
 pub mod subsonic;

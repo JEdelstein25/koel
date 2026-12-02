@@ -18,6 +18,7 @@ use axum::http::Version;
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::TokioExecutor;
+use laravel::config::Config;
 use laravel::http::middleware::{LimitBody, LimitUploads, Timeout};
 use laravel::http::{Method, Next, Request, Response, StatusCode, header, middleware};
 use laravel::routing::Router;
@@ -73,6 +74,8 @@ const SERVED_BY_RUST: &[(&str, &[Method])] = &[
     ("/api/songs/unhide", &[Method::POST]),
     ("/api/listenbrainz/token", &[Method::POST, Method::DELETE]),
     ("/api/songs/{song}/scrobble", &[Method::POST]),
+    ("/api/songs/{song}/play-url", &[Method::GET]),
+    ("/api/songs/{song}/download-url", &[Method::GET]),
     ("/api/lastfm/authorization-url", &[Method::GET]),
     ("/api/lastfm/session-key", &[Method::POST]),
     ("/api/lastfm/disconnect", &[Method::DELETE]),
@@ -140,8 +143,12 @@ const METHODS: [Method; 6] = [
     Method::OPTIONS,
 ];
 
-pub fn routes(route: &mut Router) {
+pub fn routes(route: &mut Router, config: &Config) {
     for &(path, served) in SERVED_BY_RUST {
+        // Neither backend has the route when downloads are off, so every method goes to PHP's 404.
+        if path == "/api/songs/{song}/download-url" && !config.section::<Koel>().allow_download {
+            continue;
+        }
         let others: Vec<Method> = METHODS.into_iter().filter(|method| !served.contains(method)).collect();
         route.on(&others, path, proxy).middleware(limits());
     }

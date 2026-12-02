@@ -34,11 +34,13 @@ pub mod routes {
     pub const EMBEDS_STREAM: &str = "embeds/{embed}/stream/{song}/{options}";
 }
 
-/// A route parameter: a value, or a list that the query string writes as `name[0]=..&name[1]=..`.
+/// A route parameter: a value, a list that the query string writes as `name[0]=..&name[1]=..`,
+/// or an array with its own keys, written as `name[key]=..`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Param {
     Value(String),
     List(Vec<String>),
+    Map(Vec<(String, String)>),
 }
 
 impl From<&str> for Param {
@@ -110,14 +112,15 @@ impl UrlSigner {
 
     /// `signSongPlayUrl`: the relative `song.play` URL under [`static_url`] (the CDN when one is
     /// set), valid while the song plays and half an hour more. `transcode` wins over the
-    /// natively playable lossless formats the client named (`flac`, `alac`, `wav`, `aiff`).
+    /// natively playable lossless formats the client named (`flac`, `alac`, `wav`, `aiff`), each
+    /// with the array key the client gave it (`lossless[]=flac` is key `0`), which PHP keeps.
     pub fn song_play_url(
         &self,
         song_id: &str,
         length: f64,
         user_public_id: Option<&str>,
         transcode: bool,
-        lossless: &[&str],
+        lossless: &[(&str, &str)],
         now: i64,
     ) -> String {
         let mut parameters = vec![("songId", Param::from(song_id))];
@@ -126,8 +129,11 @@ impl UrlSigner {
         if transcode {
             parameters.push(("transcode", Param::from("1")));
         } else if !lossless.is_empty() {
-            let formats = lossless.iter().map(|format| (*format).to_owned()).collect();
-            parameters.push(("lossless", Param::List(formats)));
+            let formats = lossless
+                .iter()
+                .map(|(key, format)| ((*key).to_owned(), (*format).to_owned()))
+                .collect();
+            parameters.push(("lossless", Param::Map(formats)));
         }
 
         // (int) ceil($song->length)...
@@ -220,7 +226,7 @@ impl UrlSigner {
 }
 
 /// [`UrlSigner::song_play_url`] for a song and the user who plays it.
-pub fn sign_song_play_url(song: &Song, user: &User, transcode: bool, lossless: &[&str]) -> String {
+pub fn sign_song_play_url(song: &Song, user: &User, transcode: bool, lossless: &[(&str, &str)]) -> String {
     UrlSigner::current().song_play_url(
         song.id.as_str(),
         song.length,
@@ -372,6 +378,15 @@ fn build_query(parameters: &[(&str, Param)]) -> String {
                     pairs.push(format!(
                         "{}={}",
                         rawurlencode(&format!("{name}[{index}]")),
+                        rawurlencode(value)
+                    ));
+                }
+            }
+            Param::Map(entries) => {
+                for (key, value) in entries {
+                    pairs.push(format!(
+                        "{}={}",
+                        rawurlencode(&format!("{name}[{key}]")),
                         rawurlencode(value)
                     ));
                 }

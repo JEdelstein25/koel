@@ -21,6 +21,9 @@ fn text(value: &Value) -> &str {
     value.as_str().unwrap_or_else(|| panic!("{value} is a string"))
 }
 
+/// The keys `lossless[]=..` gives a fixture's formats.
+const KEYS: [&str; 4] = ["0", "1", "2", "3"];
+
 fn strings(value: &Value) -> Vec<&str> {
     value.as_array().expect("a list").iter().map(text).collect()
 }
@@ -51,7 +54,11 @@ fn sign(case: &Value, signer: &UrlSigner, now: i64) -> String {
             input["length"].as_f64().unwrap(),
             user,
             input["transcode"].as_bool().unwrap(),
-            &strings(&input["lossless"]),
+            &strings(&input["lossless"])
+                .into_iter()
+                .enumerate()
+                .map(|(key, format)| (KEYS[key], format))
+                .collect::<Vec<_>>(),
             now,
         ),
         "radio.stream" => signer.radio_stream_url(text(&input["station"]), user, now),
@@ -217,7 +224,7 @@ fn with_origin(url: &str, origin: &str) -> String {
 async fn requests_with_signed_urls_pass_the_route_checks(_app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let song = create!(Song::factory() { length: 245.3 }).await?;
-    let play = audio_url_signer::sign_song_play_url(&song, &user, false, &["flac"]);
+    let play = audio_url_signer::sign_song_play_url(&song, &user, false, &[("0", "flac")]);
 
     assert!(audio_url_signer::has_valid_relative_signature_while_ignoring(&request(&play), &["time"]));
     assert!(audio_url_signer::has_valid_relative_signature_while_ignoring(
@@ -304,16 +311,8 @@ async fn download_with_signed_url(_app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
-#[laravel::test]
-async fn fetch_song_play_url(_app: Application) -> laravel::Result<()> {
-    let song = Song::factory().create().await?;
-    let url = audio_url_signer::sign_song_play_url(&song, &User::factory().create().await?, true, &[]);
-
-    assert!(url.contains(&format!("play/{}/1?", song.id)));
-    assert!(url.contains("signature="));
-    assert!(valid_now(&url));
-    Ok(())
-}
+// fetchSongPlayUrl, playLosslessFileAsIsWhenTheClientSupportsItsCodec and fetchSongDownloadUrl
+// request the API routes: tests/it/song_urls.rs.
 
 #[laravel::test]
 async fn fetch_radio_station_stream_url(_app: Application) -> laravel::Result<()> {

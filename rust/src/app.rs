@@ -13,12 +13,12 @@ pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(laravel::db::migrations!("database/migrations"))
         .with_routing(|routing, config| {
-            let config = config.clone();
+            let (api_config, web_config, proxy_config) = (config.clone(), config.clone(), config.clone());
             routing
-                .api(routes::api::routes)
-                .routes(move |route| routes::web::routes(route, &config))
+                .api(move |route| routes::api::routes(route, &api_config))
+                .routes(move |route| routes::web::routes(route, &web_config))
                 .routes(http::subsonic::routes)
-                .routes(http::proxy::routes)
+                .routes(move |route| http::proxy::routes(route, &proxy_config))
                 .health("/up");
         })
         .with_middleware(http::middleware::configure)

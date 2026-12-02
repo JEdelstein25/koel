@@ -31,6 +31,8 @@ if not HIRES.exists():
                     "anoisesrc=color=pink:sample_rate=96000:duration=10:seed=1:amplitude=0.5", "-ac", "2",
                     "-c:a", "flac", "-y", str(HIRES)], check=True)
 ON_HIRES = [f"UPDATE songs SET path = '{HIRES}' WHERE id = '{{{{song.file.full-vorbis-comments}}}}'"]
+# A signed URL's expiry follows the clock, so it and the signature differ when a second passes between the sides.
+SIGNED = [r"expires=\d+", r"signature=\w+"]
 ON_S3 = ["UPDATE songs SET storage = 's3', path = 's3://koel/parity/full.mp3' WHERE id = '{{song.file.full}}'"]
 
 
@@ -87,6 +89,11 @@ def same_query_names(a, b) -> list[str]:
 
 
 # ------------------------------------------------------------------------------------------------ signed URLs
+
+def song_id(key: str) -> str:
+    """A seeded song's ID placeholder, or an ID no song has."""
+    return "01a2366f-0000-7000-8000-000000000000" if key == "unknown" else f"{{{{song.{key}}}}}"
+
 
 def relative(url: str) -> str:
     u = urllib.parse.urlsplit(url)
@@ -267,6 +274,54 @@ CASES = [
     Case("{{url}}", auth=None, env=NO_DEBUG, expect=401,
          steps=issued_by_other("/api/songs/{{song.file.full}}/download-url", expired(play_url)),
          name="cross/expired download URL"),
+
+    # ---------------------------------------------------------------- the play-url and download-url routes (#37)
+    *[Case(f"/api/songs/{song_id(song)}/play-url", query=query, auth=auth, env=NO_DEBUG,
+           ignore_headers=RUST_FRAMEWORK_HEADERS, scrub=SIGNED, name=f"play-url/{name}")
+      for name, song, query, auth in [
+          ("plain", "file.full", {}, "admin"),
+          ("transcode", "file.full", {"transcode": "1"}, "admin"),
+          ("transcode off", "file.full", {"transcode": "0"}, "admin"),
+          ("lossless", "file.full-vorbis-comments", {"lossless[]": ["flac", "alac"]}, "admin"),
+          ("lossless with keys", "file.full", {"lossless[3]": "wav", "lossless[1]": "aiff", "lossless[]": "flac"},
+           "admin"),
+          ("lossless padded", "file.full", {"lossless[]": " flac "}, "admin"),
+          ("lossless after a string", "file.full", {"lossless": "wav", "lossless[]": "flac"}, "admin"),
+          ("transcode wins over lossless", "file.full", {"transcode": "1", "lossless[]": "flac"}, "admin"),
+          ("as alice", "file.full", {}, "alice"),
+          ("as a guest role", "file.full", {}, "gina"),
+          ("another user's private song", "alice_private", {}, "admin"),
+          ("another organization's song", "carol", {}, "admin"),
+          ("unknown song", "unknown", {}, "admin"),
+          ("unauthenticated", "file.full", {}, None),
+          ("transcode true", "file.full", {"transcode": "true"}, "admin"),
+          ("transcode blank", "file.full", {"transcode": ""}, "admin"),
+          ("transcode array", "file.full", {"transcode[]": "1"}, "admin"),
+          ("lossless string", "file.full", {"lossless": "flac"}, "admin"),
+          ("lossless blank", "file.full", {"lossless[]": ""}, "admin"),
+          ("lossless unknown formats", "file.full", {"lossless[]": ["mp3", "flac"], "lossless[x]": "FLAC"}, "admin"),
+          ("lossless nested", "file.full", {"lossless[0][0]": "flac"}, "admin"),
+          ("lossless replaced by a string", "file.full", {"lossless[]": "flac", "lossless": "wav"}, "admin"),
+          ("every error", "file.full", {"transcode": "x", "lossless": "y"}, "admin"),
+          ("unknown song before validation", "unknown", {"transcode": "x"}, "admin"),
+      ]],
+    Case("/api/songs/NOT-A-UUID/play-url", env=NO_DEBUG, name="play-url/not a UUID"),
+    *[Case(f"/api/songs/{song_id(song)}/download-url", auth=auth, env=env, ignore_headers=RUST_FRAMEWORK_HEADERS,
+           scrub=SIGNED, name=f"download-url/{name}")
+      for name, song, auth, env in [
+          ("plain", "file.full", "admin", NO_DEBUG),
+          ("as alice", "file.full", "alice", NO_DEBUG),
+          ("another user's private song", "alice_private", "admin", NO_DEBUG),
+          ("another organization's song", "carol", "admin", NO_DEBUG),
+          ("unknown song", "unknown", "admin", NO_DEBUG),
+          ("unauthenticated", "file.full", None, NO_DEBUG),
+          # PHP registers the route only when downloads are allowed.
+          ("downloads off", "file.full", "admin", {**NO_DEBUG, "ALLOW_DOWNLOAD": "false"}),
+      ]],
+    Case("/api/songs/NOT-A-UUID/download-url", env=NO_DEBUG, name="download-url/not a UUID"),
+    *[Case(f"/api/songs/{{{{song.file.full}}}}/{route}", method=method, env=NO_DEBUG,
+           name=f"{route}/other methods/{method}")
+      for route in ("play-url", "download-url") for method in ("POST", "PUT", "DELETE")],
 
     # ---------------------------------------------------------------- embeds and previews
     Case("/embeds/{{embed.song}}/stream/{{song.file.full}}/default", query={"signature": "{{embed.stream_signature}}"},
