@@ -167,7 +167,7 @@ impl Wizard<'_> {
         self.maybe_set_media_path().await?;
         self.maybe_compile_front_end_assets().await?;
         self.remove_legacy_manifests();
-        self.try_installing_scheduler().await;
+        self.try_installing_scheduler().await?;
         self.announce_update().await;
 
         Ok(None)
@@ -509,29 +509,17 @@ impl Wizard<'_> {
         );
     }
 
-    /// PHP calls `koel:scheduler:install` and warns when it fails. Its failures to read or write
-    /// the crontab end PHP's whole install; here they get the warning instead.
-    async fn try_installing_scheduler(&mut self) {
+    /// PHP's `Artisan::call('koel:scheduler:install')`: a crontab that can't be read or written
+    /// fails the task and the install, as the command's exception does in PHP. (PHP's warning for
+    /// a failed exit code is only reachable on Windows, where the step is skipped.)
+    async fn try_installing_scheduler(&mut self) -> laravel::Result<()> {
         if cfg!(windows) || self.no_scheduler {
-            return;
+            return Ok(());
         }
 
-        let started = Instant::now();
-        let installed = scheduler_install::install().await;
-        let outcome = if installed.is_ok() {
-            TaskResult::Success
-        } else {
-            TaskResult::Failure
-        };
-        self.console
-            .components_task("Installing Koel scheduler", Some(started.elapsed()), outcome);
-
-        if let Err(error) = installed {
-            laravel::report(error);
-            self.console.components_warn(
-                "Failed to install scheduler. Please install manually: https://docs.koel.dev/cli-commands#command-scheduling",
-            );
-        }
+        self.task("Installing Koel scheduler", scheduler_install::install())
+            .await
+            .map(|_| ())
     }
 
     /// `koel:announce-update`, quietly; any error marks the task failed, as PHP's `rescue` does.

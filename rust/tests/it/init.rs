@@ -319,9 +319,10 @@ async fn skip_installing_the_scheduler_when_a_job_runs_it(app: Application) {
     processes.assert_ran("crontab -");
 }
 
-/// A crontab that can't be read fails the command, and `koel:init` warns and carries on.
+/// A crontab that can't be read fails the command, and fails `koel:init` as PHP's does: the
+/// command's exception ends the install before the announcement, with the error blocks.
 #[laravel::test(app = isolated_app)]
-async fn report_a_crontab_that_cannot_be_read(app: Application) {
+async fn fail_on_a_crontab_that_cannot_be_read(app: Application) {
     let _processes = process::fake()
         .with("crontab -l", process::result().error_output("crontab: permission denied\n").exit_code(1))
         .prevent_stray_processes();
@@ -329,10 +330,26 @@ async fn report_a_crontab_that_cannot_be_read(app: Application) {
     app.command("koel:scheduler:install").await.assert_failed();
 
     let result = app.command("koel:init -n --no-assets").await;
-    result.assert_successful();
+    result.assert_failed();
     let output = normalized(result.output());
-    assert!(output.contains("  Installing Koel scheduler … FAIL\n"), "{output}");
-    assert!(output.contains("   WARN  Failed to install scheduler. Please install manually: https://docs.koel.dev/cli-commands#command-scheduling.  "));
+    assert!(
+        output.ends_with(
+            "  Removing legacy manifests … DONE
+  Installing Koel scheduler … FAIL
+
+   ERROR  Oops! Koel installation or upgrade didn't finish successfully.  
+
+   ERROR  Please check the error log at storage/logs/laravel.log and try again.  
+
+   ERROR  For further troubleshooting, visit https://docs.koel.dev/troubleshooting.  
+
+   ERROR  😥 Sorry for this. You deserve better.  
+
+"
+        ),
+        "{output}"
+    );
+    assert!(!output.contains("Announcing"), "{output}");
 }
 
 /// The binary on a repository with no `.env` yet: it copies `.env.example`, writes a key,
