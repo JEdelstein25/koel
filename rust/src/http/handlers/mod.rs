@@ -3,6 +3,7 @@
 pub mod albums;
 pub mod artist_events;
 pub mod artists;
+pub mod auth;
 pub mod broadcasting;
 pub mod embed;
 pub mod favorites;

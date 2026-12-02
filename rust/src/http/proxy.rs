@@ -48,14 +48,17 @@ pub struct Proxied;
 #[derive(Clone)]
 struct ClientMethod(Method);
 
-/// Paths Rust serves only some methods of, with those methods, such as `GET api/me` (`POST` signs
-/// in, `PUT` updates the profile, `DELETE` signs out), or the 405 of a path PHP serves with only
-/// the methods Rust took. The router answers a method a path has no route for with its own 405
-/// instead of falling back, so the other methods are sent to PHP here, which answers them as
-/// before: CORS preflights, PHP's 404 for a `GET` of a path it has only other routes on, and its
-/// own 405s. A `GET` route answers `HEAD` too.
-const SERVED_BY_RUST: [(&str, &[Method]); 52] = [
-    ("/api/me", &[Method::GET]),
+/// Paths Rust serves only some methods of, with those methods, such as `api/me` (`PUT` updates the
+/// profile in PHP), or the 405 of a path PHP serves with only the methods Rust took. The router
+/// answers a method a path has no route for with its own 405 instead of falling back, so the other
+/// methods are sent to PHP here, which answers them as before: CORS preflights, PHP's 404 for a
+/// `GET` of a path it has only other routes on, and its own 405s. A `GET` route answers `HEAD` too.
+const SERVED_BY_RUST: [(&str, &[Method]); 56] = [
+    ("/api/me", &[Method::GET, Method::POST, Method::DELETE]),
+    ("/api/me/otp", &[Method::POST]),
+    ("/api/one-time-token", &[Method::GET]),
+    ("/api/me/password", &[Method::PUT]),
+    ("/api/me/sessions/others", &[Method::DELETE]),
     ("/api/me/library-statistics", &[Method::GET]),
     ("/api/browse/folders", &[Method::GET]),
     ("/api/browse/songs", &[Method::GET]),
@@ -180,7 +183,8 @@ async fn proxy(request: axum::extract::Request) -> Response {
 }
 
 /// Sends the request to PHP and hands back its response, for a route Rust serves only some of the
-/// time, such as a Plus route while Rust can't tell the edition. The body must not have been read.
+/// time, such as a Plus route while Rust can't tell the edition. A body a handler read goes as the
+/// client sent it.
 pub async fn forward(request: Request) -> Response {
     let legacy = laravel::config().section::<Koel>().legacy_url.clone();
     let target = format!(

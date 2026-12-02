@@ -20,6 +20,9 @@ TOKENS = ["token"]
 ROWS = {"users": USERS, "personal_access_tokens": TOKENS}
 LOGIN = ["token", "audio-token"]  # fresh tokens in a login response
 NEW_PASSWORD = "Parity-New-Password-2026!"
+# PHP's debug mode adds the exception and its trace to JSON errors, which Rust doesn't; cases of routes Rust serves
+# whose answer is an error run as in production.
+NO_DEBUG = {"APP_DEBUG": "false"}
 
 ADMIN = {"email": "{{user.admin.email}}", "password": "{{password.admin}}"}
 ERIN = {"email": "{{user.erin.email}}", "password": "{{password.others}}"}
@@ -85,6 +88,19 @@ def deleted_user_approved(a: Response, b: Response) -> list[str]:
     return problems
 
 
+def foreign_one_time_token_approved(a: Response, b: Response) -> list[str]:
+    """#176's approved difference: a one-time token the other backend issued is unknown, so each side answers what
+    PHP answers for an unknown one-time token and issues no token."""
+    problems = []
+    for side, res in (("A", a), ("B", b)):
+        if res.status != 401 or res.json() != {"message": "Invalid credentials"}:
+            problems.append(f"{side} answered {res.status} {res.body[:200]!r}, not PHP's unknown one-time token 401")
+    ids = lambda res: sorted(r["id"] for r in res.rows["personal_access_tokens"])  # noqa: E731
+    if ids(a) != ids(b):
+        problems.append("the sides' tokens differ, so one of them issued a token")
+    return problems
+
+
 CASES = [
     # ---------------------------------------------------------------- log in with a password (POST /api/me)
     Case("/api/me", method="POST", auth=None, json=ADMIN, name="log in", expect=200, ignore=LOGIN,
@@ -92,9 +108,9 @@ CASES = [
     Case("/api/me", method="POST", auth=None, json={"email": "{{user.alice.email}}", "password": "{{password.others}}"},
          name="log in as a user", expect=200, ignore=LOGIN, rows={"personal_access_tokens": TOKENS}),
     Case("/api/me", method="POST", auth=None, json={"email": "{{user.admin.email}}", "password": "wrong"},
-         name="log in with a wrong password", expect=401),
+         name="log in with a wrong password", expect=401, env=NO_DEBUG),
     Case("/api/me", method="POST", auth=None, json={"email": "nobody@parity.test", "password": "x"},
-         name="log in with an unknown email", expect=401),
+         name="log in with an unknown email", expect=401, env=NO_DEBUG),
     Case("/api/me", method="POST", auth=None, json={"email": "not-an-email", "password": "x"},
          name="log in with an invalid email", expect=422),
     Case("/api/me", method="POST", auth=None, json={}, name="log in without credentials", expect=422),
@@ -135,13 +151,14 @@ CASES = [
     Case("/api/me/otp", method="POST", auth=None, name="log in with a one-time token", expect=200, ignore=LOGIN,
          steps=[Case("/api/one-time-token", auth="alice", expect=200, save={"otp": "token"})],
          json={"token": "{{otp}}"}, rows={"personal_access_tokens": TOKENS}),
-    Case("/api/me/otp", method="POST", auth=None, name="one-time token works once", expect=401,
+    Case("/api/me/otp", method="POST", auth=None, name="one-time token works once", expect=401, env=NO_DEBUG,
          steps=[Case("/api/one-time-token", auth="alice", expect=200, save={"otp": "token"}),
                 Case("/api/me/otp", method="POST", auth=None, json={"token": "{{otp}}"}, expect=200)],
          json={"token": "{{otp}}"}),
     Case("/api/me/otp", method="POST", auth=None, name="log in with an unknown one-time token", expect=401,
-         json={"token": "unknown"}),
-    Case("/api/me/otp", method="POST", auth=None, name="log in with an empty one-time token", expect=401, json={}),
+         json={"token": "unknown"}, env=NO_DEBUG),
+    Case("/api/me/otp", method="POST", auth=None, name="log in with an empty one-time token", expect=401, json={},
+         env=NO_DEBUG),
 
     # ---------------------------------------------------------------- log out
     Case("/api/me", method="DELETE", auth=None, name="log out", expect=204, steps=[login(ADMIN, save={"t": "token"})],
@@ -472,7 +489,9 @@ CASES = [
          headers=bearer("t"), on="other"),
     Case("/api/me/otp", method="POST", auth=None, name="cross/one-time token issued by one backend works on the other", expect=200,
          steps=[Case("/api/one-time-token", auth="alice", expect=200, save={"otp": "token"})],
-         json={"token": "{{otp}}"}, on="other", ignore=LOGIN),
+         json={"token": "{{otp}}"}, on="other", ignore=LOGIN, rows={"personal_access_tokens": TOKENS}, env=NO_DEBUG,
+         known_diff="one-time tokens live in the issuing backend's cache, so the other backend doesn't know them "
+                    "(section #2's decision on #176)", approved=foreign_one_time_token_approved),
     Case("/api/me/two-factor-challenge", method="POST", auth=None,
          name="cross/two-factor challenge started on one backend finishes on the other", expect=200, steps=erin_challenge(),
          json=lambda v: {"login_token": v["login_token"], "code": totp(v["totp_secret.erin"])}, on="other",

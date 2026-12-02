@@ -229,9 +229,27 @@ fn error_view(status: StatusCode) -> Option<Response> {
     Some(Response::new((status, page)))
 }
 
+/// PHP's `AuthenticationException` thrown outside the `auth` middleware, such as for a user whose
+/// account is being deleted: rendered as the guest's `401` (see [`is_unauthenticated`]).
+#[derive(Debug)]
+pub struct Unauthenticated;
+
+impl std::fmt::Display for Unauthenticated {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Unauthenticated.")
+    }
+}
+
+impl std::error::Error for Unauthenticated {}
+
+/// The error PHP's `AuthenticationException` renders as.
+pub fn unauthenticated() -> laravel::Error {
+    laravel::Error::new(401, Unauthenticated)
+}
+
 /// Whether the error is Laravel Rust's "Unauthenticated." from `Authenticate` or
-/// `Authenticated<User>`, PHP's `AuthenticationException`. A `401` from `abort`, such as PHP's
-/// "Invalid credentials", isn't.
+/// `Authenticated<User>`, or koel's own [`Unauthenticated`]: PHP's `AuthenticationException`. A
+/// `401` from `abort`, such as PHP's "Invalid credentials", isn't.
 fn is_unauthenticated(error: &laravel::Error) -> bool {
     error.status() == StatusCode::UNAUTHORIZED && error.type_name().ends_with("::Unauthenticated")
 }

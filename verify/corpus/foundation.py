@@ -94,6 +94,8 @@ OVERRIDES: dict[str, dict] = {
     "GET api/genres/{genre?}/songs/queue/admin": {"env": {"APP_DEBUG": "false"}},
     # Rust serves it (#138): Community's 404 carries PHP's debug trace, and Plus asks the fake Ticketmaster.
     "GET api/artists/{artist}/events/admin": {"env": {"APP_DEBUG": "false", **TICKETMASTER_ENV}},
+    # Rust serves it (#176); its 401 runs as in production, since PHP's debug mode adds the trace to the JSON.
+    "POST api/me/otp": {"env": {"APP_DEBUG": "false"}},
 }
 # Routes Rust serves aren't passed through, so --strict leaves out the headers only the frameworks differ in.
 for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key", "DELETE api/lastfm/disconnect",
@@ -126,7 +128,11 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               # #154: favorites and the deprecated likes.
               "POST api/favorites/toggle", "POST api/favorites/move", "POST api/favorites", "DELETE api/favorites",
               "POST api/interaction/like", "POST api/interaction/batch/like", "POST api/interaction/batch/unlike",
-              "GET api/songs/favorite", "GET api/songs/favorites"]:
+              "GET api/songs/favorite", "GET api/songs/favorites",
+
+              # #176: password login, one-time tokens, logout and the password change.
+              "POST api/me", "POST api/me/otp", "DELETE api/me", "GET api/one-time-token", "PUT api/me/password",
+              "DELETE api/me/sessions/others"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 
 

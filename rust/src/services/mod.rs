@@ -2,6 +2,7 @@
 
 pub mod album_service;
 pub mod application_information_service;
+pub mod authentication_service;
 pub mod build_identifier;
 pub mod favorite_service;
 pub mod geolocation;

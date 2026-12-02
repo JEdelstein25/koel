@@ -3,16 +3,22 @@ use laravel::prelude::*;
 
 use crate::http::auth::ApiToken;
 use crate::http::handlers::{
-    albums, artist_events, artists, broadcasting, embed, favorites, genres, hidden_songs, interactions, lastfm,
+    albums, artist_events, artists, auth, broadcasting, embed, favorites, genres, hidden_songs, interactions, lastfm,
     library_statistics, listenbrainz, media_browser, playlist_folders, profile, ratings, scrobble, song_waveform,
     themes, youtube,
 };
-use crate::http::middleware::{embeds_enabled, embeds_throttle, requires_plus};
+use crate::http::middleware::{disabled_in_demo, embeds_enabled, embeds_throttle, requires_plus, strict_throttle};
 use crate::http::proxy::php_unless_song_uuid;
 
 /// The API routes Rust serves. Every other `/api` request goes to PHP through the front door
 /// (`app::http::proxy`), so register a route here only once it answers like PHP's.
 pub fn routes(route: &mut Router) {
+    route.middleware(strict_throttle()).group(|route| {
+        route.post("/me", auth::login);
+        route.post("/me/otp", auth::login_with_one_time_token);
+        route.delete("/me", auth::logout);
+    });
+
     route.middleware(Authenticate::via::<ApiToken>()).group(|route| {
         route.post("/broadcasting/auth", broadcasting::auth);
         route.get("/lastfm/authorization-url", lastfm::authorization_url);
@@ -25,6 +31,15 @@ pub fn routes(route: &mut Router) {
         route.get("/youtube/search/song/{song}", youtube::search);
         // Its other methods stay in PHP (`app::http::proxy`).
         route.get("/me", profile::show);
+        // `#[DisabledInDemo(Response::HTTP_NO_CONTENT)]` pretends to succeed...
+        route
+            .put("/me/password", auth::change_password)
+            .middleware(disabled_in_demo(204, true));
+        route
+            .delete("/me/sessions/others", auth::log_out_other_sessions)
+            .middleware(disabled_in_demo(403, true));
+        route.get("/one-time-token", auth::one_time_token);
+
         // Section #3's browsing routes; editing albums and artists stays in PHP.
         route.get("/albums", albums::index);
         route.get("/albums/random", albums::random);

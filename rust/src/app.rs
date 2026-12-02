@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
+use laravel::validation::PasswordRule;
 
 use crate::hooks::{Action, HookRegistry};
 use crate::mail::smtp::{SmtpSettings, SmtpTransport};
@@ -41,6 +42,12 @@ pub fn configure() -> ApplicationBuilder {
             crate::events::listen(events);
         })
         .with_services(|app| {
+            // koel's `Password::defaults()`; production adds `uncompromised()` (`app::rules`)...
+            app.instance(if app.config().app.env.to_string() == "production" {
+                PasswordRule::min(10).letters().numbers().symbols()
+            } else {
+                PasswordRule::min(6)
+            });
             // Plugin hooks (`app::hooks`): one registry per application, empty until something registers.
             app.instance(HookRegistry::new());
             // `app::services::license::edition()` and the Plus gate read the real license.

@@ -137,8 +137,19 @@ pub async fn php_responses(request: Request, next: Next) -> Response {
     let mut response = errors::php_error_body(response).await;
     redirect_page(&mut response);
     cache_control(&mut response);
+    empty_body(&mut response);
 
     response
+}
+
+/// Symfony's `Response::prepare` sends a `204` or `304` without a body or its headers, such as the
+/// `204` an `abort(204, ..)` renders (`#[DisabledInDemo(204)]`).
+fn empty_body(response: &mut Response) {
+    if matches!(response.status().as_u16(), 204 | 304) {
+        *response.body_mut() = axum::body::Body::empty();
+        response.headers_mut().remove(header::CONTENT_TYPE);
+        response.headers_mut().remove(header::CONTENT_LENGTH);
+    }
 }
 
 /// The page Symfony's `RedirectResponse` sends with every PHP redirect, for a redirect without a

@@ -1,5 +1,6 @@
 //! The schedule, and koel's console commands.
 
+mod admin;
 mod announce_update;
 mod parity_scan_tags;
 mod podcasts_sync;
