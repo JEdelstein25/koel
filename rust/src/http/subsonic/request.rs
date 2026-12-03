@@ -23,9 +23,10 @@ pub enum Input {
     Number(serde_json::Number),
     /// A JSON boolean in a POST's body.
     Bool(bool),
-    /// Anything a controller can't read as text or a list of texts, such as a nested array: a
-    /// non-empty array to PHP.
-    Other,
+    /// A nested array: PHP sees an array whose direct children are these values (the keys don't
+    /// matter to any reader). Each child may itself be any input, so `id[a][b]=1` is
+    /// `Other([Other([Number(1)])])`.
+    Other(Vec<Input>),
 }
 
 /// The format the client asked for with `f`.
@@ -105,7 +106,7 @@ impl SubsonicRequest {
             Some("jsonp") => Format::Jsonp(match self.inputs.get("callback") {
                 Some(Input::Text(callback)) => callback.clone(),
                 // `(string) $request->input('callback', '')`; a list never passes as a callback...
-                Some(Input::List(_) | Input::Other) => "[]".to_owned(),
+                Some(Input::List(_) | Input::Other(_)) => "[]".to_owned(),
                 Some(Input::Number(number)) => number.to_string(),
                 Some(Input::Bool(true)) => "1".to_owned(),
                 _ => String::new(),
@@ -116,57 +117,115 @@ impl SubsonicRequest {
 }
 
 /// `parse_str` for the keys a Subsonic request uses: a plain key's last value wins, `key[]`
-/// appends to a list, and any other bracketed key is a nested array.
+/// appends to a list, and any other bracketed key builds a nested array.
 fn parse_str(input: &[u8]) -> Vec<(String, RawInput)> {
     let mut inputs: Vec<(String, RawInput)> = Vec::new();
 
     for (key, value) in url::form_urlencoded::parse(input) {
-        let (name, rest) = key
-            .split_once('[')
-            .map_or((key.as_ref(), None), |(name, rest)| (name, Some(rest)));
+        let (name, rest) = match key.split_once('[') {
+            Some((name, rest)) => (name, Some(rest)),
+            None => (key.as_ref(), None),
+        };
         let name = name.trim_start_matches(' ').replace(['.', ' '], "_");
         if name.is_empty() {
             continue;
         }
         let value = value.into_owned();
+        let keys = rest.and_then(bracket_keys);
         let position = inputs.iter().position(|(existing, _)| *existing == name);
-        let new = match (rest, position.map(|index| &mut inputs[index].1)) {
-            (None, _) => RawInput::Text(value),
-            (Some("]"), Some(RawInput::List(items))) => {
-                items.push(value);
-                continue;
-            }
-            (Some("]"), _) => RawInput::List(vec![value]),
-            (Some(_), _) => RawInput::Nested,
+        let Some(index) = position else {
+            inputs.push((name, RawInput::at(keys, value)));
+            continue;
         };
-        match position {
-            Some(index) => inputs[index].1 = new,
-            None => inputs.push((name, new)),
-        }
+        assign_to(&mut inputs[index].1, keys, value);
     }
 
     inputs
 }
 
+/// The keys of a bracketed suffix: `a][b]` is `["a", "b"]`, `]` is none (a list append). A suffix
+/// without a closing bracket is not a bracketed key.
+fn bracket_keys(rest: &str) -> Option<Vec<&str>> {
+    let inner = rest.strip_suffix(']')?;
+    Some(if inner.is_empty() {
+        Vec::new()
+    } else {
+        inner.split("][").collect()
+    })
+}
+
 enum RawInput {
     Text(String),
     List(Vec<String>),
-    Nested,
+    Nested(Vec<(String, RawInput)>),
 }
 
-/// `TrimStrings` and `ConvertEmptyStringsToNull`.
+impl RawInput {
+    /// The input for a key seen for the first time: a plain key is text, `key[]` a list, and
+    /// bracketed keys a nested array. A later plain key replaces any of these, as `parse_str`
+    /// replaces whatever is there with a plain value.
+    fn at(keys: Option<Vec<&str>>, value: String) -> Self {
+        match keys {
+            None => Self::Text(value),
+            Some(keys) if keys.is_empty() => Self::List(vec![value]),
+            Some(keys) => Self::nested(&keys, value),
+        }
+    }
+
+    /// The value nested `keys` deep, the innermost one a leaf text.
+    fn nested(keys: &[&str], value: String) -> Self {
+        let mut chain = Self::Text(value);
+        for key in keys.iter().rev() {
+            chain = Self::Nested(vec![((*key).to_string(), chain)]);
+        }
+        chain
+    }
+
+    /// Assigns `value` into this input at `keys`, as `parse_str` builds its arrays: a plain key
+    /// replaces whatever is there, `[]` appends to a list, nested keys build nested arrays and
+    /// replace a scalar or list in their way, and the last of repeated bracketed keys wins.
+    fn assign(&mut self, keys: Option<Vec<&str>>, value: String) {
+        match keys {
+            None => *self = Self::Text(value),
+            Some(keys) if keys.is_empty() => match self {
+                Self::List(items) => items.push(value),
+                _ => *self = Self::List(vec![value]),
+            },
+            Some(keys) => {
+                if !matches!(self, Self::Nested(_)) {
+                    *self = Self::Nested(Vec::new());
+                }
+                let Self::Nested(entries) = self else {
+                    unreachable!("just made it nested")
+                };
+                let (first, rest) = keys.split_first().expect("a nested key list is not empty");
+                match entries.iter_mut().find(|(entry, _)| entry == first) {
+                    // A deeper key list assigns into the child; the last of the key list
+                    // replaces the child with the leaf value.
+                    Some((_, entry)) if !rest.is_empty() => entry.assign(Some(rest.to_vec()), value),
+                    Some((_, entry)) => *entry = Self::Text(value),
+                    None => entries.push((first.to_string(), Self::nested(rest, value))),
+                }
+            }
+        }
+    }
+}
+
+fn assign_to(input: &mut RawInput, keys: Option<Vec<&str>>, value: String) {
+    input.assign(keys, value)
+}
+
+/// `TrimStrings` and `ConvertEmptyStringsToNull`, over nested arrays too.
 fn trimmed(inputs: Vec<(String, RawInput)>) -> HashMap<String, Input> {
-    inputs
-        .into_iter()
-        .map(|(key, value)| {
-            let input = match value {
-                RawInput::Text(value) => text(&value).map_or(Input::Null, Input::Text),
-                RawInput::List(items) => Input::List(items.iter().map(|item| text(item)).collect()),
-                RawInput::Nested => Input::Other,
-            };
-            (key, input)
-        })
-        .collect()
+    inputs.into_iter().map(|(key, value)| (key, input(value))).collect()
+}
+
+fn input(value: RawInput) -> Input {
+    match value {
+        RawInput::Text(value) => text(&value).map_or(Input::Null, Input::Text),
+        RawInput::List(items) => Input::List(items.iter().map(|item| text(item)).collect()),
+        RawInput::Nested(entries) => Input::Other(entries.into_iter().map(|(_, value)| input(value)).collect()),
+    }
 }
 
 /// A trimmed text, or `None` when it's empty.
@@ -185,7 +244,9 @@ fn json_input(value: Value) -> Input {
         Value::Array(items) if items.iter().all(|item| item.is_string() || item.is_null()) => {
             Input::List(items.iter().map(|item| item.as_str().and_then(text)).collect())
         }
-        _ => Input::Other,
+        // Any other array or object keeps its children as PHP's array has them.
+        Value::Object(object) => Input::Other(object.into_values().map(json_input).collect()),
+        Value::Array(items) => Input::Other(items.into_iter().map(json_input).collect()),
     }
 }
 
@@ -252,7 +313,10 @@ mod tests {
         assert_eq!(request.input("u"), Some(&Input::Null));
         assert_eq!(request.input("p"), Some(&Input::Null));
         assert_eq!(request.string("a_b"), Some("1"));
-        assert_eq!(request.input("nested"), Some(&Input::Other));
+        assert_eq!(
+            request.input("nested"),
+            Some(&Input::Other(vec![Input::Text("1".into())]))
+        );
     }
 
     #[test]

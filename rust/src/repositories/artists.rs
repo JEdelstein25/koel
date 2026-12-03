@@ -1,6 +1,8 @@
 //! `ArtistRepository`. The listing functions return artists with the viewer's context.
 
-use laravel::db::{self, Builder, col};
+use std::collections::BTreeMap;
+
+use laravel::db::{self, AnyRow, Builder, FromRow, col};
 use laravel::stream::BoxStream;
 
 use super::SEARCH_CANDIDATE_LIMIT;
@@ -122,6 +124,38 @@ pub async fn get_many(
     } else {
         artists
     })
+}
+
+/// How many albums each of `ids` has (`Artist::albums()`'s plain count, which `loadCount` makes),
+/// the way `getStarred2` and `search2` read `albumCount`.
+pub async fn get_album_counts(ids: &[String]) -> laravel::Result<BTreeMap<String, i64>> {
+    if ids.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+
+    let rows: Vec<AlbumCount> = db::table("albums")
+        .filter(col("albums.artist_id").is_in(ids.to_vec()))
+        .group_by(["albums.artist_id"])
+        .select(["albums.artist_id"])
+        .add_select([db::raw!("COUNT(*)").alias("album_count")])
+        .get()
+        .await?;
+
+    Ok(rows.into_iter().map(|row| (row.artist_id, row.album_count)).collect())
+}
+
+struct AlbumCount {
+    artist_id: String,
+    album_count: i64,
+}
+
+impl FromRow for AlbumCount {
+    fn from_row(row: &AnyRow) -> laravel::Result<Self> {
+        Ok(Self {
+            artist_id: row.try_get("artist_id")?,
+            album_count: row.try_get("album_count")?,
+        })
+    }
 }
 
 /// The viewer's favorite artists, in the order they arranged them.
