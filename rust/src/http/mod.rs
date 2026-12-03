@@ -5,6 +5,7 @@
 //! without a `data` key.
 
 pub mod auth;
+pub mod client_ip;
 pub mod errors;
 pub mod handlers;
 pub mod integrations;

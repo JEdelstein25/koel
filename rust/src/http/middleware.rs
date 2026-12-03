@@ -95,7 +95,7 @@ pub async fn embeds_enabled(request: Request, next: Next) -> laravel::Result<Res
 /// The proxies `TRUSTED_PROXIES` names, as the PHP app reads it: a comma-separated list of
 /// addresses and networks, `*` or `**` for every proxy, and `PRIVATE_SUBNETS` for private networks.
 /// Entries that aren't addresses or networks trust nothing, as in PHP.
-fn trusted_proxies(setting: &str) -> Vec<String> {
+pub(crate) fn trusted_proxies(setting: &str) -> Vec<String> {
     let mut proxies = Vec::new();
 
     for entry in setting.split(',').map(str::trim).filter(|entry| !entry.is_empty()) {

@@ -202,6 +202,26 @@ CASES = [
     Case("/demo/new-session", auth=None, name="demo/new-session/off", scrub=BOOST, env=NO_DEBUG),
     # `#[RequiresDemo]` lets an admin through, so outside demo mode the admin's token still gets a demo user.
     Case("/demo/new-session", auth="admin", name="demo/new-session/off/admin", env=NO_DEBUG, rows=USERS, write=True),
+    # The demo email hashes the client address as Symfony's getClientIp() spells it: the right-most untrusted
+    # X-Forwarded-For entry as written (the harness calls from 127.0.0.1, a trusted private address).
+    *[Case("/demo/new-session", auth=None, name=f"demo/new-session/forwarded/{label}", env=DEMO, rows=USERS,
+           write=True, headers={"X-Forwarded-For": forwarded})
+      for label, forwarded in [
+          ("ipv6-upper", "2001:DB8::1"),
+          ("ipv6-lower", "2001:db8::1"),
+          ("ipv6-uncompressed", "2001:0DB8:0000:0000:0000:0000:0000:0001"),
+          ("ipv6-zeros", "2001:db8:0:0:0:0:0:1"),
+          ("ipv4-mapped", "::FFFF:203.0.113.7"),
+          ("ipv6-bracketed-port", "[2001:DB8::1]:443"),
+          ("ipv4-port", "203.0.113.7:8080"),
+          ("chain", "2001:DB8::1, 198.51.100.9, 10.0.0.5"),
+          ("invalid-entries", "2001:DB8::1, garbage, fe80::1%eth0, 01.2.3.4"),
+          ("mapped-private-proxy", "2001:DB8::1, ::ffff:10.0.0.5"),
+          ("only-proxies", "10.0.0.5, FD00::1"),
+      ]],
+    # Laravel's TRUSTED_PROXIES=* trusts every address, so the first valid forwarded entry is the client.
+    Case("/demo/new-session", auth=None, name="demo/new-session/forwarded/trust-any", env={**DEMO, "TRUSTED_PROXIES": "*"},
+         rows=USERS, write=True, headers={"X-Forwarded-For": "garbage, 2001:DB8::1, 198.51.100.9"}),
     # A demo user made with a token goes into that user's organization (`getCurrentOrganization()`).
     Case("/demo/new-session", auth="carol", name="demo/new-session/other-organization", env=DEMO, rows=USERS,
          write=True),

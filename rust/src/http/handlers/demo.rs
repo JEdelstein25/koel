@@ -25,7 +25,7 @@ pub async fn new_session(request: Request) -> laravel::Result<Response> {
     let email = if crawler_detect::is_request_crawler(&request) {
         "demo@koel.dev".to_owned()
     } else {
-        demo_email(&request.ip().to_canonical().to_string())
+        demo_email(&crate::http::client_ip::php_client_ip(&request))
     };
 
     let user = match users::find_one_by_email(&email).await? {

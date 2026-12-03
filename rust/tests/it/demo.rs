@@ -164,3 +164,87 @@ fn detects_crawlers_like_php() {
         assert_eq!(app::services::crawler_detect::is_crawler(agent.as_bytes()), expected, "{agent}");
     }
 }
+
+/// The demo email of a request from `peer` forwarding `forwarded_for`.
+async fn forwarded_email(app: &Application, peer: [u8; 4], forwarded_for: &str) -> String {
+    let response = app
+        .get("/demo/new-session")
+        .header("user-agent", BROWSER)
+        .header("x-forwarded-for", forwarded_for)
+        .with_ip(peer)
+        .await;
+    response.assert_redirect();
+    response.session("demo_account").expect("a demo account")["email"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[laravel::test(app = demo)]
+async fn hashes_the_forwarded_address_as_php_spells_it(app: Application) -> laravel::Result<()> {
+    // Symfony's `getClientIp()` keeps the entry's text, so each spelling is its own client.
+    for (forwarded_for, client) in [
+        ("2001:DB8::1", "2001:DB8::1"),
+        ("2001:db8::1", "2001:db8::1"),
+        ("2001:0DB8:0000:0000:0000:0000:0000:0001", "2001:0DB8:0000:0000:0000:0000:0000:0001"),
+        ("2001:db8:0:0:0:0:0:1", "2001:db8:0:0:0:0:0:1"),
+        ("::FFFF:203.0.113.7", "::FFFF:203.0.113.7"),
+        ("[2001:DB8::1]:443", "2001:DB8::1"),
+        (" 203.0.113.7:8080 ", "203.0.113.7"),
+        // The right-most address that isn't a trusted (private) proxy, skipping invalid entries.
+        ("2001:DB8::1, 198.51.100.9, 10.0.0.5", "198.51.100.9"),
+        ("2001:DB8::1, garbage, fe80::1%eth0, 01.2.3.4", "2001:DB8::1"),
+        ("2001:DB8::1, ::ffff:10.0.0.5", "2001:DB8::1"),
+        // Only trusted proxies: the first of them.
+        ("10.0.0.5, FD00::1", "10.0.0.5"),
+    ] {
+        assert_eq!(forwarded_email(&app, [127, 0, 0, 1], forwarded_for).await, expected_email(client), "{forwarded_for}");
+    }
+
+    // An untrusted caller's header doesn't count.
+    assert_eq!(forwarded_email(&app, [203, 0, 113, 7], "2001:DB8::1").await, expected_email("203.0.113.7"));
+
+    Ok(())
+}
+
+fn demo_trusting_any_proxy() -> Application {
+    app::testing::configure().with_envs([("KOEL_DEMO", "true"), ("TRUSTED_PROXIES", "*")]).create()
+}
+
+#[laravel::test(app = demo_trusting_any_proxy)]
+async fn trusting_any_proxy_takes_the_first_forwarded_address(app: Application) -> laravel::Result<()> {
+    // Laravel's `*` trusts every address (0.0.0.0/0 and ::/0), so the first valid entry is the client.
+    assert_eq!(
+        forwarded_email(&app, [203, 0, 113, 7], "garbage, 2001:DB8::1, 198.51.100.9").await,
+        expected_email("2001:DB8::1")
+    );
+
+    Ok(())
+}
+
+#[test]
+fn reads_addresses_as_php_validates_them() {
+    // `filter_var($ip, FILTER_VALIDATE_IP)` in PHP 8.4.
+    for (address, valid) in [
+        ("2001:DB8::1", true),
+        ("2001:0DB8:0000:0000:0000:0000:0000:0001", true),
+        ("::FFFF:203.0.113.7", true),
+        ("::ffff:cb00:7107", true),
+        ("::", true),
+        ("1::2:3:4:5:6:7", true),
+        ("1:2:3:4:5:6:7::", true),
+        ("1:2:3:4:5:6:1.2.3.4", true),
+        ("::1.2.3.4", true),
+        ("2001:db8::01", true),
+        ("fe80::1%eth0", false),
+        ("01.2.3.4", false),
+        ("1.2.3.04", false),
+        ("1.2.3", false),
+        ("2001:db8::1:2:3:4:5:6", false),
+        ("2001:db8:::1", false),
+        ("00001::1", false),
+        ("256.1.1.1", false),
+    ] {
+        assert_eq!(address.parse::<std::net::IpAddr>().is_ok(), valid, "{address}");
+    }
+}
