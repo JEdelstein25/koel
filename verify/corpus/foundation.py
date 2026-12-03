@@ -158,6 +158,8 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               # #198: the media path and branding settings.
               "PUT api/settings/media-path", "PUT api/settings/branding",
               "GET api/me/library-statistics", "GET api/data", "GET api/browse/folders", "GET api/browse/songs",
+              # #158: listening statistics.
+              "GET api/me/listening-statistics",
               "GET api/songs/in-folder", "POST api/songs/by-folders", "POST api/songs/{song}/scrobble",
               "POST api/listenbrainz/token", "DELETE api/listenbrainz/token",
               # #215: album, artist and genre browsing.

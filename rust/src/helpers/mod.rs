@@ -29,6 +29,7 @@ pub mod query_string_parser;
 pub mod sort_title;
 pub mod synced_lyrics_converter;
 mod timezone_abbreviations;
+pub mod timezone_identifiers;
 mod title_case_table;
 
 pub use html_entities::html_entity_decode;

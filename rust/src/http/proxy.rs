@@ -87,6 +87,7 @@ const SERVED_BY_RUST: &[(&str, &[Method])] = &[
     ("/api/forgot-password", &[Method::POST]),
     ("/api/reset-password", &[Method::POST]),
     ("/api/me/library-statistics", &[Method::GET]),
+    ("/api/me/listening-statistics", &[Method::GET]),
     ("/api/data", &[Method::GET]),
     ("/api/browse/folders", &[Method::GET]),
     ("/api/browse/songs", &[Method::GET]),

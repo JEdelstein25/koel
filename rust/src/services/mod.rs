@@ -22,6 +22,7 @@ pub mod library_statistics_service;
 pub mod library_summary_service;
 pub mod license;
 pub mod listening_statistics_service;
+pub mod listening_streak_calculator;
 pub mod media_browser;
 pub mod network;
 pub mod organization_service;

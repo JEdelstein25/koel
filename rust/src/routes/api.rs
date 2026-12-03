@@ -7,9 +7,9 @@ use crate::http::auth::ApiToken;
 use crate::http::handlers::{
     ai_settings, albums, artist_events, artists, auth, broadcasting, demo, email_change, embed, equalizer_presets,
     favorites, genres, hidden_songs, initial_data, interactions, invitations, lastfm, library_statistics, licenses,
-    listenbrainz, media_browser, object_storage, passkeys, playlist_collaboration, playlist_folders, playlist_songs,
-    playlists, profile, queue, ratings, scrobble, settings, song_urls, song_waveform, songs, subsonic_api_key, themes,
-    two_factor, users, youtube,
+    listenbrainz, listening_statistics, media_browser, object_storage, passkeys, playlist_collaboration,
+    playlist_folders, playlist_songs, playlists, profile, queue, ratings, scrobble, settings, song_urls, song_waveform,
+    songs, subsonic_api_key, themes, two_factor, users, youtube,
 };
 use crate::http::middleware::{disabled_in_demo, embeds_enabled, embeds_throttle, requires_plus, strict_throttle};
 use crate::http::proxy::php_unless_song_uuid;
@@ -42,6 +42,7 @@ pub fn routes(route: &mut Router, config: &Config) {
         route.post("/listenbrainz/token", listenbrainz::store);
         route.delete("/listenbrainz/token", listenbrainz::destroy);
         route.get("/me/library-statistics", library_statistics::index);
+        route.get("/me/listening-statistics", listening_statistics::index);
         route.get("/data", initial_data::show);
         route.put("/settings/youtube", youtube::update_settings);
         route.post("/licenses/activate", licenses::activate);

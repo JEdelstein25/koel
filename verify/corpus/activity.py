@@ -1198,7 +1198,38 @@ CASES += [
     Case("/api/me/listening-statistics", query={"period": "decade"}, name="me/listening-statistics 422"),
     Case("/api/me/listening-statistics", query={"period": "week", "timezone": "Mars/Base"},
          name="me/listening-statistics bad timezone 422"),
+    Case("/api/me/listening-statistics", auth=None, name="me/listening-statistics guest 401"),
+    Case("/api/me/listening-statistics", query={"period": "month"}, auth="bob", write=True,
+         name="me/listening-statistics manager"),
+    Case("/api/me/listening-statistics", query={"period": "year", "timezone": "Pacific/Kiritimati"}, write=True,
+         name="me/listening-statistics year Pacific/Kiritimati"),
 ]
+# Odd input: Laravel trims and drops blanks, the last repeated key wins, `period` and `timezone` match exactly, and a
+# blank timezone passes `nullable` and then fails in Carbon (PHP's 500).
+for name, query in [
+    ("missing period", {}),
+    ("blank period", {"period": " "}),
+    ("period list", {"period[]": "week"}),
+    ("period map", {"period[a]": "week"}),
+    ("period in capitals", {"period": "WEEK"}),
+    ("padded period", {"period": " week "}),
+    ("repeated period", {"period": ["decade", "week"]}),
+    ("lowercase timezone", {"period": "week", "timezone": "utc"}),
+    ("timezone list", {"period": "week", "timezone[]": "UTC"}),
+    ("backward-compatible timezone", {"period": "week", "timezone": "US/Pacific"}),
+    ("Etc timezone", {"period": "week", "timezone": "Etc/GMT+5"}),
+    ("timezone group name", {"period": "week", "timezone": "all"}),
+    ("padded timezone", {"period": "week", "timezone": " Asia/Tokyo "}),
+    ("repeated timezone", {"period": "all", "timezone": ["Mars/Base", "Asia/Tokyo"]}),
+    ("bad period and timezone", {"period": "decade", "timezone": "Mars/Base"}),
+    ("blank timezone", {"period": "week", "timezone": ""}),
+    ("spaces timezone", {"period": "all", "timezone": "  "}),
+]:
+    CASES.append(Case("/api/me/listening-statistics", query=query, write=True, env=NO_DEBUG,
+                      name=f"me/listening-statistics odd/{name}"))
+for method in ("POST", "PUT", "DELETE"):
+    CASES.append(Case("/api/me/listening-statistics", method=method, json={}, env=NO_DEBUG,
+                      name=f"me/listening-statistics other methods/{method}"))
 
 # One smart playlist per rule model/operator pair of SmartPlaylistServiceTest (seeded in verify/seed.php).
 SMART_RULES = [

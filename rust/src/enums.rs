@@ -4,6 +4,8 @@ use std::borrow::Cow;
 
 use laravel::db::{AnyRow, Decode, Nullable, Value};
 use laravel::prelude::*;
+use laravel::time::ToSpan;
+use laravel::time::civil::{Date, DateTime};
 use serde::{Deserialize, Serialize};
 
 /// Whether a row of `songs` is a song or a podcast episode.
@@ -51,6 +53,63 @@ impl Placement {
             _ => None,
         }
     }
+}
+
+/// app/Enums/ListeningPeriod.php: the span listening statistics cover.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ListeningPeriod {
+    Week,
+    Month,
+    Year,
+    AllTime,
+}
+
+impl ListeningPeriod {
+    pub const ALL: [Self; 4] = [Self::Week, Self::Month, Self::Year, Self::AllTime];
+
+    /// `ListeningPeriod::tryFrom`.
+    pub fn from_value(value: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|period| period.value() == value)
+    }
+
+    pub fn value(self) -> &'static str {
+        match self {
+            Self::Week => "week",
+            Self::Month => "month",
+            Self::Year => "year",
+            Self::AllTime => "all",
+        }
+    }
+
+    /// `startsAt`: where the period begins, counted back from `now`, or `None` for all time.
+    pub fn starts_at(self, now: DateTime) -> Option<DateTime> {
+        match self {
+            Self::Week => now.checked_sub(7.days()).ok(),
+            Self::Month => now.checked_sub(30.days()).ok(),
+            Self::Year => Some(sub_years(now, 1)),
+            Self::AllTime => None,
+        }
+    }
+
+    /// `previousStartsAt`: where the period before this one begins.
+    pub fn previous_starts_at(self, now: DateTime) -> Option<DateTime> {
+        match self {
+            Self::Week => now.checked_sub(14.days()).ok(),
+            Self::Month => now.checked_sub(60.days()).ok(),
+            Self::Year => Some(sub_years(now, 2)),
+            Self::AllTime => None,
+        }
+    }
+}
+
+/// Carbon's `subYears`, which overflows: February 29 into a year without one is March 1.
+fn sub_years(time: DateTime, years: i16) -> DateTime {
+    let year = time.year() - years;
+    let date = Date::new(year, time.month(), time.day())
+        .or_else(|_| Date::new(year, 3, 1))
+        .expect("March 1 is a valid date");
+
+    date.to_datetime(time.time())
 }
 
 /// The outcome of scanning one file, stored in `scanned_files.type`.

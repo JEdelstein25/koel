@@ -3,13 +3,11 @@
 
 use laravel::cache;
 
-use crate::helpers::cache_key;
+use crate::enums::ListeningPeriod;
 use crate::models::{Favorite, User};
 use crate::repositories::themes;
+use crate::services::listening_statistics_service::{plays_changed_at_key, statistics_key};
 use crate::services::{playlist_service, theme_service};
-
-/// `ListeningPeriod`'s values, the last part of a listening-statistics cache key.
-const LISTENING_PERIODS: [&str; 4] = ["week", "month", "year", "all"];
 
 /// Deletes the user's playlists, favorites, themes and listening-statistics cache entries. User
 /// deletion calls it in its transaction before it deletes the `users` row; the row's foreign keys
@@ -29,14 +27,10 @@ pub async fn delete_personal_data_for_user(user: &User) -> laravel::Result<()> {
         theme_service::delete_theme(theme).await?;
     }
 
-    // The keys are built first: their `&dyn Display` parts aren't `Send`, and queued jobs (user
-    // deletion) need a `Send` future.
-    let plays_changed_at = cache_key(&[&"plays changed at", &user.id]);
-    cache::forget(&plays_changed_at).await?;
+    cache::forget(&plays_changed_at_key(user.id)).await?;
 
-    for period in LISTENING_PERIODS {
-        let statistics = cache_key(&[&"listening statistics", &user.id, &period]);
-        cache::forget(&statistics).await?;
+    for period in ListeningPeriod::ALL {
+        cache::forget(&statistics_key(user.id, period)).await?;
     }
 
     Ok(())
