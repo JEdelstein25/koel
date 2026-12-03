@@ -282,7 +282,7 @@ async fn write_account_models() -> laravel::Result<()> {
         user_agent: "Rust",
     })
     .await?;
-    audit.store_ip_address(Some("10.0.0.2".parse().unwrap())).await?;
+    audit.store_ip_address(Some("10.0.0.2")).await?;
 
     let reset_token = hash::make("reset-token").await?;
     create!(PasswordReset {
@@ -557,7 +557,7 @@ async fn insert_rows(rows: &Value) -> laravel::Result<()> {
             }
             db::table(table).insert(values).await?;
             if table == "audits" {
-                let ip_address = row["ip_address"].as_str().map(|ip| ip.parse().unwrap());
+                let ip_address = row["ip_address"].as_str();
                 let audit = Audit::find_or_fail(row["id"].as_i64().unwrap()).await?;
                 audit.store_ip_address(ip_address).await?;
             }

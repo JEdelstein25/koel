@@ -5,7 +5,7 @@ use std::net::IpAddr;
 
 use laravel::config::Config;
 use laravel::http::middleware::{HandleCors, SecurityHeaders, Throttle, TrustHosts};
-use laravel::http::{MiddlewareConfig, Next, Request, RequestId, Response, header, middleware};
+use laravel::http::{Middleware, MiddlewareConfig, Next, Request, RequestId, Response, header, middleware};
 
 use super::{auth, errors};
 use crate::config::koel::Koel;
@@ -68,14 +68,32 @@ pub fn configure(middleware: &mut MiddlewareConfig, config: &Config) {
 /// The limit PHP's routes name `throttle:10,1`: login, password resets, invitations, the demo's
 /// new session, and the AI prompt share one counter per client.
 #[must_use]
-pub fn strict_throttle() -> Throttle {
-    Throttle::per_minute(10)
+pub fn strict_throttle() -> ClientThrottle {
+    ClientThrottle(Throttle::per_minute(10))
 }
 
 /// The limit PHP's embed routes name `throttle:60,1,embeds`, counted apart from other routes.
 #[must_use]
-pub fn embeds_throttle() -> Throttle {
-    Throttle::per_minute(60).bucket("embeds")
+pub fn embeds_throttle() -> ClientThrottle {
+    ClientThrottle(Throttle::per_minute(60).bucket("embeds"))
+}
+
+/// A throttle that counts each client as `ThrottleRequests::resolveRequestSignature()` does: the
+/// bearer token's user (`$request->user()`, Sanctum's guard, whatever the token's abilities), else
+/// the address as PHP spells it ([`php_client_ip`](super::client_ip::php_client_ip)), not
+/// Laravel Rust's parsed one.
+#[derive(Clone)]
+pub struct ClientThrottle(Throttle);
+
+impl Middleware for ClientThrottle {
+    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        let client = match auth::token_user(&request, false).await? {
+            Some(found) => format!("user:{}", found.user.id),
+            None => format!("ip:{}", super::client_ip::php_client_ip(&request)),
+        };
+
+        self.0.clone().by(client).handle(request, next).await
+    }
 }
 
 /// PHP's `embeds.enabled` (`EnsureEmbedsEnabled`): with `EMBED_ENABLED` off, the embed routes

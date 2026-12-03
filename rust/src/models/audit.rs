@@ -1,5 +1,3 @@
-use std::net::IpAddr;
-
 use laravel::db::{self, Condition, Driver};
 use laravel::model::{Changes, Draft, Hooks, model};
 use laravel::time::civil::DateTime;
@@ -11,8 +9,8 @@ use crate::models::now;
 /// auditable model. `old_values` and `new_values` are JSON objects of the changed attributes, and
 /// `user_type` and `auditable_type` hold PHP class names or morph aliases.
 ///
-/// `ip_address` isn't a field: it's `inet` on PostgreSQL, which Laravel Rust can neither bind an
-/// `IpAddr` to nor decode one from, so [`Audit::ip_address`] and [`Audit::store_ip_address`] read
+/// `ip_address` isn't a field: it's `inet` on PostgreSQL, which Laravel Rust can neither bind text
+/// to nor decode, so [`Audit::ip_address`] and [`Audit::store_ip_address`] read
 /// and write it with SQL that converts it there.
 #[model(hooks)]
 pub struct Audit {
@@ -45,8 +43,8 @@ impl Audit {
         Audit::created.lt(cutoff)
     }
 
-    /// The address the change came from.
-    pub async fn ip_address(&self) -> laravel::Result<Option<IpAddr>> {
+    /// The address the change came from, as stored (PostgreSQL's `inet` normalizes its spelling).
+    pub async fn ip_address(&self) -> laravel::Result<Option<String>> {
         let id = self.id;
         let text = match db::default_connection()?.driver() {
             Driver::Postgres => {
@@ -61,13 +59,13 @@ impl Audit {
             }
         };
 
-        Ok(text.and_then(|text| text.parse().ok()))
+        Ok(text)
     }
 
-    /// Stores the address the change came from.
-    pub async fn store_ip_address(&self, ip_address: Option<IpAddr>) -> laravel::Result<()> {
+    /// Stores the address the change came from, spelled as PHP's `Request::ip()` spells it.
+    pub async fn store_ip_address(&self, ip_address: Option<&str>) -> laravel::Result<()> {
         let id = self.id;
-        let text = ip_address.map(|ip| ip.to_string());
+        let text = ip_address.map(str::to_owned);
         match db::default_connection()?.driver() {
             Driver::Postgres => {
                 db::query!("UPDATE audits SET ip_address = CAST({text} AS inet) WHERE id = {id}")

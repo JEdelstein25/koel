@@ -26,8 +26,8 @@ pub async fn index(
     }
     user.authorize(ArtistPolicy::access, &artist).await?;
 
-    // `$request->getClientIp()`, through the trusted proxies (`TRUSTED_PROXIES`).
-    let ip = request.ip().to_canonical().to_string();
+    // `$request->getClientIp()`, as PHP spells it: the IPinfo URL and the cache key use the text.
+    let ip = crate::http::client_ip::php_client_ip(&request);
     let result = ticketmaster::search_events_for_artist(&artist, &ip).await?;
     let events: Value = result.events.iter().map(|event| event.resource()).collect();
 

@@ -252,6 +252,16 @@ CASES = [
          rows={**SETTINGS, "songs": [], "folders": []}),
     Case("/api/settings/media-path", method="PUT", json={"path": "{{media_path}}//subdir/"},
          name="media-path/subdir", rows={**SETTINGS, "songs": [], "folders": []}),
+    # The audit row records the client address as Symfony's getClientIp() spells it (PostgreSQL's inet column
+    # normalizes it on both sides; MariaDB and SQLite keep the text).
+    *[Case("/api/settings/media-path", method="PUT", json={"path": "{{media_path}}//subdir/"},
+           name=f"media-path/audit-ip/{label}", rows=SETTINGS, headers={"X-Forwarded-For": forwarded})
+      for label, forwarded in [
+          ("ipv6-upper", "2001:DB8::1"),
+          ("ipv6-uncompressed", "2001:0DB8:0000:0000:0000:0000:0000:0001"),
+          ("ipv4-mapped", "::FFFF:203.0.113.7"),
+          ("chain", "[2001:DB8::2]:443, 198.51.100.9, FD00::1"),
+      ]],
     # A file without a song row becomes a new public song of the admin, with getID3's length (#244); the new UUID
     # is scrubbed.
     Case("/api/settings/media-path", method="PUT", json={"path": "{{media_path}}/subdir//"}, name="media-path/new-song",

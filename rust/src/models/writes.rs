@@ -12,7 +12,6 @@
 
 use std::collections::HashMap;
 use std::future::Future;
-use std::net::IpAddr;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use laravel::db::{self, Value};
@@ -328,7 +327,8 @@ fn set_value(column: &str) -> Option<serde_json::Value> {
 pub struct AuditedRequest {
     /// `Request::fullUrl()`.
     pub url: String,
-    pub ip_address: IpAddr,
+    /// `Request::ip()`, as PHP spells it ([`php_client_ip`](crate::http::client_ip::php_client_ip)).
+    pub ip_address: String,
     /// The `User-Agent` header, or empty.
     pub user_agent: String,
 }
@@ -337,7 +337,7 @@ impl AuditedRequest {
     pub fn of(request: &Request) -> Self {
         Self {
             url: php_full_url(request),
-            ip_address: request.ip(),
+            ip_address: crate::http::client_ip::php_client_ip(request),
             user_agent: request.header("user-agent").unwrap_or_default().to_owned(),
         }
     }
@@ -394,7 +394,7 @@ async fn audit<M: Written>(
     })
     .await?;
 
-    audit.store_ip_address(Some(request.ip_address)).await
+    audit.store_ip_address(Some(&request.ip_address)).await
 }
 
 /// Whether PHP audits `column`: every column but the timestamps (Eloquent's `created_at` and

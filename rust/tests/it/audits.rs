@@ -274,3 +274,25 @@ async fn an_album_renamed_in_a_request_is_audited_as_php_audits_it(_app: Applica
 
     Ok(())
 }
+
+#[laravel::test(app = testing)]
+async fn audits_record_the_forwarded_address_as_php_spells_it(app: Application) -> laravel::Result<()> {
+    app.post("/api/test/users")
+        .header("x-forwarded-for", "2001:0DB8::1, 10.0.0.5")
+        .with_ip([127, 0, 0, 1])
+        .await
+        .assert_ok();
+
+    // PHP's `Request::ip()` keeps the entry's text; PostgreSQL's `inet` column normalizes it.
+    let expected = match laravel::db::default_connection()?.driver() {
+        laravel::db::Driver::Postgres => "2001:db8::1",
+        _ => "2001:0DB8::1",
+    };
+    let audits = audits().await?;
+    assert_eq!(audits.len(), 2);
+    for audit in audits {
+        assert_eq!(audit.ip_address().await?.as_deref(), Some(expected));
+    }
+
+    Ok(())
+}
