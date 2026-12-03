@@ -54,6 +54,22 @@ pub async fn index(request: Request) -> laravel::Result<Response> {
     render_index(token).await
 }
 
+/// PHP's fallback route (routes/web.base.php), for a `GET` of a path no route serves
+/// (`proxy::php_unless_fallback` sends the others to PHP): with clean URLs, the app, as `GET /`
+/// renders it (the demo index in demo mode); otherwise `abort(404)`.
+pub async fn fallback(request: Request) -> laravel::Result<Response> {
+    let config = laravel::config();
+    let koel = config.section::<Koel>();
+
+    if !koel.clean_urls_enabled {
+        crate::http::errors::abort(&request, 404)
+    } else if koel.demo {
+        super::demo::index(request).await
+    } else {
+        index(request).await
+    }
+}
+
 /// Renders index.blade.php with one of its optional globals, for `GET /` and the routes that
 /// render the same view (the demo index, a sign-in that ends on the app).
 pub async fn render_index(global: IndexGlobal) -> laravel::Result<Response> {

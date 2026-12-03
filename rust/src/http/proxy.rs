@@ -1,6 +1,6 @@
-//! The front door: every request Rust has no route for goes to the PHP app (`KOEL_LEGACY_URL`),
-//! so the Vue app and Subsonic clients keep one origin while sections move routes over. A section
-//! takes a route over by registering it; nothing here changes.
+//! The front door: PHP (`KOEL_LEGACY_URL`) still serves routes not yet registered in Rust and its
+//! public files. Other web paths reach Rust's clean-URL fallback. Both keep one origin for the
+//! Vue app and Subsonic clients while sections move routes over.
 //!
 //! The request reaches PHP as the client sent it: the raw path and query string (Subsonic clients
 //! repeat keys, which PHP reads from the raw `QUERY_STRING`), the method, every header including
@@ -19,11 +19,15 @@ use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::TokioExecutor;
 use laravel::config::Config;
+use laravel::cookie::EncryptCookies;
 use laravel::http::middleware::{LimitBody, LimitUploads, Timeout};
 use laravel::http::{Method, Next, Request, Response, StatusCode, header, middleware};
 use laravel::routing::Router;
+use laravel::session::StartSession;
 
 use crate::config::koel::Koel;
+use crate::http::handlers::app_shell;
+use crate::http::middleware::add_request_context;
 
 static CLIENT: LazyLock<Client<HttpConnector, Body>> =
     LazyLock::new(|| Client::builder(TokioExecutor::new()).build_http());
@@ -231,7 +235,57 @@ pub fn routes(route: &mut Router, config: &Config) {
         let others: Vec<Method> = METHODS.into_iter().filter(|method| !served.contains(method)).collect();
         route.on(&others, path, proxy).middleware(limits());
     }
-    route.fallback(proxy).middleware(limits());
+
+    // PHP's fallback route, for the paths no route of either backend serves; the rest go to PHP.
+    let fallback = route
+        .fallback(app_shell::fallback)
+        .middleware(limits())
+        .middleware(php_unless_fallback)
+        .middleware(add_request_context);
+    if config.section::<Koel>().demo {
+        // The demo index reads the account the new session flashed, from Rust's own session.
+        fallback.middleware(EncryptCookies::default()).middleware(StartSession);
+    }
+}
+
+/// The web routes PHP still serves (routes/web.base.php and the packages' routes) that a `GET`
+/// no Rust route matched may be for, so they reach PHP before the fallback: exact paths, then
+/// path prefixes.
+const PHP_WEB_PATHS: &[&str] = &["/broadcasting/auth", "/sanctum/csrf-cookie", "/log-viewer"];
+// PHP's storage link may point somewhere other than Rust's public directory.
+const PHP_WEB_PREFIXES: &[&str] = &["/radio/stream/", "/log-viewer/", "/storage/"];
+
+/// Sends a request to PHP unless PHP would answer it with its fallback route (routes/web.base.php):
+/// a `GET` or `HEAD` that no route of PHP's matches and no file of `public` (which PHP's server and
+/// a deployment's web server serve first) is at. API paths always go to PHP, which still serves
+/// most of them, and so do Subsonic paths without clean URLs, since PHP answers their `404` as a
+/// Subsonic error. A path PHP would read differently from the router here (encoded or doubled
+/// slashes, dot segments, a trailing slash, which PHP's router trims) goes to PHP too, which
+/// answers it as before.
+#[middleware]
+pub async fn php_unless_fallback(request: Request, next: Next) -> Response {
+    if reaches_php_fallback(&request) {
+        next.run(request).await
+    } else {
+        proxy(request.into_http()).await
+    }
+}
+
+fn reaches_php_fallback(request: &Request) -> bool {
+    let path = request.path();
+
+    matches!(*request.method(), Method::GET | Method::HEAD)
+        && !path.contains(['%', '+'])
+        && !path.contains("//")
+        && !path.contains("/.")
+        && !(path.len() > 1 && path.ends_with('/'))
+        && !path.starts_with("/api/")
+        && (laravel::config().section::<Koel>().clean_urls_enabled || !path.starts_with("/rest/"))
+        && !PHP_WEB_PATHS.contains(&path)
+        && !PHP_WEB_PREFIXES.iter().any(|prefix| path.starts_with(prefix))
+        && !crate::helpers::public_path()
+            .join(path.trim_start_matches('/'))
+            .exists()
 }
 
 /// PHP enforces its own body, upload and time limits; a stream may run for as long as the song...

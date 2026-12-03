@@ -17,7 +17,7 @@ import json
 import re
 from typing import Callable
 
-from parity import Case, Response
+from parity import Case, Response, RUST_FRAMEWORK_HEADERS
 
 # Error cases run as in production: PHP's debug mode adds the exception and its trace to a JSON error.
 NO_DEBUG = {"APP_DEBUG": "false"}
@@ -179,7 +179,18 @@ CASES = [
     page("/", "index/clean-urls", env=CLEAN_URLS, require=["clean_urls"]),
     page("/home", "fallback/clean-urls", env=CLEAN_URLS),
     page("/playlists/some/deep/path", "fallback/clean-urls/deep", env=CLEAN_URLS),
+    page("/api", "fallback/clean-urls/api-root", env=CLEAN_URLS),
     Case("/api/nope", name="fallback/clean-urls/api", env={**CLEAN_URLS, **NO_DEBUG}),
+    Case("/albums/123", auth=None, method="HEAD", name="fallback/clean-urls/head", env=CLEAN_URLS,
+         compare="exact", ignore_headers=RUST_FRAMEWORK_HEADERS),
+    page("/albums/123", "fallback/clean-urls/proxy-auth", plus=True, env={**CLEAN_URLS, **PROXY_AUTH},
+         write=True, mask=AUTH_TOKEN, require=AUTH_TOKEN, headers={"remote-user": "{{user.alice.email}}"}),
+    Case("/albums/123", auth=None, name="fallback/clean-urls/demo/new-visitor",
+         env={**CLEAN_URLS, **DEMO}, expect=302),
+    Case("/albums/123", auth=None, name="fallback/clean-urls/demo/account", env={**CLEAN_URLS, **DEMO},
+         write=True, compare="status", headers=CRAWLER,
+         steps=[Case("/demo/new-session", auth=None, headers=CRAWLER, expect=302)],
+         check=both(koel_page(), demo_account("demo@koel.dev"))),
     Case("/home", auth=None, name="fallback/off", scrub=BOOST, env=NO_DEBUG),
     Case("/home", auth=None, name="fallback/off/json", headers={"Accept": "application/json"}, env=NO_DEBUG),
 

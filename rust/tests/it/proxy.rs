@@ -133,6 +133,63 @@ async fn php_keeps_its_paths_and_methods_beside_the_song_routes() {
     }
 }
 
+/// Turning clean URLs on must not turn PHP's remaining endpoints or static files into app pages.
+#[tokio::test]
+async fn clean_urls_leave_php_endpoints_and_files_on_the_proxy() {
+    for (method, path) in [
+        ("GET", "/api/not-a-thing"),
+        ("GET", "/radio/stream/1"),
+        ("GET", "/broadcasting/auth"),
+        ("GET", "/sanctum/csrf-cookie"),
+        ("GET", "/log-viewer"),
+        ("GET", "/log-viewer/api/files"),
+        ("GET", "/storage/images/cover.avif"),
+        ("GET", "/img/favicon.ico"),
+        ("GET", "/home/"),
+        ("GET", "/re%6Dote"),
+        ("GET", "/a//b"),
+        ("GET", "/a/../remote"),
+        ("POST", "/home"),
+        ("DELETE", "/albums/1"),
+    ] {
+        let (url, received) = legacy("HTTP/1.1 404 Not Found\r\nContent-Length: 3\r\n\r\nphp").await;
+        let app = app::testing::configure()
+            .with_env("CLEAN_URLS_ENABLED", "true")
+            .with_env("KOEL_DEMO", "true")
+            .with_env("KOEL_LEGACY_URL", &url)
+            .create();
+
+        // The demo session middleware must not decrypt PHP's cookies or add its own to a proxy response.
+        let response = app
+            .request(method.parse().unwrap(), path)
+            .header("cookie", "php_session=opaque%3Bvalue")
+            .await;
+
+        response.assert_status(404);
+        response.assert_header_missing("set-cookie");
+        assert_eq!(response.text(), "php", "{method} {path}");
+        let request = String::from_utf8(received.await.unwrap()).unwrap();
+        assert!(request.starts_with(&format!("{method} {path} HTTP/1.1")), "{request}");
+        assert!(request.contains("cookie: php_session=opaque%3Bvalue\r\n"), "{request}");
+    }
+}
+
+#[tokio::test]
+async fn subsonic_fallback_errors_stay_on_php_without_clean_urls() {
+    let (url, received) = legacy("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nphp").await;
+    let app = app::testing::configure()
+        .with_env("CLEAN_URLS_ENABLED", "false")
+        .with_env("KOEL_LEGACY_URL", &url)
+        .create();
+
+    assert_eq!(app.get("/rest/a/b").await.text(), "php");
+    assert!(
+        String::from_utf8(received.await.unwrap())
+            .unwrap()
+            .starts_with("GET /rest/a/b HTTP/1.1")
+    );
+}
+
 #[tokio::test]
 async fn php_being_down_is_a_bad_gateway() {
     // Nothing listens on port 9 (discard) here...

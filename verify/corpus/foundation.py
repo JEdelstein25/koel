@@ -24,7 +24,9 @@ CASES = [
     # Rust serves GET api/me (#174), so --strict leaves out the headers only the frameworks differ in.
     Case("/api/me", auth=None, name="guest gets 401", ignore_headers=RUST_FRAMEWORK_HEADERS),
     Case("/api/does-not-exist", name="unknown api route 404"),
-    Case("/does-not-exist", auth=None, name="unknown web route 404"),
+    # Rust's fallback answers unknown web paths (#204): koel's 404 page, without the frameworks' headers.
+    Case("/does-not-exist", auth=None, name="unknown web route 404", scrub=[BOOST_HEAD],
+         ignore_headers=RUST_FRAMEWORK_HEADERS),
     # Rust serves GET api/songs/{song} (#214); its 404 runs as in production, without PHP's debug trace.
     Case("/api/songs/00000000-0000-0000-0000-000000000000", name="unknown model 404",
          env={"APP_DEBUG": "false"}, ignore_headers=RUST_FRAMEWORK_HEADERS),
@@ -68,7 +70,8 @@ CASES += [
          name="dropbox/authorize/head"),
     Case("/dropbox/authorize/foo", method="POST", auth=None, env=NO_DEBUG, compare="exact",
          scrub=[BOOST_LOGGER], name="dropbox/authorize/post (PHP's 405)"),
-    Case("/dropbox/authorize", auth=None, compare="exact", scrub=[BOOST_LOGGER], name="dropbox/authorize/no key"),
+    Case("/dropbox/authorize", auth=None, compare="exact", scrub=[BOOST_HEAD], ignore_headers=RUST_FRAMEWORK_HEADERS,
+         name="dropbox/authorize/no key"),
 ]
 
 # Every legacy route, as the seeded admin and as a guest. Route parameters take a seeded model where one

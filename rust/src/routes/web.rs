@@ -11,8 +11,8 @@ use crate::http::handlers::{app_shell, demo, download, dropbox, embed, itunes, l
 use crate::http::middleware::{add_request_context, embeds_throttle, requires_demo, requires_plus, strict_throttle};
 use crate::http::proxy::php_if_encoded_slash;
 
-/// The web routes Rust serves. Every other request goes to PHP through the front door
-/// (`app::http::proxy`), so register a route here only once it answers like PHP's.
+/// The web routes Rust serves. The front door (`app::http::proxy`) sends remaining PHP routes
+/// to PHP before the clean-URL fallback; register a route here only once it answers like PHP's.
 ///
 /// These routes don't run Laravel Rust's `web` group: its session and CSRF cookies aren't PHP's,
 /// and would replace the session cookie PHP's pages use. Only the SSO routes start a session, for
@@ -20,7 +20,6 @@ use crate::http::proxy::php_if_encoded_slash;
 /// (`config::session`), so the browser keeps PHP's.
 pub fn routes(route: &mut Router, config: &Config) {
     route.middleware(add_request_context).group(|route| {
-        // The clean-URL fallback that renders the app for other paths stays PHP's for now.
         if config.section::<Koel>().demo {
             // The demo index reads the account the new session flashed, from Rust's own session.
             route
