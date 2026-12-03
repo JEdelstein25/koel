@@ -4,6 +4,8 @@
 //! PHP binds the route's model (404), then validates `RateRequest` (422), then authorizes `access`
 //! (403), so the handlers take the request and do the same in that order.
 
+use super::podcasts::refuse_unless_enabled;
+use super::viewing;
 use laravel::http::{Request, Response};
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
@@ -12,10 +14,10 @@ use serde_json::Value;
 use crate::helpers::php;
 use crate::http::errors::route_model_not_found;
 use crate::http::resources::{self, ResourceContext};
-use crate::models::{Album, Artist, Song, UlidKey, User, UuidKey};
-use crate::policies::{AlbumPolicy, ArtistPolicy, SongPolicy};
+use crate::models::{Album, Artist, Podcast, Song, UlidKey, User, UuidKey};
+use crate::policies::{AlbumPolicy, ArtistPolicy, PodcastPolicy, SongPolicy};
 use crate::queries::Viewer;
-use crate::repositories::{albums, artists, songs};
+use crate::repositories::{albums, artists, podcasts, songs};
 use crate::services::{license, rating_service};
 
 /// `RateRequest`, whose rules [`rating`] checks the way PHP does: `required`, then
@@ -140,4 +142,36 @@ pub async fn artist(
     let row = artists::get_one(&id, &Viewer::new(&user, edition).await?).await?;
     let context = ResourceContext::for_user(&user, edition).await?;
     Ok(crate::http::php_json(&resources::artist(&row, &context)))
+}
+
+/// `PUT api/podcasts/{podcast}/rating` (the podcast a UUID, see
+/// `app::http::proxy::php_unless_podcast_uuid`): behind `podcasts.enabled`, which runs after the
+/// podcast's binding as PHP's middleware order does.
+pub async fn podcast(
+    Authenticated(user): Authenticated<User>,
+    Params(id): Params<String>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let Some(podcast) = Podcast::find(UuidKey::new(id.clone())).await? else {
+        return route_model_not_found(&request, "Podcast", &id);
+    };
+    if let Some(refused) = refuse_unless_enabled(&request) {
+        return refused;
+    }
+    let rating = rating(&request).await?;
+    // Only subscribers rate; admins answer as every other user does.
+    user.authorize(PodcastPolicy::access, &podcast).await?;
+
+    rating_service::set_rating(&podcast, &user, rating).await?;
+
+    let (viewer, _) = viewing(&user).await?;
+    let row = podcasts::get_one(&id, &viewer).await?;
+    // PHP's resource reads the pivot from `subscribers->sole()`; `access` authorized a subscriber,
+    // so the user's subscription is there.
+    let subscription = row
+        .subscription
+        .as_ref()
+        .expect("the authorized subscriber's subscription");
+
+    Ok(crate::http::php_json(&resources::podcast(&row.podcast, subscription)))
 }

@@ -142,19 +142,27 @@ CASES = [
     subscribe(f"https://podcasts.apple.com/us/podcast/parity/id{ITUNES_FAILING_ID}", "apple podcasts lookup fails",
               env={**ITUNES_ENV, "APP_DEBUG": "false"}),
 
-    # Rating
-    podcast_write(f"{PODCAST}/rating", method="PUT", json={"rating": 4}, name="rate"),
-    podcast_write(f"{PODCAST}/rating", method="PUT", json={"rating": 0}, name="rate/zero"),
-    podcast_write(f"{PODCAST}/rating", method="PUT", json={"rating": "5"}, name="rate/numeric text"),
-    podcast_write(f"{PODCAST}/rating", method="PUT", json={"rating": 6}, name="rate/too high"),
-    podcast_write(f"{PODCAST}/rating", method="PUT", json={"rating": 2.5}, name="rate/not an integer"),
-    podcast_write(f"{PODCAST}/rating", method="PUT", json={}, name="rate/missing"),
-    podcast_write(f"{PODCAST}/rating", method="PUT", json={"rating": 3}, auth="alice", name="rate as alice"),
+    # Rating. Rust serves the route (#93), so --strict leaves out the headers only the frameworks differ in.
+    podcast_write(f"{PODCAST}/rating", method="PUT", json={"rating": 4}, name="rate",
+                  ignore_headers=RUST_FRAMEWORK_HEADERS),
+    podcast_write(f"{PODCAST}/rating", method="PUT", json={"rating": 0}, name="rate/zero",
+                  ignore_headers=RUST_FRAMEWORK_HEADERS),
+    podcast_write(f"{PODCAST}/rating", method="PUT", json={"rating": "5"}, name="rate/numeric text",
+                  ignore_headers=RUST_FRAMEWORK_HEADERS),
+    podcast_write(f"{PODCAST}/rating", method="PUT", json={"rating": 6}, name="rate/too high",
+                  ignore_headers=RUST_FRAMEWORK_HEADERS),
+    podcast_write(f"{PODCAST}/rating", method="PUT", json={"rating": 2.5}, name="rate/not an integer",
+                  ignore_headers=RUST_FRAMEWORK_HEADERS),
+    podcast_write(f"{PODCAST}/rating", method="PUT", json={}, name="rate/missing",
+                  ignore_headers=RUST_FRAMEWORK_HEADERS),
+    podcast_write(f"{PODCAST}/rating", method="PUT", json={"rating": 3}, auth="alice", name="rate as alice",
+                  env=NO_DEBUG, ignore_headers=RUST_FRAMEWORK_HEADERS),
     podcast_write(f"{PODCAST}/rating", method="PUT", json={"rating": 3}, auth="carol",
-                  name="rate as another organization"),
+                  name="rate as another organization", env=NO_DEBUG, ignore_headers=RUST_FRAMEWORK_HEADERS),
     podcast_write("/api/podcasts/{{podcast.unsubscribed}}/rating", method="PUT", json={"rating": 3},
-                  name="rate an unsubscribed podcast"),
-    podcast_write(f"{PODCAST}/rating", method="PUT", json={"rating": 3}, auth=None, name="rate as a guest"),
+                  name="rate an unsubscribed podcast", env=NO_DEBUG, ignore_headers=RUST_FRAMEWORK_HEADERS),
+    podcast_write(f"{PODCAST}/rating", method="PUT", json={"rating": 3}, auth=None, name="rate as a guest",
+                  ignore_headers=RUST_FRAMEWORK_HEADERS),
 
     # Unsubscribing. When the last subscriber leaves, PHP deletes the podcast and then answers 404: its
     # DeletePodcastIfNoSubscribers listener is registered twice (EventServiceProvider and event discovery), and the
@@ -385,6 +393,8 @@ CASES = [
          name="disabled/subscribe"),
     Case(PODCAST, env=OFF_NO_DEBUG, name="disabled/podcast"),
     Case(PODCAST, env=OFF_NO_DEBUG, headers={"Accept": "text/html"}, name="disabled/podcast as a browser"),
+    podcast_write(f"{PODCAST}/rating", method="PUT", json={"rating": 3}, env=OFF_NO_DEBUG, name="disabled/rate",
+                  ignore_headers=RUST_FRAMEWORK_HEADERS),
     # PHP binds the podcast before `podcasts.enabled` runs.
     Case("/api/podcasts/00000000-0000-0000-0000-000000000000", env=OFF_NO_DEBUG, name="disabled/unknown podcast"),
     Case(f"{PODCAST}/subscriptions", method="DELETE", env={**OFF_NO_DEBUG, "QUEUE_CONNECTION": "sync"},

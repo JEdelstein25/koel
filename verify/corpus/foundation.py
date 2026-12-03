@@ -186,6 +186,8 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               # #92: podcasts.
               "GET api/podcasts", "POST api/podcasts", "GET api/podcasts/{podcast}",
               "GET api/podcasts/{podcast}/episodes", "DELETE api/podcasts/{podcast}/subscriptions",
+              # #93: podcast ratings.
+              "PUT api/podcasts/{podcast}/rating",
               "GET api/genres", "GET api/genres/{genre}", "GET api/genres/{genre?}/songs",
               "GET api/genres/{genre?}/songs/queue",
               "PUT api/songs/{song}/rating", "PUT api/albums/{album}/rating", "PUT api/artists/{artist}/rating",

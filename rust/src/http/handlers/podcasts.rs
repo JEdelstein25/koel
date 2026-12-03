@@ -23,7 +23,7 @@ use crate::rules::{IsUrl, SafeUrl};
 use crate::services::podcast_service::{self, PodcastError};
 
 /// `EnsurePodcastsEnabled`: a plain 404 (koel's 404 page for a browser) when podcasts are off.
-fn refuse_unless_enabled(request: &Request) -> Option<laravel::Result<Response>> {
+pub(super) fn refuse_unless_enabled(request: &Request) -> Option<laravel::Result<Response>> {
     (!laravel::config().section::<Koel>().podcasts_enabled).then(|| errors::abort(request, 404))
 }
 

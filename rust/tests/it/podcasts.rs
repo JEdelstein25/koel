@@ -1,21 +1,21 @@
 //! The podcast REST API: ports of tests/Feature/PodcastEpisodeTest.php, EpisodeTest.php,
-//! AddPodcastFromApplePodcastsTest.php, the podcast half of DisableablePodcastsAndRadioTest.php
-//! and KoelPlus/GuestTest's podcast case, plus PodcastController's and
-//! UnsubscribeFromPodcastController's answers, against faked feeds and a resolver that answers
-//! every host with a public address.
+//! RatePodcastTest.php, AddPodcastFromApplePodcastsTest.php, the podcast half of
+//! DisableablePodcastsAndRadioTest.php and KoelPlus/GuestTest's podcast case, plus
+//! PodcastController's and UnsubscribeFromPodcastController's answers, against faked feeds and a
+//! resolver that answers every host with a public address.
 
 use std::net::IpAddr;
 use std::path::Path;
 
-use app::models::{Podcast, PodcastUser, Song, User};
+use app::models::{Podcast, PodcastUser, Rating, RateableType, Song, User};
 use app::services::network::{Lookup, Network, Resolver};
 use app::services::token_manager;
-use laravel::db::values;
+use laravel::db::{col, values};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-use serde_json::json;
+use serde_json::{Value, json};
 
 const FEED_URL: &str = "https://example.com/feed.xml";
 
@@ -321,6 +321,126 @@ async fn unsubscribes_from_a_podcast(app: Application) -> laravel::Result<()> {
         .assert_json_path("message", "No query results for model [App\\Models\\Podcast].");
     assert!(Podcast::find(podcast.id.clone()).await?.is_none());
     assert!(!PodcastUser::query().exists().await?);
+
+    Ok(())
+}
+
+// tests/Feature/RatePodcastTest.php
+
+async fn rate(app: &Application, path: String, body: Value, user: &User) -> laravel::Result<TestResponse> {
+    Ok(app.put(path).token(token(user).await?).json(body).await)
+}
+
+/// The podcast's ratings, or one user's.
+async fn ratings_of(user: Option<&User>, podcast: &Podcast) -> laravel::Result<Vec<Rating>> {
+    Rating::query()
+        .filter(col("rateable_id").eq(podcast.id.as_str()))
+        .filter(col("rateable_type").eq(RateableType::Podcast))
+        .filter(user.map(|user| col("user_id").eq(user.id)))
+        .get()
+        .await
+}
+
+#[laravel::test]
+async fn rates_a_podcast(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let podcast = subscribed_podcast(&user).await?;
+
+    rate(&app, format!("/api/podcasts/{}/rating", podcast.id), json!({ "rating": 4 }), &user)
+        .await?
+        .assert_ok()
+        .assert_json_path("id", podcast.id.as_str())
+        .assert_json_path("rating", 4);
+
+    let [stored] = ratings_of(Some(&user), &podcast).await?.try_into().unwrap();
+    assert_eq!((stored.user_id, stored.rating), (user.id, 4));
+    assert!(stored.created.is_some() && stored.updated.is_some());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn updates_an_existing_rating(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let podcast = subscribed_podcast(&user).await?;
+    let path = format!("/api/podcasts/{}/rating", podcast.id);
+
+    rate(&app, path.clone(), json!({ "rating": 2 }), &user).await?.assert_ok();
+    rate(&app, path, json!({ "rating": 5 }), &user)
+        .await?
+        .assert_ok()
+        .assert_json_path("rating", 5);
+    assert_eq!(ratings_of(Some(&user), &podcast).await?.len(), 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn rating_zero_clears_the_existing_rating(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let podcast = subscribed_podcast(&user).await?;
+    let path = format!("/api/podcasts/{}/rating", podcast.id);
+
+    rate(&app, path.clone(), json!({ "rating": 3 }), &user).await?.assert_ok();
+    rate(&app, path, json!({ "rating": 0 }), &user)
+        .await?
+        .assert_ok()
+        .assert_json_path("rating", 0);
+    assert!(ratings_of(None, &podcast).await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_rating_persists_scoped_to_the_user(app: Application) -> laravel::Result<()> {
+    let alice = User::factory().create().await?;
+    let bob = User::factory().create().await?;
+    let podcast = subscribed_podcast(&alice).await?;
+    create!(Rating::factory() {
+        user: &bob,
+        rateable_id: podcast.id.to_string(),
+        rateable_type: RateableType::Podcast,
+        rating: 1,
+    })
+    .await?;
+
+    rate(&app, format!("/api/podcasts/{}/rating", podcast.id), json!({ "rating": 5 }), &alice)
+        .await?
+        .assert_ok()
+        .assert_json_path("rating", 5);
+
+    assert_eq!(ratings_of(Some(&alice), &podcast).await?.first().unwrap().rating, 5);
+    assert_eq!(ratings_of(Some(&bob), &podcast).await?.first().unwrap().rating, 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn rejects_rating_a_podcast_the_user_is_not_subscribed_to(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let podcast = Podcast::factory().create().await?;
+
+    rate(&app, format!("/api/podcasts/{}/rating", podcast.id), json!({ "rating": 4 }), &user)
+        .await?
+        .assert_forbidden();
+    assert!(ratings_of(None, &podcast).await?.is_empty());
+
+    Ok(())
+}
+
+// PHP binds the podcast before validating, and before `podcasts.enabled` runs.
+#[laravel::test]
+async fn answers_404_before_422_for_an_unknown_podcast(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    rate(
+        &app,
+        "/api/podcasts/00000000-0000-0000-0000-000000000000/rating".to_owned(),
+        json!({ "rating": 9 }),
+        &user,
+    )
+    .await?
+    .assert_not_found();
 
     Ok(())
 }

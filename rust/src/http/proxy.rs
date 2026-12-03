@@ -155,6 +155,7 @@ const SERVED_BY_RUST: &[(&str, &[Method])] = &[
     ("/api/podcasts/{podcast}", &[Method::GET]),
     ("/api/podcasts/{podcast}/episodes", &[Method::GET]),
     ("/api/podcasts/{podcast}/subscriptions", &[Method::DELETE]),
+    ("/api/podcasts/{podcast}/rating", &[Method::PUT]),
     ("/api/albums/{album}/rating", &[Method::PUT]),
     ("/api/artists/{artist}/rating", &[Method::PUT]),
     ("/api/interaction/play", &[Method::POST]),
@@ -318,6 +319,25 @@ pub async fn php_unless_song_uuid(request: Request, next: Next) -> Response {
         .unwrap_or_default();
 
     if is_lowercase_uuid(song) {
+        next.run(request).await
+    } else {
+        proxy(request.into_http()).await
+    }
+}
+
+/// Sends a request to PHP when the segment after `/api/podcasts/` isn't a UUID: PHP's
+/// `podcasts/{podcast}/rating` route matches only `Uuid::REGEX` (lowercase), so PHP answers such a
+/// request with its route-not-found `404`, before authentication. The other podcast routes match
+/// any id and stay here.
+#[middleware]
+pub async fn php_unless_podcast_uuid(request: Request, next: Next) -> Response {
+    let podcast = request
+        .path()
+        .strip_prefix("/api/podcasts/")
+        .and_then(|rest| rest.split('/').next())
+        .unwrap_or_default();
+
+    if is_lowercase_uuid(podcast) {
         next.run(request).await
     } else {
         proxy(request.into_http()).await

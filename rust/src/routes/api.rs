@@ -13,7 +13,7 @@ use crate::http::handlers::{
     subsonic_api_key, themes, two_factor, upload, users, youtube,
 };
 use crate::http::middleware::{disabled_in_demo, embeds_enabled, embeds_throttle, requires_plus, strict_throttle};
-use crate::http::proxy::php_unless_song_uuid;
+use crate::http::proxy::{php_unless_podcast_uuid, php_unless_song_uuid};
 
 /// The API routes Rust serves. Every other `/api` request goes to PHP through the front door
 /// (`app::http::proxy`), so register a route here only once it answers like PHP's.
@@ -253,6 +253,15 @@ pub fn routes(route: &mut Router, config: &Config) {
             if config.section::<Koel>().allow_download {
                 route.get("/songs/{song}/download-url", song_urls::download);
             }
+        });
+    });
+
+    // PHP's `podcasts/{podcast}/rating` route matches only UUIDs; PHP answers the rest, before
+    // authentication. `podcasts.enabled` runs in the handler, after the podcast's binding, as
+    // PHP's middleware order does.
+    route.middleware(php_unless_podcast_uuid).group(|route| {
+        route.middleware(Authenticate::via::<ApiToken>()).group(|route| {
+            route.put("/podcasts/{podcast}/rating", ratings::podcast);
         });
     });
 }
