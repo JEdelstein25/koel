@@ -143,7 +143,12 @@ CASES = [
         steps=CREATE_FIRST, headers=JSON),
     put("existing song/owner without preferences", {**TAGS, "title": "Renamed"}, steps=CREATE_FIRST,
         headers=JSON, sql=["UPDATE users SET preferences = NULL WHERE id = {{user.admin}}"]),
-    put("existing song/same tags", TAGS, steps=CREATE_FIRST, headers=JSON),
+    # No audits diff here: with identical tags the only attribute an update can change is mtime
+    # (`time()`), so an `updated` audit appears only when the create step and this request straddle a
+    # second boundary — on either side independently. The renamed cases below cover the update audit
+    # deterministically.
+    put("existing song/same tags", TAGS, steps=CREATE_FIRST, headers=JSON,
+        rows={table: cols for table, cols in ROWS.items() if table != "audits"}),
     put("existing scanned song", {**TAGS, "title": "Moved"}, headers=JSON,
         sql=[MOVE_SIGUR]),
 
