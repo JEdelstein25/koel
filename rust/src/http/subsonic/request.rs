@@ -17,6 +17,10 @@ pub enum Input {
     Text(String),
     /// A list, from repeated keys or `key[]`; `None` for an item that was empty.
     List(Vec<Option<String>>),
+    /// A non-empty array to PHP whose keys aren't `0` to `n - 1`: a JSON object in a POST's body,
+    /// or bracketed keys in a query string (`id[a]=b`). Its values are read the same way, in the
+    /// order they came.
+    Object(Vec<(String, Input)>),
     /// A key that is present with an empty value.
     Null,
     /// A JSON number in a POST's body.
@@ -46,7 +50,7 @@ impl SubsonicRequest {
     /// The parameters of a request with this query string and, for a POST, this body. A JSON body
     /// is read when `content_type` names JSON, as Laravel's `isJson()` does.
     pub fn parse(is_post: bool, content_type: Option<&str>, query: &str, body: &[u8]) -> Self {
-        let mut inputs = trimmed(parse_str(query.as_bytes()));
+        let mut inputs = plain(query.as_bytes());
 
         if is_post {
             let is_json = content_type.is_some_and(|value| value.contains("/json") || value.contains("+json"));
@@ -62,7 +66,7 @@ impl SubsonicRequest {
                     })
                     .unwrap_or_default()
             } else if content_type.is_some_and(|value| value.starts_with("application/x-www-form-urlencoded")) {
-                trimmed(parse_str(body))
+                plain(body)
             } else {
                 HashMap::new()
             };
@@ -105,7 +109,7 @@ impl SubsonicRequest {
             Some("jsonp") => Format::Jsonp(match self.inputs.get("callback") {
                 Some(Input::Text(callback)) => callback.clone(),
                 // `(string) $request->input('callback', '')`; a list never passes as a callback...
-                Some(Input::List(_) | Input::Other) => "[]".to_owned(),
+                Some(Input::List(_) | Input::Object(_) | Input::Other) => "[]".to_owned(),
                 Some(Input::Number(number)) => number.to_string(),
                 Some(Input::Bool(true)) => "1".to_owned(),
                 _ => String::new(),
@@ -115,58 +119,31 @@ impl SubsonicRequest {
     }
 }
 
-/// `parse_str` for the keys a Subsonic request uses: a plain key's last value wins, `key[]`
-/// appends to a list, and any other bracketed key is a nested array.
-fn parse_str(input: &[u8]) -> Vec<(String, RawInput)> {
-    let mut inputs: Vec<(String, RawInput)> = Vec::new();
-
-    for (key, value) in url::form_urlencoded::parse(input) {
-        let (name, rest) = key
-            .split_once('[')
-            .map_or((key.as_ref(), None), |(name, rest)| (name, Some(rest)));
-        let name = name.trim_start_matches(' ').replace(['.', ' '], "_");
-        if name.is_empty() {
-            continue;
-        }
-        let value = value.into_owned();
-        let position = inputs.iter().position(|(existing, _)| *existing == name);
-        let new = match (rest, position.map(|index| &mut inputs[index].1)) {
-            (None, _) => RawInput::Text(value),
-            (Some("]"), Some(RawInput::List(items))) => {
-                items.push(value);
-                continue;
-            }
-            (Some("]"), _) => RawInput::List(vec![value]),
-            (Some(_), _) => RawInput::Nested,
-        };
-        match position {
-            Some(index) => inputs[index].1 = new,
-            None => inputs.push((name, new)),
-        }
-    }
-
-    inputs
-}
-
-enum RawInput {
-    Text(String),
-    List(Vec<String>),
-    Nested,
-}
-
-/// `TrimStrings` and `ConvertEmptyStringsToNull`.
-fn trimmed(inputs: Vec<(String, RawInput)>) -> HashMap<String, Input> {
-    inputs
+/// The plain input view of a query string or form body: PHP's `parse_str` tree (`php_parse_str`),
+/// read through koel's `TrimStrings` and `ConvertEmptyStringsToNull`.
+fn plain(input: &[u8]) -> HashMap<String, Input> {
+    crate::http::php_parse_str(input)
         .into_iter()
-        .map(|(key, value)| {
-            let input = match value {
-                RawInput::Text(value) => text(&value).map_or(Input::Null, Input::Text),
-                RawInput::List(items) => Input::List(items.iter().map(|item| text(item)).collect()),
-                RawInput::Nested => Input::Other,
-            };
-            (key, input)
-        })
+        .map(|(key, value)| (key, input_of(value)))
         .collect()
+}
+
+/// One value of the `parse_str` tree as an input. Its leaves are strings, which are trimmed and
+/// turn empty ones into null; an array holding anything else (a nested one) is `Other` to PHP.
+fn input_of(value: Value) -> Input {
+    match value {
+        Value::Null => Input::Null,
+        Value::String(value) => text(&value).map_or(Input::Null, Input::Text),
+        Value::Array(items) if items.iter().all(Value::is_string) => Input::List(
+            items
+                .into_iter()
+                .map(|item| text(item.as_str().unwrap_or_default()))
+                .collect(),
+        ),
+        Value::Object(fields) => Input::Object(fields.into_iter().map(|(key, value)| (key, input_of(value))).collect()),
+        // `php_parse_str` builds strings and nested arrays only.
+        _ => Input::Other,
+    }
 }
 
 /// A trimmed text, or `None` when it's empty.
@@ -182,6 +159,12 @@ fn json_input(value: Value) -> Input {
         Value::Bool(value) => Input::Bool(value),
         // `json_decode($body, true)` makes `{}` the same empty array as `[]`...
         Value::Object(object) if object.is_empty() => Input::List(Vec::new()),
+        Value::Object(object) => Input::Object(
+            object
+                .into_iter()
+                .map(|(key, value)| (key, json_input(value)))
+                .collect(),
+        ),
         Value::Array(items) if items.iter().all(|item| item.is_string() || item.is_null()) => {
             Input::List(items.iter().map(|item| item.as_str().and_then(text)).collect())
         }
@@ -252,7 +235,39 @@ mod tests {
         assert_eq!(request.input("u"), Some(&Input::Null));
         assert_eq!(request.input("p"), Some(&Input::Null));
         assert_eq!(request.string("a_b"), Some("1"));
-        assert_eq!(request.input("nested"), Some(&Input::Other));
+        assert_eq!(
+            request.input("nested"),
+            Some(&Input::Object(
+                [("x".to_owned(), Input::Text("1".to_owned()))].into_iter().collect()
+            ))
+        );
+    }
+
+    #[test]
+    fn bracketed_keys_nest_like_php_parse_str() {
+        let request = get("id[a]=b&id[x][y]=c&id[]=first&id[]=second&id[a]=again&id[2]=third");
+
+        assert_eq!(
+            request.input("id"),
+            Some(&Input::Object(
+                [
+                    ("a".to_owned(), Input::Text("again".to_owned())),
+                    (
+                        "x".to_owned(),
+                        Input::Object([("y".to_owned(), Input::Text("c".to_owned()))].into_iter().collect())
+                    ),
+                    ("0".to_owned(), Input::Text("first".to_owned())),
+                    ("1".to_owned(), Input::Text("second".to_owned())),
+                    ("2".to_owned(), Input::Text("third".to_owned())),
+                ]
+                .into_iter()
+                .collect()
+            ))
+        );
+
+        // An unclosed `[` becomes `_` in the key, as PHP reads it.
+        let unclosed = get("id[a=b");
+        assert_eq!(unclosed.string("id_a_b"), Some("b"));
     }
 
     #[test]

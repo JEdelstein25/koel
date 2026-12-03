@@ -146,6 +146,9 @@ async fn serve(
         "refreshPodcasts" => handlers::refresh_podcasts(request, user).await,
         "createPodcastChannel" => handlers::create_podcast_channel(request, user).await,
         "deletePodcastChannel" => handlers::delete_podcast_channel(request, user).await,
+        "scrobble" => handlers::scrobble(request, user).await,
+        "getPlayQueue" => handlers::get_play_queue(request, user).await,
+        "savePlayQueue" => handlers::save_play_queue(request, user).await,
         _ => return None,
     })
 }

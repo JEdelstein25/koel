@@ -10,8 +10,10 @@ use laravel::time::tz::Offset;
 use serde_json::{Map, Value, json};
 
 use crate::config::koel::Koel;
+use crate::events::PlaybackStarted;
 use crate::helpers::{php, php_date, resource_path};
 use crate::http::subsonic::{Input, SubsonicError, SubsonicRequest, resources, response};
+use crate::jobs::Scrobble;
 use crate::media::image::ImageStorage;
 use crate::models::{Album, Artist, Playlist, Podcast, Role, Song, User, UuidKey};
 use crate::policies::{PlaylistPolicy, SongPolicy, UserPolicy};
@@ -19,7 +21,10 @@ use crate::queries::{InUserContext, Viewer};
 use crate::repositories::{albums, artists, genres, podcasts, songs, users};
 use crate::rules::{SafeUrl, is_int_text, is_numeric, is_url};
 use crate::services::streamer::{RequestedStreamingConfig, Streamer, local};
-use crate::services::{download_service, library_summary_service, license, podcast_service};
+use crate::services::{
+    download_service, interaction_service, library_summary_service, license, podcast_service, queue_service,
+    scrobble_service,
+};
 
 /// `PingController`.
 pub async fn ping(request: &SubsonicRequest) -> laravel::Result<Response> {
@@ -734,7 +739,7 @@ pub async fn get_newest_podcasts(request: &SubsonicRequest, user: &User) -> lara
             .unwrap_or_else(|| number.as_f64().unwrap_or_default() as i64),
         Some(Input::Bool(value)) => i64::from(*value),
         Some(Input::List(items)) => i64::from(!items.is_empty()),
-        Some(Input::Other) => 1,
+        Some(Input::Object(_) | Input::Other) => 1,
     };
     let Ok(count) = u64::try_from(count) else {
         return Err(SubsonicError::required_parameter_missing(None).into());
@@ -809,8 +814,246 @@ fn filter_validate_boolean(input: &Input) -> bool {
         Input::Text(text) => matches!(php::trim(text).to_lowercase().as_str(), "1" | "true" | "on" | "yes"),
         Input::Number(number) => number.as_f64() == Some(1.0),
         Input::Bool(value) => *value,
-        Input::Null | Input::List(_) | Input::Other => false,
+        Input::Null | Input::List(_) | Input::Object(_) | Input::Other => false,
     }
+}
+
+/// `ScrobbleController`: a finished listen (`submission` defaults to true) or, with `submission`
+/// false, only now playing.
+pub async fn scrobble(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let ids = scrobble_ids(request)?;
+    // `filter_var(input('submission', true), FILTER_VALIDATE_BOOL)`: a missing one is true.
+    let submission = request.input("submission").is_none_or(filter_validate_boolean);
+    let timestamp = scrobble_timestamp(request)?;
+
+    // `SongRepository::getMany($request->id, scopedUser: $user)`, without `preserveOrder`.
+    let viewer = Viewer::new(user, license::edition().await?).await?;
+    let rows = songs::get_many(&ids, false, &viewer).await?;
+
+    if !submission {
+        // `$songs->each(fn (Song $song) => event(new PlaybackStarted($song, $user)))`. PHP's
+        // UpdateNowPlaying listener is registered twice for the event (explicitly, and again by
+        // event discovery), so PHP tells the scrobblers twice; Rust's one listener tells them once
+        // (approved, 2026-12-03).
+        for row in &rows {
+            PlaybackStarted {
+                song: row.model.clone(),
+                user: user.clone(),
+            }
+            .dispatch()
+            .await?;
+        }
+
+        return Ok(response::ok(&request.format(), json!({})));
+    }
+
+    let scrobbles = scrobble_service::has_connected_scrobbler(user);
+    for row in &rows {
+        interaction_service::increase_play_count(&row.model, user).await?;
+
+        if scrobbles && row.model.is_scrobbleable().await? {
+            crate::jobs::dispatch(Scrobble {
+                user_id: user.id,
+                song_id: row.model.id.clone(),
+                timestamp,
+            })
+            .await?;
+        }
+    }
+
+    Ok(response::ok(&request.format(), json!({})))
+}
+
+/// ScrobbleRequest: `id` is `Arr::wrap`'d, then `required|array|min:1` with `id.*` string. A nested
+/// array, a number, `true`, or a list holding a blank item fails into code 10.
+fn scrobble_ids(request: &SubsonicRequest) -> laravel::Result<Vec<String>> {
+    let missing = || SubsonicError::required_parameter_missing(None);
+    let items: Vec<Option<String>> = match request.input("id") {
+        // `Arr::wrap`: a string wraps; a number or `true` wraps but fails `id.*` string; `null`
+        // and `false` wrap into an empty list, which `required` fails.
+        Some(Input::Text(text)) => vec![Some(text.clone())],
+        Some(Input::Number(_) | Input::Bool(true) | Input::Other) => return Err(missing().into()),
+        Some(Input::Bool(false) | Input::Null) => Vec::new(),
+        Some(Input::List(items)) => items.clone(),
+        Some(Input::Object(fields)) => fields
+            .iter()
+            .map(|(_, value)| match value {
+                Input::Text(text) => Some(text.clone()),
+                _ => None,
+            })
+            .collect(),
+        None => return Err(missing().into()),
+    };
+
+    if items.is_empty() || items.iter().any(|item| item.is_none()) {
+        return Err(missing().into());
+    }
+
+    Ok(items.into_iter().flatten().collect())
+}
+
+/// ScrobbleRequest's `time`: `sometimes|numeric|integer`. The controller reads PHP's truthiness of
+/// the raw input (`"0"` is false, `" 0"` and `"00"` are true) and its `(int)`, divided by 1000;
+/// without it, or when it is falsy, now.
+fn scrobble_timestamp(request: &SubsonicRequest) -> laravel::Result<i64> {
+    let missing = || SubsonicError::required_parameter_missing(None);
+    let given = match request.input("time") {
+        None => return Ok(laravel::now().timestamp().as_second()),
+        Some(Input::Text(text)) => {
+            if !(is_numeric(text) && is_int_text(text)) {
+                return Err(missing().into());
+            }
+            (php::truthy(text), php::intval(text))
+        }
+        // `FILTER_VALIDATE_INT` refuses a JSON float, as PHP's rule does.
+        Some(Input::Number(number)) => match number.as_i64() {
+            Some(value) => (value != 0, value),
+            None => return Err(missing().into()),
+        },
+        Some(_) => return Err(missing().into()),
+    };
+
+    Ok(match given {
+        (true, value) => value / 1000,
+        (false, _) => laravel::now().timestamp().as_second(),
+    })
+}
+
+/// `GetPlayQueueController`: the user's saved queue, or nothing when they have none saved.
+pub async fn get_play_queue(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let viewer = Viewer::new(user, license::edition().await?).await?;
+    let state = queue_service::get_queue_state(user, &viewer).await?;
+
+    if state.songs.is_empty() && state.current_song.is_none() {
+        return Ok(response::ok(&request.format(), json!({})));
+    }
+
+    // `PlayQueueResource::toArray`, its keys in its order: `current` falls back to the first entry
+    // and `changedBy` to `koel`.
+    let mut queue = Map::new();
+    queue.insert("username".into(), json!(user.email));
+    queue.insert(
+        "changed".into(),
+        state
+            .changed_at
+            .map_or_else(|| json!(""), |time| resources::iso8601(Some(time))),
+    );
+    queue.insert(
+        "changedBy".into(),
+        json!(
+            state
+                .changed_by
+                .as_deref()
+                .filter(|name| php::truthy(name))
+                .unwrap_or("koel")
+        ),
+    );
+    queue.insert(
+        "current".into(),
+        match state.current_song.as_ref().map(|row| row.model.id.clone()) {
+            Some(id) => json!(id),
+            None => state
+                .songs
+                .first()
+                .map(|row| json!(row.model.id.clone()))
+                .unwrap_or(Value::Null),
+        },
+    );
+    queue.insert("position".into(), json!(state.playback_position * 1000));
+    if !state.songs.is_empty() {
+        queue.insert("entry".into(), state.songs.iter().map(resources::song).collect());
+    }
+
+    Ok(response::ok(
+        &request.format(),
+        json!({ "playQueue": Value::Object(queue) }),
+    ))
+}
+
+/// `SavePlayQueueController`.
+pub async fn save_play_queue(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let (ids, current, position, client) = save_play_queue_input(request)?;
+    let viewer = Viewer::new(user, license::edition().await?).await?;
+
+    // `$request->current ? SongRepository::findOne(..) : null`, PHP's truthiness so `"0"` skips the
+    // lookup; a song the user can't see is no current song, not an error.
+    let current_song = match current.filter(|id| php::truthy(id)) {
+        Some(id) => songs::find_one(&id, &viewer).await?,
+        None => None,
+    };
+
+    // `intdiv($request->position, 1000)`.
+    queue_service::save_play_queue(
+        user,
+        ids,
+        current_song.as_ref().map(|row| &row.model),
+        position / 1000,
+        client,
+    )
+    .await?;
+
+    Ok(response::ok(&request.format(), json!({})))
+}
+
+/// SavePlayQueueRequest: `id` is `asStringList(input('id', []))` — a text wraps, an array stays as
+/// it is (an object's keys included), anything else is an empty list — then `id` `array` with
+/// `id.*` string, `current` nullable string, `position` nullable `numeric|integer|min:0` read as
+/// `(int) (.. ?? 0)`, and `c` nullable string of at most 255 characters. A failing rule is code 10.
+fn save_play_queue_input(request: &SubsonicRequest) -> laravel::Result<(Value, Option<String>, i64, Option<String>)> {
+    let missing = || SubsonicError::required_parameter_missing(None);
+
+    let ids = match request.input("id") {
+        // Anything `asStringList` makes an empty list of.
+        None | Some(Input::Null | Input::Number(_) | Input::Bool(_)) => json!([]),
+        Some(Input::Text(text)) => json!([text]),
+        Some(Input::List(items)) => {
+            if items.iter().any(|item| item.is_none()) {
+                return Err(missing().into());
+            }
+            Value::Array(items.iter().flatten().map(|item| json!(item)).collect())
+        }
+        Some(Input::Object(fields)) => {
+            let mut object = Map::new();
+            for (key, value) in fields {
+                let Input::Text(text) = value else {
+                    return Err(missing().into());
+                };
+                object.insert(key.clone(), json!(text));
+            }
+            Value::Object(object)
+        }
+        // A nested array: `id.*` string fails it.
+        Some(Input::Other) => return Err(missing().into()),
+    };
+
+    let current = match request.input("current") {
+        None | Some(Input::Null) => None,
+        Some(Input::Text(text)) => Some(text.clone()),
+        Some(_) => return Err(missing().into()),
+    };
+
+    let position = match request.input("position") {
+        None | Some(Input::Null) => 0,
+        Some(Input::Text(text)) => {
+            if !(is_numeric(text) && is_int_text(text)) || php::intval(text) < 0 {
+                return Err(missing().into());
+            }
+            php::intval(text)
+        }
+        Some(Input::Number(number)) => match number.as_i64() {
+            Some(value) if value >= 0 => value,
+            _ => return Err(missing().into()),
+        },
+        Some(_) => return Err(missing().into()),
+    };
+
+    let client = match request.input("c") {
+        None | Some(Input::Null) => None,
+        Some(Input::Text(text)) if text.chars().count() <= 255 => Some(text.clone()),
+        Some(_) => return Err(missing().into()),
+    };
+
+    Ok((ids, current, position, client))
 }
 
 /// app/Http/Responses/Subsonic/Resources/PodcastChannelResource.php, without episodes.

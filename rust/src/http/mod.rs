@@ -79,7 +79,7 @@ pub fn query_param(request: &laravel::http::Request, name: &str) -> QueryParam {
 /// input middleware: `a[b]=..` nests, `a[]=..` appends, the last of repeated keys wins, and `.` or
 /// a space in a base name becomes `_`. Arrays whose keys are `0` to `n - 1` in order are lists, as
 /// `json_encode` writes them.
-pub fn php_query(request: &laravel::http::Request) -> serde_json::Map<String, serde_json::Value> {
+pub fn php_parse_str(input: &[u8]) -> serde_json::Map<String, serde_json::Value> {
     use serde_json::{Map, Value};
 
     fn insert(target: &mut Map<String, Value>, segments: &[Option<&str>], value: String) {
@@ -119,7 +119,7 @@ pub fn php_query(request: &laravel::http::Request) -> serde_json::Map<String, se
     }
 
     let mut query = Map::new();
-    for (key, value) in url::form_urlencoded::parse(request.uri().query().unwrap_or_default().as_bytes()) {
+    for (key, value) in url::form_urlencoded::parse(input) {
         let key = key.trim_start_matches(' ');
         let (base, rest) = match key.find('[') {
             Some(start) if key[start..].contains(']') => key.split_at(start),
@@ -141,6 +141,11 @@ pub fn php_query(request: &laravel::http::Request) -> serde_json::Map<String, se
     }
 
     query.into_iter().map(|(key, value)| (key, lists(value))).collect()
+}
+
+/// The whole query string as PHP's `parse_str` reads it into `$request->query`.
+pub fn php_query(request: &laravel::http::Request) -> serde_json::Map<String, serde_json::Value> {
+    php_parse_str(request.uri().query().unwrap_or_default().as_bytes())
 }
 
 /// The query parameter as PHP's `$request->input()` reads it after koel's `TrimStrings` and

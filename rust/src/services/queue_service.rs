@@ -132,10 +132,11 @@ pub async fn update_playback_status(user: &User, song: &Song, position: i64) -> 
     Ok(())
 }
 
-/// Subsonic's `savePlayQueue`: the whole queue at once, with the client that saved it.
+/// Subsonic's `savePlayQueue`: the whole queue at once, with the client that saved it. PHP stores
+/// the `id` array as it came, so an object's keys are kept (`{"a": "..."}`).
 pub async fn save_play_queue(
     user: &User,
-    song_ids: Vec<String>,
+    song_ids: Value,
     current_song: Option<&Song>,
     position: i64,
     client_name: Option<String>,
@@ -145,7 +146,7 @@ pub async fn save_play_queue(
     match find(user).await? {
         Some(mut state) => {
             update!(state {
-                song_ids: JsonText(song_ids.into()),
+                song_ids: JsonText(song_ids),
                 current_song_id: current_song_id,
                 playback_position: position,
                 changed_by: client_name,
@@ -155,7 +156,7 @@ pub async fn save_play_queue(
         None => {
             create!(QueueState {
                 user_id: user.id,
-                song_ids: JsonText(song_ids.into()),
+                song_ids: JsonText(song_ids),
                 current_song_id: current_song_id,
                 playback_position: position,
                 changed_by: client_name,

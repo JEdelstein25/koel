@@ -389,13 +389,13 @@ async fn service_saves_play_queue(_app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let songs = Song::factory().count(2).create().await?;
 
-    queue_service::save_play_queue(&user, ids(&songs), Some(&songs[1]), 42, Some("Feishin".to_owned())).await?;
+    queue_service::save_play_queue(&user, json!(ids(&songs)), Some(&songs[1]), 42, Some("Feishin".to_owned())).await?;
     let stored = state_of(&user).await?.unwrap();
     assert_eq!(*stored.song_ids, json!(ids(&songs)));
     assert_eq!(stored.current_song_id, Some(songs[1].id.clone()));
     assert_eq!((stored.playback_position, stored.changed_by.as_deref()), (42, Some("Feishin")));
 
-    queue_service::save_play_queue(&user, vec![], None, 0, None).await?;
+    queue_service::save_play_queue(&user, json!([]), None, 0, None).await?;
     let stored = state_of(&user).await?.unwrap();
     assert_eq!(*stored.song_ids, json!([]));
     assert_eq!((stored.current_song_id, stored.changed_by), (None, None));
