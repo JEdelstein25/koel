@@ -4,20 +4,22 @@
 use laravel::db::col;
 use laravel::http::header::HeaderValue;
 use laravel::http::{Method, Redirect, Request, Response, StatusCode, header};
+use laravel::model::ModelList;
 use laravel::prelude::*;
-use serde_json::json;
+use laravel::time::tz::Offset;
+use serde_json::{Map, Value, json};
 
 use crate::config::koel::Koel;
 use crate::helpers::{php, php_date, resource_path};
-use crate::http::subsonic::{Input, SubsonicError, SubsonicRequest, response};
+use crate::http::subsonic::{Input, SubsonicError, SubsonicRequest, resources, response};
 use crate::media::image::ImageStorage;
-use crate::models::{Playlist, Podcast, Role, Song, User, UuidKey};
+use crate::models::{Album, Playlist, Podcast, Role, Song, User, UuidKey};
 use crate::policies::{PlaylistPolicy, SongPolicy, UserPolicy};
-use crate::queries::Viewer;
-use crate::repositories::{albums, artists, podcasts, songs, users};
+use crate::queries::{InUserContext, Viewer};
+use crate::repositories::{albums, artists, genres, podcasts, songs, users};
 use crate::rules::{SafeUrl, is_int_text, is_numeric, is_url};
 use crate::services::streamer::{RequestedStreamingConfig, Streamer, local};
-use crate::services::{download_service, license, podcast_service};
+use crate::services::{download_service, library_summary_service, license, podcast_service};
 
 /// `PingController`.
 pub async fn ping(request: &SubsonicRequest) -> laravel::Result<Response> {
@@ -286,6 +288,151 @@ pub async fn get_cover_art(request: &SubsonicRequest, user: &User, http: Request
     }
 
     Ok(response)
+}
+
+/// `GetArtistsController`: the album artists by letter.
+pub async fn get_artists(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let artists = artists::get_all(&viewer(user).await?).await?;
+
+    Ok(response::ok(
+        &request.format(),
+        json!({ "artists": resources::indexes(&artists) }),
+    ))
+}
+
+/// `GetIndexesController`: `getArtists` under `indexes`, with when an artist last changed, in
+/// milliseconds (now when there's none).
+pub async fn get_indexes(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let artists = artists::get_all(&viewer(user).await?).await?;
+    let last_modified = match artists.iter().filter_map(|row| row.model.updated).max() {
+        Some(updated) => Offset::UTC.to_timestamp(updated)?,
+        None => laravel::now().timestamp(),
+    }
+    .as_millisecond();
+
+    let mut indexes = resources::indexes(&artists);
+    indexes.insert("lastModified".into(), json!(last_modified));
+
+    Ok(response::ok(&request.format(), json!({ "indexes": indexes })))
+}
+
+/// `GetMusicDirectoryController`: an album's songs, else an artist's albums.
+pub async fn get_music_directory(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let id = validate_id(request)?;
+    let viewer = viewer(user).await?;
+
+    let directory = if let Some(album) = albums::find_one(id, &viewer).await? {
+        let songs = songs::get_by_album(album.model.id.as_str(), &viewer).await?;
+        resources::album_directory(&album.model, &songs)
+    } else if let Some(artist) = artists::find_one(id, &viewer).await? {
+        let albums = albums::get_by_artist(artist.model.id.as_str(), &viewer).await?;
+        resources::artist_directory(&artist.model, &albums)
+    } else {
+        return Err(SubsonicError::data_not_found(Some("Directory not found.")).into());
+    };
+
+    Ok(response::ok(&request.format(), json!({ "directory": directory })))
+}
+
+/// `GetArtistController`: the artist with the albums they have or appear on.
+pub async fn get_artist(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let id = validate_id(request)?;
+    let viewer = viewer(user).await?;
+
+    let artist = artists::get_one(id, &viewer).await?;
+    let albums = albums_with_artists(albums::get_by_artist(artist.model.id.as_str(), &viewer).await?).await?;
+    let ids: Vec<String> = albums.iter().map(|row| row.model.id.to_string()).collect();
+    let totals = albums::get_song_counts_and_lengths(&ids).await?;
+
+    // `['albumCount' => ...] + ArtistResource::toArray(...)`: the count comes first and stays.
+    let mut payload = Map::new();
+    payload.insert("albumCount".into(), json!(albums.len()));
+    for (key, value) in resources::artist(&artist) {
+        payload.entry(key).or_insert(value);
+    }
+    payload.insert(
+        "album".into(),
+        albums
+            .iter()
+            .map(|row| {
+                let (count, length) = totals.get(row.model.id.as_str()).copied().unwrap_or_default();
+                Value::Object(resources::album(row, count, length))
+            })
+            .collect(),
+    );
+
+    Ok(response::ok(&request.format(), json!({ "artist": payload })))
+}
+
+/// `GetAlbumController`: the album with its songs.
+pub async fn get_album(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let id = validate_id(request)?;
+    let viewer = viewer(user).await?;
+
+    let album = albums_with_artists(vec![albums::get_one(id, &viewer).await?])
+        .await?
+        .remove(0);
+    let album_id = album.model.id.to_string();
+    let (count, length) = albums::get_song_counts_and_lengths(std::slice::from_ref(&album_id))
+        .await?
+        .get(&album_id)
+        .copied()
+        .unwrap_or_default();
+    let songs = songs::get_by_album(&album_id, &viewer).await?;
+
+    let mut payload = resources::album(&album, count, length);
+    payload.insert(
+        "song".into(),
+        songs.iter().map(|row| Value::Object(resources::song(row))).collect(),
+    );
+
+    Ok(response::ok(&request.format(), json!({ "album": payload })))
+}
+
+/// `GetSongController`.
+pub async fn get_song(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let id = validate_id(request)?;
+    let song = songs::get_one(id, &viewer(user).await?).await?;
+
+    Ok(response::ok(
+        &request.format(),
+        json!({ "song": resources::song(&song) }),
+    ))
+}
+
+/// `GetGenresController`: the user's genres with their song and album counts.
+pub async fn get_genres(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let viewer = viewer(user).await?;
+    let album_counts = genres::get_album_counts_by_genre(&viewer).await?;
+    let genres: Vec<Value> = library_summary_service::get_genre_summaries(&viewer)
+        .await?
+        .iter()
+        .map(|genre| {
+            let album_count = album_counts.get(&genre.public_id).copied().unwrap_or(0);
+            Value::Object(resources::genre(genre, album_count))
+        })
+        .collect();
+
+    Ok(response::ok(
+        &request.format(),
+        json!({ "genres": { "genre": genres } }),
+    ))
+}
+
+async fn viewer(user: &User) -> laravel::Result<Viewer> {
+    Viewer::new(user, license::edition().await?).await
+}
+
+/// The albums with their artist, which `AlbumResource` reads for `isCompilation`.
+async fn albums_with_artists(rows: Vec<InUserContext<Album>>) -> laravel::Result<Vec<InUserContext<Album>>> {
+    let (mut albums, rows): (Vec<Album>, Vec<InUserContext<()>>) = rows.into_iter().map(|row| row.take_model()).unzip();
+    albums.load(Album::artist).await?;
+
+    Ok(rows
+        .into_iter()
+        .zip(albums)
+        .map(|(row, album)| row.with_model(album))
+        .collect())
 }
 
 /// `IdRequest`: `id` is a required string.

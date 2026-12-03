@@ -1,6 +1,8 @@
 //! `AlbumRepository`. The listing functions return albums with the viewer's context.
 
-use laravel::db::{self, Builder, col};
+use std::collections::BTreeMap;
+
+use laravel::db::{self, AnyRow, Builder, FromRow, col};
 use laravel::stream::BoxStream;
 
 use super::SEARCH_CANDIDATE_LIMIT;
@@ -11,7 +13,7 @@ use crate::models::search::SearchKeys;
 use crate::queries::albums::{
     UserContext, accessible, only_standard, sort, sort_keys, table, with_play_count, with_user_context,
 };
-use crate::queries::{InUserContext, Viewer, get_where_in_chunks};
+use crate::queries::{InUserContext, Viewer, get_where_in_chunks, number};
 
 /// How many songs `get_random` samples per album it needs.
 const RANDOM_SONGS_SAMPLED_PER_ALBUM: u64 = 4;
@@ -91,6 +93,47 @@ pub async fn get_one(id: &str, viewer: &Viewer) -> laravel::Result<InUserContext
 
 pub async fn find_one(id: &str, viewer: &Viewer) -> laravel::Result<Option<InUserContext<Album>>> {
     in_user_context(viewer).filter(col("albums.id").eq(id)).first().await
+}
+
+/// How many songs each album has and their total length, of every owner (PHP's
+/// `loadCount('songs')->loadSum('songs', 'length')`), by album id. Albums without songs are left
+/// out.
+pub async fn get_song_counts_and_lengths(ids: &[String]) -> laravel::Result<BTreeMap<String, (i64, f64)>> {
+    if ids.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+
+    let rows: Vec<SongTotals> = db::table("songs")
+        .filter(col("songs.album_id").is_in(ids.to_vec()))
+        .group_by(["songs.album_id"])
+        .select(["songs.album_id"])
+        .add_select([
+            db::raw!("COUNT(*)").alias("song_count"),
+            db::raw!("SUM(songs.length)").alias("length"),
+        ])
+        .get()
+        .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(|row| (row.album_id, (row.song_count, row.length)))
+        .collect())
+}
+
+struct SongTotals {
+    album_id: String,
+    song_count: i64,
+    length: f64,
+}
+
+impl FromRow for SongTotals {
+    fn from_row(row: &AnyRow) -> laravel::Result<Self> {
+        Ok(Self {
+            album_id: row.try_get("album_id")?,
+            song_count: row.try_get("song_count")?,
+            length: number(row, "length")?,
+        })
+    }
 }
 
 /// The newest albums, `count` from `offset`.

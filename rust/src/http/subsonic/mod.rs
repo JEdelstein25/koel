@@ -13,6 +13,7 @@
 
 mod error;
 mod request;
+pub mod resources;
 pub mod response;
 
 use axum::body::Body;
@@ -126,6 +127,13 @@ async fn serve(
         "getMusicFolders" => handlers::get_music_folders(request).await,
         "getOpenSubsonicExtensions" => handlers::get_open_subsonic_extensions(request).await,
         "getNowPlaying" => handlers::get_now_playing(request).await,
+        "getArtists" => handlers::get_artists(request, user).await,
+        "getIndexes" => handlers::get_indexes(request, user).await,
+        "getMusicDirectory" => handlers::get_music_directory(request, user).await,
+        "getArtist" => handlers::get_artist(request, user).await,
+        "getAlbum" => handlers::get_album(request, user).await,
+        "getSong" => handlers::get_song(request, user).await,
+        "getGenres" => handlers::get_genres(request, user).await,
         "getUser" => handlers::get_user(request, user).await,
         "getAvatar" => handlers::get_avatar(request, user).await,
         "stream" => handlers::stream(request, user, http()).await,

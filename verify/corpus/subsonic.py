@@ -8,7 +8,7 @@ koel does not route are under `unrouted/`, and cross-cutting protocol cases unde
 
 import dataclasses
 
-from parity import BYTE_HEADERS, CORE_HEADERS, RUST_FRAMEWORK_HEADERS, same_length, subsonic
+from parity import BYTE_HEADERS, CORE_HEADERS, RUST_FRAMEWORK_HEADERS, fill, same_length, subsonic
 from fixture_servers import FEEDS
 from corpus.playback import ON_S3, S3_ENV, SFTP_ENV, SFTP_PLAIN, same_query_names
 
@@ -76,6 +76,156 @@ SCROBBLE_ROWS = {"interactions": ["last_played_at"], "plays": ["id", "played_at"
 PLAYLIST_ROWS = {"playlists": ["id"], "playlist_user": ["playlist_id"], "playlist_song": ["playlist_id"]}
 NEW_PLAYLIST = ["subsonic-response.playlist.id", "subsonic-response.playlist.created",
                 "subsonic-response.playlist.changed"]
+
+
+# Section #9's library browsing (#17): every endpoint in each format and login, its errors, odd ids, and what each
+# user may see.
+BROWSING_ENDPOINTS = {
+    "getMusicDirectory": "{{album.sigur}}",
+    "getArtist": "{{artist.sigur}}",
+    "getAlbum": "{{album.sigur}}",
+    "getSong": "{{song.sigur}}",
+}
+
+
+def _with_query(case, change):
+    """The case with its filled query changed by `change(manifest, query)`, such as an id in upper case."""
+    return dataclasses.replace(case, query=lambda m, q=case.query: change(m, fill(q, m)))
+
+
+def _upper_id(m, q):
+    return {**q, "id": q["id"].upper()}
+
+
+def _post(case, how):
+    """The case as a POST that reads nothing back: `form` sends the query as a form, `json` as a JSON body."""
+    query = case.query
+    if how == "form":
+        return dataclasses.replace(case, method="POST", write=False, form=query, query=None)
+    auth = {k: v for k, v in query.items() if k in ("apiKey", "f", "callback", "v", "c")}
+    return dataclasses.replace(case, method="POST", write=False, query=auth,
+                               json={k: v for k, v in query.items() if k not in auth})
+
+
+ARTICLE_NAMES = [
+    ("sigur", "The Sigur Rós"), ("sakamoto", "los 坂本"), ("motor", "  The  Motörhead"), ("noyear", "Élan Vital"),
+    ("bob_public", "ßtar Duo"), ("alice_public", "Theatre Band"), ("carol", "Les Rita"),
+]
+
+BROWSING = [
+    *[subsonic(endpoint, {"id": id_}, via=via, f=f, name=f"{endpoint}/{via} auth/{f or 'xml'}")
+      for endpoint, id_ in BROWSING_ENDPOINTS.items() for via in ("token", "password") for f in ("json", None, "jsonp")],
+    *[subsonic(endpoint, via=via, f=f, name=f"{endpoint}/{via} auth/{f or 'xml'}")
+      for endpoint in ("getArtists", "getIndexes", "getGenres")
+      for via in ("token", "password") for f in ("json", None, "jsonp")],
+    *[subsonic(endpoint, {"id": id_}, f="jsonp", name=f"{endpoint}/jsonp")
+      for endpoint, id_ in BROWSING_ENDPOINTS.items() if endpoint != "getMusicDirectory"],
+    subsonic("getMusicDirectory", {"id": "{{album.sigur}}"}, f="jsonp", name="getMusicDirectory/jsonp"),
+    subsonic("getGenres", f="jsonp", name="getGenres/jsonp"),
+    *[case
+      for endpoint, id_ in BROWSING_ENDPOINTS.items()
+      for case in [
+          *[subsonic(endpoint, {"id": "does-not-exist"}, f=f, name=f"{endpoint}/unknown id/{f or 'xml'}")
+            for f in ("json", None, "jsonp")],
+          *[subsonic(endpoint, f=f, name=f"{endpoint}/missing id/{f or 'xml'}") for f in ("json", None, "jsonp")],
+          *[subsonic(endpoint, {"id": value}, f=f, name=f"{endpoint}/{label}/{f or 'xml'}")
+            for label, value in [("empty id", ""), ("blank id", "   "), ("id 0", "0")]
+            for f in ("json", None)],
+          *[subsonic(endpoint, {"id[]": id_}, f=f, name=f"{endpoint}/id as a list/{f or 'xml'}")
+            for f in ("json", None, "jsonp")],
+          subsonic(endpoint, {"id": f"  {id_}  "}, name=f"{endpoint}/padded id"),
+          # MariaDB's collation finds the row in another case; PostgreSQL and SQLite don't.
+          _with_query(subsonic(endpoint, {"id": id_}, name=f"{endpoint}/id in upper case"), _upper_id),
+          _post(subsonic(endpoint, {"id": id_}, name=f"{endpoint}/post form"), "form"),
+          _post(subsonic(endpoint, {"id": id_}, name=f"{endpoint}/post json"), "json"),
+          _post(subsonic(endpoint, {"id": 5}, name=f"{endpoint}/post json number id"), "json"),
+          _post(subsonic(endpoint, {"id": [id_]}, name=f"{endpoint}/post json list id"), "json"),
+          _post(subsonic(endpoint, {"id": True}, name=f"{endpoint}/post json true id"), "json"),
+          dataclasses.replace(subsonic(endpoint, {"id": id_}), path=f"/rest/{endpoint}",
+                              name=f"{endpoint}.no-view/json"),
+      ]],
+    # What each user may see: other organizations, others' private songs, and the guest.
+    *[subsonic(endpoint, user=user, f=f, name=f"{endpoint}/as {user}/{f or 'xml'}")
+      for endpoint in ("getArtists", "getIndexes", "getGenres")
+      for user in ("bob", "carol", "gina", "dave") for f in ("json", None)],
+    subsonic("getArtist", {"id": "{{artist.carol}}"}, name="getArtist/artist of another organization"),
+    subsonic("getArtist", {"id": "{{artist.carol}}"}, user="carol", name="getArtist/own organization"),
+    subsonic("getArtist", {"id": "{{artist.alice_private}}"}, user="bob", name="getArtist/another user's artist"),
+    subsonic("getArtist", {"id": "{{artist.alice_private}}"}, user="alice", name="getArtist/own private songs"),
+    subsonic("getArtist", {"id": "{{artist.motor}}"}, name="getArtist/two albums and a compilation"),
+    subsonic("getArtist", {"id": "{{artist.motor}}"}, f=None, name="getArtist/two albums and a compilation xml"),
+    subsonic("getArtist", {"id": "{{artist.various}}"}, name="getArtist/various artists"),
+    subsonic("getArtist", {"id": "{{artist.unknown}}"}, name="getArtist/unknown artist"),
+    subsonic("getArtist", {"id": "{{artist.filler}}"}, name="getArtist/filler"),
+    subsonic("getArtist", {"id": "{{album.sigur}}"}, name="getArtist/album id"),
+    subsonic("getAlbum", {"id": "{{album.motor}}"}, name="getAlbum/rated"),
+    subsonic("getAlbum", {"id": "{{album.sigur}}"}, name="getAlbum/favorite"),
+    subsonic("getAlbum", {"id": "{{album.filler}}"}, name="getAlbum/discs and tracks without numbers"),
+    subsonic("getAlbum", {"id": "{{album.filler}}"}, f=None, name="getAlbum/discs and tracks without numbers xml"),
+    subsonic("getAlbum", {"id": "{{album.various}}"}, name="getAlbum/various artists"),
+    subsonic("getAlbum", {"id": "{{album.scanned_cover}}"}, name="getAlbum/scanned cover"),
+    subsonic("getAlbum", {"id": "{{album.no_cover}}"}, name="getAlbum/no cover"),
+    subsonic("getAlbum", {"id": "{{album.carol}}"}, name="getAlbum/album of another organization"),
+    subsonic("getAlbum", {"id": "{{album.alice_private}}"}, user="alice", name="getAlbum/own private songs"),
+    subsonic("getAlbum", {"id": "{{album.alice_private}}"}, user="bob", name="getAlbum/another user's album"),
+    subsonic("getAlbum", {"id": "{{artist.sigur}}"}, name="getAlbum/artist id"),
+    subsonic("getAlbum", {"id": "{{album.sigur}}"}, user="dave", name="getAlbum/as dave"),
+    subsonic("getSong", {"id": "{{song.various_motor}}"}, name="getSong/compilation song"),
+    subsonic("getSong", {"id": "{{song.various_motor}}"}, f=None, name="getSong/compilation song xml"),
+    subsonic("getSong", {"id": "{{song.motor}}"}, name="getSong/played without a track"),
+    subsonic("getSong", {"id": "{{song.sigur}}"}, user="dave", name="getSong/favorite of dave"),
+    subsonic("getSong", {"id": "{{song.carol}}"}, name="getSong/song of another organization"),
+    subsonic("getSong", {"id": "{{song.alice_private}}"}, user="alice", name="getSong/own private song"),
+    subsonic("getSong", {"id": "{{song.bob_public}}"}, user="alice", name="getSong/public song of another user"),
+    subsonic("getSong", {"id": "{{song.noyear}}"}, name="getSong/hidden song"),
+    subsonic("getSong", {"id": "{{episode.1}}"}, f=None, name="getSong/podcast episode xml"),
+    subsonic("getSong", {"id": "{{album.sigur}}"}, name="getSong/album id"),
+    subsonic("getMusicDirectory", {"id": "{{album.filler}}"}, name="getMusicDirectory/many songs"),
+    subsonic("getMusicDirectory", {"id": "{{artist.motor}}"}, name="getMusicDirectory/artist with a compilation"),
+    subsonic("getMusicDirectory", {"id": "{{artist.motor}}"}, f="jsonp", name="getMusicDirectory/artist jsonp"),
+    subsonic("getMusicDirectory", {"id": "{{artist.unknown}}"}, name="getMusicDirectory/unknown artist"),
+    subsonic("getMusicDirectory", {"id": "{{album.carol}}"}, name="getMusicDirectory/album of another organization"),
+    subsonic("getMusicDirectory", {"id": "{{album.carol}}"}, user="carol", name="getMusicDirectory/own organization"),
+    subsonic("getMusicDirectory", {"id": "{{artist.carol}}"}, name="getMusicDirectory/artist of another organization"),
+    subsonic("getMusicDirectory", {"id": "{{album.bob_private}}"}, user="alice",
+             name="getMusicDirectory/album with a private song"),
+    subsonic("getMusicDirectory", {"id": "{{song.sigur}}"}, name="getMusicDirectory/song id"),
+    *[subsonic("getMusicDirectory", {"id": "{{song.sigur}}"}, f=f, name=f"getMusicDirectory/song id/{f or 'xml'}")
+      for f in (None, "jsonp")],
+    # Index letters: articles, spacing, non-ASCII initials and letters that upper-case to two.
+    *[subsonic(endpoint, f=f, name=f"{endpoint}/articles and initials/{f or 'xml'}", write=True,
+               sql=[f"UPDATE artists SET name = '{name}' WHERE id = '{{{{artist.{key}}}}}'" for key, name in ARTICLE_NAMES])
+      for endpoint in ("getArtists", "getIndexes") for f in ("json", None)],
+    # An artist changed later moves lastModified.
+    subsonic("getIndexes", name="getIndexes/artist updated later", write=True,
+             sql=["UPDATE artists SET updated_at = '2030-01-02 03:04:05' WHERE id = '{{artist.motor}}'"]),
+    # An artist image, an album cover only, neither; a "0" image counts as none.
+    subsonic("getArtists", name="getArtists/images and covers", write=True,
+             sql=["UPDATE artists SET image = '0' WHERE id = '{{artist.sigur}}'",
+                  "UPDATE artists SET image = 'parity-artist.webp' WHERE id = '{{artist.motor}}'",
+                  "UPDATE albums SET cover = '' WHERE artist_id = '{{artist.sakamoto}}'"]),
+    subsonic("getArtist", {"id": "{{artist.sigur}}"}, name="getArtist/image 0", write=True,
+             sql=["UPDATE artists SET image = '0' WHERE id = '{{artist.sigur}}'",
+                  "UPDATE albums SET cover = '0' WHERE artist_id = '{{artist.sigur}}'"]),
+    # Odd stored values: a song path without an extension or ending in a dot, track and disc 0, genre names that
+    # sort differently, an MBID, and HTML entities in names.
+    subsonic("getAlbum", {"id": "{{album.sigur}}"}, name="getAlbum/odd stored values", write=True,
+             sql=["UPDATE songs SET path = '/music/no-extension', track = 0, disc = 0, mbid = 'e3c3d3ee-3333-4ccc-8ddd-2f2f2f2f2f2f' "
+                  "WHERE id = '{{song.sigur}}'",
+                  "UPDATE albums SET name = 'Ágætis &amp; byrjun', mbid = 'd2b2c2dd-2222-4bbb-8ccc-1e1e1e1e1e1e', year = NULL "
+                  "WHERE id = '{{album.sigur}}'",
+                  "UPDATE artists SET name = 'Sigur &amp; Rós', mbid = 'c1a1b1cc-1111-4aaa-8bbb-0d0d0d0d0d0d' "
+                  "WHERE id = '{{artist.sigur}}'"]),
+    subsonic("getSong", {"id": "{{song.sakamoto}}"}, name="getSong/path ending in a dot and several genres",
+             write=True,
+             sql=["UPDATE songs SET path = '/music/sakamoto.', length = 100.5 WHERE id = '{{song.sakamoto}}'",
+                  "INSERT INTO genre_song (genre_id, song_id) SELECT id, '{{song.sakamoto}}' FROM genres "
+                  "WHERE public_id = '{{genre.rock}}'"]),
+    subsonic("getSong", {"id": "{{song.sakamoto}}"}, name="getSong/half second rounds up", write=True,
+             sql=["UPDATE songs SET length = 2.5 WHERE id = '{{song.sakamoto}}'"]),
+    subsonic("getArtist", {"id": "{{artist.motor}}"}, name="getArtist/album lengths round", write=True,
+             sql=["UPDATE songs SET length = 0.5 WHERE album_id = '{{album.motor}}'"]),
+]
 
 CASES = [
     # ------------------------------------------------------------------ protocol: formats, auth, errors
@@ -192,7 +342,7 @@ CASES = [
     # ------------------------------------------------------------------------------------ browsing
     *formats("getArtists", fs=("json", None, "jsonp")),
     subsonic("getArtists", user="alice", name="getArtists/as alice"),
-    *formats("getIndexes"),
+    *formats("getIndexes", fs=("json", None, "jsonp")),
     subsonic("getIndexes", user="carol", name="getIndexes/as carol"),
     *formats("getMusicDirectory", {"id": "{{album.sigur}}"}),
     subsonic("getMusicDirectory", {"id": "{{artist.sakamoto}}"}, name="getMusicDirectory/artist"),
@@ -217,6 +367,7 @@ CASES = [
     subsonic("getSong", {"id": "does-not-exist"}, name="getSong/unknown id"),
     *formats("getGenres"),
     subsonic("getGenres", user="alice", name="getGenres/as alice"),
+    *BROWSING,
     *formats("getSongsByGenre", {"genre": "Rock"}),
     subsonic("getSongsByGenre", {"genre": "Jazz", "count": 1, "offset": 1}, name="getSongsByGenre/count and offset"),
     subsonic("getSongsByGenre", {"genre": "Rock"}, user="alice", name="getSongsByGenre/as alice"),
