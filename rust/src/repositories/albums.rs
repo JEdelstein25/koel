@@ -197,10 +197,11 @@ pub async fn get_recently_played(
     get_many(&ids, true, viewer).await
 }
 
-/// The standard albums from one year to another, in that direction, then by name.
+/// The standard albums from one year to another, in that direction, then by name. The years are
+/// PHP's unbounded ints, so they can name a year no album has.
 pub async fn get_by_year_range(
-    from_year: i32,
-    to_year: i32,
+    from_year: i64,
+    to_year: i64,
     size: u64,
     offset: u64,
     viewer: &Viewer,

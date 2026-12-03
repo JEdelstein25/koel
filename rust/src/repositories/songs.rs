@@ -633,8 +633,8 @@ pub async fn get_many_in_collaborative_context(
 pub async fn get_random_in_genre_and_years(
     limit: u64,
     genre_id: Option<i64>,
-    from_year: Option<i32>,
-    to_year: Option<i32>,
+    from_year: Option<i64>,
+    to_year: Option<i64>,
     viewer: &Viewer,
 ) -> laravel::Result<Vec<SongRow>> {
     let query = query::where_not_hidden(accessible_ids(viewer, Some(PlayableType::Song)), viewer)

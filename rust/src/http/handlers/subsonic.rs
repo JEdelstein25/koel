@@ -406,6 +406,138 @@ pub async fn get_song(request: &SubsonicRequest, user: &User) -> laravel::Result
     ))
 }
 
+/// `GetAlbumListController` (v1): the albums of one `type` as `<child>` directory entries.
+pub async fn get_album_list(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let albums = load_albums_by_type(request, user).await?;
+
+    Ok(response::ok(
+        &request.format(),
+        json!({ "albumList": { "album": albums
+            .iter()
+            .map(|row| Value::Object(resources::album_child(&row.model)))
+            .collect::<Vec<_>>() } }),
+    ))
+}
+
+/// `GetAlbumList2Controller`: the albums of one `type` as full `AlbumID3` entries, with each
+/// album's song count and duration over every owner's songs (`loadCount`/`loadSum`).
+pub async fn get_album_list2(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let albums = load_albums_by_type(request, user).await?;
+    let ids: Vec<String> = albums.iter().map(|row| row.model.id.to_string()).collect();
+    let totals = albums::get_song_counts_and_lengths(&ids).await?;
+    let albums = albums_with_artists(albums).await?;
+
+    Ok(response::ok(
+        &request.format(),
+        json!({ "albumList2": { "album": albums
+            .iter()
+            .map(|row| {
+                let (count, length) = totals.get(row.model.id.as_str()).copied().unwrap_or_default();
+                Value::Object(resources::album(row, count, length))
+            })
+            .collect::<Vec<_>>() } }),
+    ))
+}
+
+/// `LoadsAlbumsByType`: the validated parameters dispatched onto the album repository.
+async fn load_albums_by_type(request: &SubsonicRequest, user: &User) -> laravel::Result<Vec<InUserContext<Album>>> {
+    let parameters = album_list_parameters(request)?;
+    let viewer = viewer(user).await?;
+
+    Ok(match parameters.list_type {
+        "newest" => albums::get_recently_added(parameters.size, parameters.offset, &viewer).await?,
+        "frequent" => albums::get_most_played(parameters.size, parameters.offset, &viewer).await?,
+        "random" => albums::get_random(parameters.size, &viewer).await?,
+        "starred" => albums::get_favorites(Some(parameters.size), parameters.offset, &viewer).await?,
+        "recent" => albums::get_recently_played(parameters.size, parameters.offset, &viewer).await?,
+        "highest" => albums::get_highest_rated(parameters.size, parameters.offset, &viewer).await?,
+        "byYear" => {
+            albums::get_by_year_range(
+                parameters.from_year.expect("`byYear` requires the years"),
+                parameters.to_year.expect("`byYear` requires the years"),
+                parameters.size,
+                parameters.offset,
+                &viewer,
+            )
+            .await?
+        }
+        "byGenre" => {
+            albums::get_by_genre(
+                parameters.genre.expect("`byGenre` requires the genre"),
+                parameters.size,
+                parameters.offset,
+                &viewer,
+            )
+            .await?
+        }
+        "alphabeticalByName" => {
+            albums::get_ordered("albums.name", "asc", parameters.size, parameters.offset, &viewer).await?
+        }
+        "alphabeticalByArtist" => {
+            albums::get_ordered("albums.artist_name", "asc", parameters.size, parameters.offset, &viewer).await?
+        }
+        _ => unreachable!("the type was validated"),
+    })
+}
+
+/// `GetRandomSongsController`: up to `size` random songs of the viewer's, narrowed by `genre`
+/// (an exact name, so an unknown one is an empty list) and `fromYear`/`toYear`.
+pub async fn get_random_songs(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let size = optional_whole_number(request, "size", 1, Some(500))?.unwrap_or(10) as u64;
+    let from_year = whole_number(request, "fromYear")?;
+    let to_year = whole_number(request, "toYear")?;
+    // `$request->genre`, which a falsy text such as `0` reads as no genre; anything present that
+    // isn't text fails the `string` rule.
+    let genre_name = match request.input("genre") {
+        None => None,
+        Some(Input::Text(genre)) if php::truthy(genre) => Some(genre),
+        Some(Input::Text(_)) => None,
+        Some(_) => return Err(validation_failed().into()),
+    };
+
+    let viewer = viewer(user).await?;
+    let songs = if genre_name.is_none() && from_year.is_none() && to_year.is_none() {
+        songs::get_random(size, &viewer).await?
+    } else {
+        let genre = match genre_name {
+            Some(name) => genres::find_one_by_name(name).await?,
+            None => None,
+        };
+        match (&genre_name, &genre) {
+            (Some(_), None) => Vec::new(),
+            _ => {
+                songs::get_random_in_genre_and_years(size, genre.map(|genre| genre.id), from_year, to_year, &viewer)
+                    .await?
+            }
+        }
+    };
+
+    Ok(response::ok(
+        &request.format(),
+        json!({ "randomSongs": { "song": songs.iter().map(|row| Value::Object(resources::song(row))).collect::<Vec<_>>() } }),
+    ))
+}
+
+/// `GetSongsByGenreController`: the viewer's songs in the genre whose name contains `genre`.
+pub async fn get_songs_by_genre(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let genre = genre_parameter(request)?;
+    let count = optional_whole_number(request, "count", 1, Some(500))?.unwrap_or(10) as u64;
+    let offset = optional_whole_number(request, "offset", 0, None)?.unwrap_or(0) as u64;
+
+    // `searchByName($request->genre) ?? throw new ModelNotFoundException()`, whose 404 is code 70.
+    let genre = genres::search_by_name(genre)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+
+    let viewer = viewer(user).await?;
+    let songs = songs::get_by_genre(Some(genre.id), count, false, &viewer, offset).await?;
+
+    Ok(response::ok(
+        &request.format(),
+        json!({ "songsByGenre": { "song": songs.iter().map(|row| Value::Object(resources::song(row))).collect::<Vec<_>>() } }),
+    ))
+}
+
 /// `GetGenresController`: the user's genres with their song and album counts.
 pub async fn get_genres(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
     let viewer = viewer(user).await?;
@@ -665,6 +797,171 @@ fn validate_stream_request(request: &SubsonicRequest) -> laravel::Result<&str> {
         id
     } else {
         Err(SubsonicError::required_parameter_missing(None).into())
+    }
+}
+
+/// `GetAlbumList2Request::SUPPORTED_TYPES`, which v1's `GetAlbumListRequest` inherits.
+const ALBUM_LIST_TYPES: [&str; 10] = [
+    "newest",
+    "frequent",
+    "random",
+    "starred",
+    "recent",
+    "highest",
+    "byYear",
+    "byGenre",
+    "alphabeticalByName",
+    "alphabeticalByArtist",
+];
+
+/// The validated parameters of `getAlbumList` and `getAlbumList2`.
+struct AlbumListParameters<'a> {
+    list_type: &'a str,
+    size: u64,
+    offset: u64,
+    from_year: Option<i64>,
+    to_year: Option<i64>,
+    genre: Option<&'a str>,
+}
+
+/// `GetAlbumList2Request`'s rules, which v1's `GetAlbumListRequest` inherits: `type` is required
+/// text naming a supported type; `size` and `offset` are optional whole numbers; `fromYear` and
+/// `toYear` are required for `byYear` and whole numbers whenever they are present; and `genre` is
+/// required for `byGenre` and text whenever it is present.
+fn album_list_parameters(request: &SubsonicRequest) -> laravel::Result<AlbumListParameters<'_>> {
+    let Some(Input::Text(list_type)) = request.input("type") else {
+        return Err(validation_failed().into());
+    };
+    if !ALBUM_LIST_TYPES.contains(&list_type.as_str()) {
+        return Err(validation_failed().into());
+    }
+
+    let size = optional_whole_number(request, "size", 1, Some(500))?.unwrap_or(10) as u64;
+    let offset = optional_whole_number(request, "offset", 0, None)?.unwrap_or(0) as u64;
+
+    let mut years: [Option<i64>; 2] = [None, None];
+    for (index, name) in ["fromYear", "toYear"].into_iter().enumerate() {
+        years[index] = match request.input(name) {
+            None => None,
+            Some(input) => {
+                // An empty value fails `required_if:type,byYear` when that type asks for it and
+                // `numeric` otherwise; both answer the same error.
+                if !filled(input) || !numeric(input) || !integer(input) {
+                    return Err(validation_failed().into());
+                }
+                Some(integer_value(input))
+            }
+        };
+    }
+    let [from_year, to_year] = years;
+    // `required_if:type,byYear`: a missing or empty year fails when the type asks for one.
+    if list_type == "byYear" && (from_year.is_none() || to_year.is_none()) {
+        return Err(validation_failed().into());
+    }
+
+    let genre = match request.input("genre") {
+        None => None,
+        Some(Input::Text(genre)) => Some(genre.as_str()),
+        Some(_) => return Err(validation_failed().into()),
+    };
+    if list_type == "byGenre" && genre.is_none() {
+        return Err(validation_failed().into());
+    }
+
+    Ok(AlbumListParameters {
+        list_type,
+        size,
+        offset,
+        from_year,
+        to_year,
+        genre,
+    })
+}
+
+/// `GetSongsByGenreRequest`: `genre` is a required string.
+fn genre_parameter(request: &SubsonicRequest) -> laravel::Result<&str> {
+    match request.input("genre") {
+        Some(Input::Text(genre)) => Ok(genre),
+        _ => Err(validation_failed().into()),
+    }
+}
+
+/// An optional parameter with Laravel's `numeric|integer|min|max` rules: its value, or `None` when
+/// the key is absent. A present value outside the bounds fails, as Laravel's `min`/`max` do.
+fn optional_whole_number(
+    request: &SubsonicRequest,
+    name: &str,
+    min: i64,
+    max: Option<i64>,
+) -> laravel::Result<Option<i64>> {
+    match whole_number(request, name)? {
+        Some(value) if value >= min && max.is_none_or(|max| value <= max) => Ok(Some(value)),
+        Some(_) => Err(validation_failed().into()),
+        None => Ok(None),
+    }
+}
+
+/// A parameter whose value must be a whole number whenever it is present (`numeric|integer`):
+/// its value, or `None` when the key is absent. Laravel's rules run on a present value however
+/// empty it is, so a present null fails.
+fn whole_number(request: &SubsonicRequest, name: &str) -> laravel::Result<Option<i64>> {
+    match request.input(name) {
+        None => Ok(None),
+        Some(input) if numeric(input) && integer(input) => Ok(Some(integer_value(input))),
+        Some(_) => Err(validation_failed().into()),
+    }
+}
+
+/// The Subsonic error every failing Laravel rule renders as under `rest/*`:
+/// `SubsonicAwareErrorRenderer`'s `ValidationException` mapping.
+fn validation_failed() -> SubsonicError {
+    SubsonicError::required_parameter_missing(None)
+}
+
+/// Laravel's `numeric`: PHP's `is_numeric`, so a bool, null or a list fails.
+fn numeric(input: &Input) -> bool {
+    match input {
+        Input::Text(text) => is_numeric(text),
+        Input::Number(_) => true,
+        _ => false,
+    }
+}
+
+/// Laravel's `integer`: `filter_var($value, FILTER_VALIDATE_INT)`, which a whole number passes —
+/// a JSON `true` as 1 — while a fractional number, `false` and a text with a leading zero fail.
+fn integer(input: &Input) -> bool {
+    match input {
+        Input::Text(text) => is_int_text(text),
+        Input::Number(number) => match number.as_i64() {
+            Some(_) => true,
+            None => number
+                .as_f64()
+                .is_some_and(|float| float.fract() == 0.0 && float.abs() <= i64::MAX as f64),
+        },
+        Input::Bool(true) => true,
+        _ => false,
+    }
+}
+
+/// `(int) $value`, for a value the rules above let through.
+fn integer_value(input: &Input) -> i64 {
+    match input {
+        Input::Text(text) => php::intval(text),
+        Input::Number(number) => number
+            .as_i64()
+            .unwrap_or_else(|| number.as_f64().unwrap_or_default() as i64),
+        Input::Bool(value) => i64::from(*value),
+        _ => 0,
+    }
+}
+
+/// Laravel's `filled`: the value is present and not blank, so not null and not an empty list
+/// (texts arrive trimmed, and an empty one arrives as `Input::Null`).
+fn filled(input: &Input) -> bool {
+    match input {
+        Input::Null => false,
+        Input::List(items) => !items.is_empty(),
+        _ => true,
     }
 }
 

@@ -47,6 +47,11 @@ pub async fn search_by_name(name: &str) -> laravel::Result<Option<Genre>> {
         .await
 }
 
+/// `findOneBy(['name' => $name])`: the first genre named exactly `name`.
+pub async fn find_one_by_name(name: &str) -> laravel::Result<Option<Genre>> {
+    Genre::query().filter(col("name").eq(name)).first().await
+}
+
 /// Every genre the viewer has songs in, by name, after the "No Genre" entry when they have songs
 /// without one.
 pub async fn get_all_summaries(viewer: &Viewer) -> laravel::Result<Vec<GenreSummary>> {
