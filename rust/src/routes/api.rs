@@ -53,6 +53,12 @@ pub fn routes(route: &mut Router, config: &Config) {
         route
             .post("/upload", upload::store)
             .middleware((disabled_in_demo(403, true), crate::http::proxy::limits()));
+        route
+            .post("/upload/presign", upload::presign)
+            .middleware(disabled_in_demo(403, true));
+        route
+            .post("/upload/complete", upload::complete)
+            .middleware(disabled_in_demo(403, true));
         route.get("/duplicate-uploads", duplicate_uploads::index);
         route
             .post("/duplicate-uploads/{duplicateUpload}", duplicate_uploads::keep)

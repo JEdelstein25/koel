@@ -14,7 +14,8 @@ answers 500 before anything is written, and a cover without `data` answers 500 a
 import base64
 import hashlib
 
-from parity import LEGACY, REPO, RUST_FRAMEWORK_HEADERS, Case, read_env_value
+from fixture_servers import S3_ACL
+from parity import LEGACY, REPO, RUST_FRAMEWORK_HEADERS, Case, fill, read_env_value
 
 APP_KEY = read_env_value(LEGACY / ".env", "APP_KEY")
 PATH = "/api/os/s3/song"
@@ -221,10 +222,17 @@ FLAC_WITHOUT_AUDIO = b"fLaC" + bytes(100)
 # The orb's storage test servers (AGENTS.md).
 S3_ENV = {"AWS_ACCESS_KEY_ID": "koel", "AWS_SECRET_ACCESS_KEY": "koel-secret", "AWS_REGION": "us-east-1",
           "AWS_BUCKET": "koel", "AWS_ENDPOINT": "http://127.0.0.1:9000", "AWS_USE_PATH_STYLE_ENDPOINT": "true"}
+S3_DRIVER_ENV = {"STORAGE_DRIVER": "s3", **S3_ENV}
+# The presigned upload flow's cases talk to the ACL facade instead: Flysystem's move() needs
+# GetObjectAcl and a CopyObject with an ACL header, which versitygw refuses (fixture_servers.py).
+S3_HOST = S3_ACL.removeprefix("http://")
+S3_ACL_DRIVER_ENV = {**S3_DRIVER_ENV, "AWS_ENDPOINT": S3_ACL}
 SFTP_ENV = {"SFTP_HOST": "127.0.0.2", "SFTP_USERNAME": "koel", "SFTP_PASSWORD": "koel-sftp", "SFTP_ROOT": "/"}
 WEBDAV_ENV = {"WEBDAV_BASE_URL": "http://127.0.0.1:8300", "WEBDAV_USERNAME": "koel", "WEBDAV_PASSWORD": "koel-webdav"}
-# A storage key's ULID, in the song's path and its path hash.
-STORAGE_KEY = [r"__[0-9A-Za-z]{26}__", r'"path_hash": "[0-9a-f]{32}"', r'\\"path_hash\\":\\"[0-9a-f]{32}']
+# A storage key's ULID, in the song's path and its path hash. The second pattern catches the ULIDs
+# the word-boundary one misses, those next to an underscore, as in the tmp artifact directory's path
+# inside an audit's values.
+STORAGE_KEY = [r"__[0-9A-Za-z]{26}__", r"(?<![0-9A-Za-z])[0-9a-z]{26}(?![0-9A-Za-z])", r'"path_hash": "[0-9a-f]{32}"', r'\\"path_hash\\":\\"[0-9a-f]{32}']
 
 CASES += [
     # UploadTest and KoelPlus/UploadTest.
@@ -387,3 +395,228 @@ CASES += [
                       "WHERE id = {{user.admin}}"]),
 ]
 
+
+# ---------------------------------------------------------------------------------- presigned uploads (#117)
+# POST api/upload/presign and POST api/upload/complete, which Rust serves. Validation answers like
+# PHP's form requests, the `upload` policy gates (403: Community needs the manage-songs permission,
+# Plus refuses guests), a driver that can't presign answers 501, and a complete checks the key's
+# owner (403), an existing song at its location (409) and the object's size (413) before moving it
+# out of pending/ and handling it as an upload. Every case runs without debug mode, which adds PHP's
+# trace to errors. The successes PUT a real object into the orb's versitygw (steps: presign, PUT the
+# file to the presigned URL, then complete) and diff the rows the scan writes, like the uploads do.
+PRESIGN = "/api/upload/presign"
+COMPLETE = "/api/upload/complete"
+# The presigned PUT URL, the key's ULID and the expiry differ per side; the key's owner UUID and the
+# headers must not.
+PRESIGN_SCRUB = [r'"url":\s*"[^"]*"', r'"expires_at":\s*"[^"]*"', r"\b[0-9A-Za-z]{26}\b"]
+UPLOAD_FILE = (REPO / "verify/fixtures/upload.mp3").read_bytes()
+UNTAGGED_FILE = (REPO / f"{FIXTURES}/mp3/untagged-sort.mp3").read_bytes()
+# An object bigger than a 1 MiB presigned limit (the fixture is 8572 bytes), for the 413.
+BIG_FILE = bytes((REPO / "verify/fixtures/upload.mp3").read_bytes() * 256)
+
+
+def presign(name: str, json_body=None, **kwargs) -> Case:
+    kwargs.setdefault("headers", JSON)
+    kwargs.setdefault("env", NO_DEBUG)
+    kwargs.setdefault("ignore_headers", RUST_FRAMEWORK_HEADERS)
+    if json_body is None:
+        json_body = kwargs.pop("json", None)
+    method = kwargs.pop("method", "POST")
+    return Case(PRESIGN, method=method, name=f"presign/{name}", json=json_body, **kwargs)
+
+
+def complete(name: str, json_body=None, **kwargs) -> Case:
+    kwargs.setdefault("headers", JSON)
+    kwargs.setdefault("env", NO_DEBUG)
+    kwargs.setdefault("ignore_headers", RUST_FRAMEWORK_HEADERS)
+    if json_body is None:
+        json_body = kwargs.pop("json", None)
+    method = kwargs.pop("method", "POST")
+    return Case(COMPLETE, method=method, name=f"complete/{name}", json=json_body, **kwargs)
+
+
+def upload_steps(name: str, data: bytes, auth: str = "admin") -> list[Case]:
+    """Presign a file of `data`'s size (saving its key and URL) and PUT the bytes to the URL."""
+    return [
+        presign(f"step presign {name}", {"file_name": name, "file_size": len(data)}, auth=auth, env={},
+                expect=200, save={"key": "key", "url": "url"}),
+        Case("{{url}}", method="PUT", body=data, auth=None,
+             headers={"Host": S3_HOST, "If-None-Match": "*",
+                      "Content-Type": "application/octet-stream"},
+             expect=200, name=f"step put {name}"),
+    ]
+
+
+def aws_put(path: str, data: bytes) -> Case:
+    """A PUT of `data` to the ACL facade at /koel<path>, signed with SigV4 in the harness. The
+    presigned PUT binds the object's size, so a too-large object has to be PUT by the harness itself.
+    The signature is computed when the request is built, so the key's {{...}} placeholder is already
+    the real one and every header it sends is signed."""
+    import datetime
+    import hashlib
+    import hmac as hmac_module
+
+    def headers(manifest: dict) -> dict[str, str]:
+        key = fill(f"/koel/{path.lstrip('/')}", manifest)
+        host = S3_HOST
+        amz = datetime.datetime.now(datetime.UTC).strftime("%Y%m%dT%H%M%SZ")
+        day = amz[:8]
+        scope = f"{day}/us-east-1/s3/aws4_request"
+        payload_hash = hashlib.sha256(data).hexdigest()
+        # S3's SigV4 requires x-amz-content-sha256 as a signed header; canonical headers sort by
+        # name, and a header sent but not signed (Content-Type) is refused, so it is signed too.
+        signed_headers = "content-type;host;x-amz-content-sha256;x-amz-date"
+        canonical = (f"PUT\n{key}\n\ncontent-type:application/octet-stream\nhost:{host}\n"
+                     f"x-amz-content-sha256:{payload_hash}\nx-amz-date:{amz}\n\n"
+                     f"{signed_headers}\n{payload_hash}")
+        to_sign = "AWS4-HMAC-SHA256\n" + f"{amz}\n{scope}\n{hashlib.sha256(canonical.encode()).hexdigest()}"
+        signing_key = hmac_module.new(b"AWS4" + b"koel-secret", day.encode(), hashlib.sha256).digest()
+        for part in ["us-east-1", "s3", "aws4_request"]:
+            signing_key = hmac_module.new(signing_key, part.encode(), hashlib.sha256).digest()
+        signature = hmac_module.new(signing_key, to_sign.encode(), hashlib.sha256).hexdigest()
+        return {"Host": host,
+                "Authorization": f"AWS4-HMAC-SHA256 Credential=koel/{scope}, SignedHeaders={signed_headers}, "
+                                 f"Signature={signature}",
+                "x-amz-date": amz, "x-amz-content-sha256": payload_hash,
+                "Content-Type": "application/octet-stream"}
+
+    return Case(f"http://{S3_HOST}/koel/{path.lstrip('/')}", method="PUT", body=data, auth=None,
+                headers=headers, expect=200, name="step put an unpresigned object")
+
+
+CASES += [
+    # PresignUploadRequest and the policy, with the local driver (the 501 comes after validation and
+    # the policy).
+    presign("guest", {"file_name": "song.mp3", "file_size": 1234}, auth=None),
+    presign("guest as a browser", {"file_name": "song.mp3", "file_size": 1234}, auth=None, headers={}),
+    presign("no file name", {"file_size": 1234}),
+    presign("no file size", {"file_name": "song.mp3"}),
+    presign("empty body", {}),
+    presign("file name null", {"file_name": None, "file_size": 1234}),
+    presign("file name blank", {"file_name": "", "file_size": 1234}),
+    presign("file name number", {"file_name": 123, "file_size": 1234}),
+    presign("file name true", {"file_name": True, "file_size": 1234}),
+    presign("file name false", {"file_name": False, "file_size": 1234}),
+    presign("file name float", {"file_name": 12.5, "file_size": 1234}),
+    presign("file name empty object", {"file_name": {}, "file_size": 1234}),
+    presign("file name empty list", {"file_name": [], "file_size": 1234}),
+    presign("file name list", {"file_name": ["x"], "file_size": 1234}),
+    presign("file name object", {"file_name": {"a": 1}, "file_size": 1234}),
+    presign("file size zero", {"file_name": "x.mp3", "file_size": 0}),
+    presign("file size negative", {"file_name": "x.mp3", "file_size": -5}),
+    presign("file size text", {"file_name": "x.mp3", "file_size": "abc"}),
+    presign("file size float text", {"file_name": "x.mp3", "file_size": "1.5"}),
+    presign("file size float", {"file_name": "x.mp3", "file_size": 1234.5}),
+    presign("file size true", {"file_name": "x.mp3", "file_size": True}),
+    presign("file size empty list", {"file_name": "x.mp3", "file_size": []}),
+    presign("file size object", {"file_name": "x.mp3", "file_size": {}}),
+    presign("file size past the default max", {"file_name": "x.mp3", "file_size": 2147483649}),
+    presign("file name too long", {"file_name": "a" * 256 + ".mp3", "file_size": 1234}),
+    presign("not audio", {"file_name": "invoice.pdf", "file_size": 1234}),
+    presign("no extension", {"file_name": "song", "file_size": 1234}),
+    # PHP's failed string rule on a non-empty array reports "Array to string conversion" as a 500.
+    presign("file name array to string", {"file_name": ["x"], "file_size": 1234}, env=NO_DEBUG),
+    # A driver that can't presign, reached with valid input.
+    presign("501 on the local driver", {"file_name": "song.mp3", "file_size": 1234}),
+    presign("501 on the local driver as alice", {"file_name": "song.mp3", "file_size": 1234}, auth="alice"),
+
+    # Successes need the orb's versitygw. The responses differ in the ULID, the URL's signature and
+    # the expiry; the key's owner UUID and the headers must not.
+    presign("presign as admin", {"file_name": "song.mp3", "file_size": 1234}, env=S3_DRIVER_ENV, compare="shape",
+            plus=True, scrub=PRESIGN_SCRUB),
+    presign("presign numeric text size", {"file_name": "song.mp3", "file_size": "1234"}, env=S3_DRIVER_ENV,
+            compare="shape", plus=True, scrub=PRESIGN_SCRUB),
+    presign("presign upper case and padded name", {"file_name": " SONG.MP3 ", "file_size": 1234},
+            env=S3_DRIVER_ENV, compare="shape", plus=True, scrub=PRESIGN_SCRUB),
+    presign("presign non-ascii name", {"file_name": "Sigur Rós – Hoppípolla.mp3", "file_size": 1234},
+            env=S3_DRIVER_ENV, compare="shape", plus=True, scrub=PRESIGN_SCRUB),
+    presign("presign 255 characters", {"file_name": "a" * 251 + ".mp3", "file_size": 1234}, env=S3_DRIVER_ENV,
+            compare="shape", plus=True, scrub=PRESIGN_SCRUB),
+    presign("presign a 2 GiB size", {"file_name": "song.flac", "file_size": 2147483648}, env=S3_DRIVER_ENV,
+            compare="shape", plus=True, scrub=PRESIGN_SCRUB),
+    presign("presign as alice", {"file_name": "song.mp3", "file_size": 1234}, auth="alice", env=S3_DRIVER_ENV,
+            compare="shape", plus=True, scrub=PRESIGN_SCRUB),
+    presign("presign as bob", {"file_name": "song.mp3", "file_size": 1234}, auth="bob", env=S3_DRIVER_ENV,
+            compare="shape", plus=True, scrub=PRESIGN_SCRUB),
+    presign("presign as carol", {"file_name": "song.mp3", "file_size": 1234}, auth="carol", env=S3_DRIVER_ENV,
+            compare="shape", plus=True, scrub=PRESIGN_SCRUB),
+    presign("presign as gina", {"file_name": "song.mp3", "file_size": 1234}, auth="gina",
+            env={**NO_DEBUG, **S3_ENV}),
+    # A 1 MiB limit: the boundary size passes, one byte more is refused.
+    presign("presign at a 1 MiB limit", {"file_name": "song.mp3", "file_size": 1048576},
+            env={**S3_DRIVER_ENV, "PRESIGNED_UPLOAD_MAX_SIZE": "1"}, compare="shape", plus=True,
+            scrub=PRESIGN_SCRUB),
+    presign("presign past a 1 MiB limit", {"file_name": "song.mp3", "file_size": 1048577},
+            env={**S3_DRIVER_ENV, "PRESIGNED_UPLOAD_MAX_SIZE": "1"}),
+
+    # Complete: validation, ownership and the other guards, with the local driver answering 501
+    # first for valid keys.
+    complete("guest", {"key": "pending/x"}, auth=None),
+    complete("no key", {}),
+    complete("key null", {"key": None}),
+    complete("key blank", {"key": ""}),
+    complete("key number", {"key": 1}),
+    complete("key true", {"key": True}),
+    complete("key list", {"key": ["pending/x"]}),
+    complete("key object", {"key": {"a": 1}}),
+    complete("501 on the local driver", {"key": "pending/{{user.admin.public_id}}__parity__song.mp3"}),
+    complete("key of alice's", {"key": "pending/{{user.alice.public_id}}__parity__song.mp3"},
+             env={**NO_DEBUG, **S3_DRIVER_ENV}, plus=True),
+    complete("key under another folder", {"key": "pending/{{user.admin.public_id}}__a/b.mp3"},
+             env={**NO_DEBUG, **S3_DRIVER_ENV}, plus=True),
+    complete("key not under pending", {"key": "{{user.admin.public_id}}__parity__song.mp3"},
+             env={**NO_DEBUG, **S3_DRIVER_ENV}, plus=True),
+    # An owned key whose object doesn't exist: the size check's error is a 500.
+    complete("owned key with no object", {"key": "pending/{{user.admin.public_id}}__parity__song.mp3"},
+             env={**NO_DEBUG, **S3_DRIVER_ENV}, plus=True),
+
+    # A real complete: presign, PUT the file to the presigned URL, complete. The scan's rows are the
+    # upload's rows (#115). The steps and the app both reach the bucket through the ACL facade,
+    # because Flysystem's move needs the object ACLs versitygw lacks.
+    complete("an upload", {"key": "{{key}}"}, env=S3_ACL_DRIVER_ENV, rows=UPLOAD_ROWS, images=True, plus=True,
+             steps=upload_steps("song.mp3", UPLOAD_FILE),
+             scrub=GENERATED + UPLOAD_SCRUB + STORAGE_KEY, ignore=UPLOAD_IGNORE),
+    complete("an untagged upload", {"key": "{{key}}"}, env=S3_ACL_DRIVER_ENV, rows=UPLOAD_ROWS, images=True,
+             plus=True, steps=upload_steps("Untagged Song.mp3", UNTAGGED_FILE),
+             scrub=GENERATED + UPLOAD_SCRUB + STORAGE_KEY, ignore=UPLOAD_IGNORE),
+    complete("as alice", {"key": "{{key}}"}, auth="alice", env=S3_ACL_DRIVER_ENV, rows=UPLOAD_ROWS, images=True,
+             plus=True, steps=upload_steps("song.mp3", UPLOAD_FILE, auth="alice"),
+             scrub=GENERATED + UPLOAD_SCRUB + STORAGE_KEY, ignore=UPLOAD_IGNORE),
+    # In Community alice and gina have no manage-songs permission, and on Plus gina is a guest.
+    complete("as alice in community", {"key": "pending/x"}, auth="alice", plus=False),
+    complete("as gina", {"key": "pending/x"}, auth="gina"),
+    # Twice: the second complete of the same key answers 409, one song written.
+    complete("twice", {"key": "{{key}}"}, env={**NO_DEBUG, **S3_ACL_DRIVER_ENV}, rows=UPLOAD_ROWS,
+             images=True, plus=True,
+             steps=upload_steps("song.mp3", UPLOAD_FILE)
+             + [complete("step", {"key": "{{key}}"}, env={}, expect=200)],
+             scrub=GENERATED + UPLOAD_SCRUB + STORAGE_KEY, ignore=UPLOAD_IGNORE),
+    # A duplicate of admin's scanned full.mp3: the inline job raises the duplicate and the 409
+    # carries the resource.
+    complete("a duplicate", {"key": "{{key}}"}, env=S3_ACL_DRIVER_ENV, rows={"duplicate_uploads": ["id"]},
+             plus=True, steps=upload_steps("full.mp3", (LEGACY / "tests/songs/full.mp3").read_bytes()),
+             expect=409,
+             scrub=GENERATED + STORAGE_KEY, ignore=["id", "created_at"]),
+    # Queued: the job goes to the queue and the caller gets 202 and no body.
+    complete("queued", {"key": "{{key}}"}, env={**S3_ACL_DRIVER_ENV, "QUEUE_CONNECTION": "database"},
+             compare="status", plus=True, steps=upload_steps("song.mp3", UPLOAD_FILE)),
+    # An object larger than a 1 MiB limit, PUT into the bucket directly: 413, before anything is
+    # moved or scanned.
+    complete("an object larger than the limit",
+             {"key": "pending/{{user.admin.public_id}}__parity-big__song.mp3"},
+             env={**NO_DEBUG, **S3_ACL_DRIVER_ENV, "PRESIGNED_UPLOAD_MAX_SIZE": "1"}, plus=True,
+             steps=[aws_put("pending/{{user.admin.public_id}}__parity-big__song.mp3", BIG_FILE)]),
+    # The S3 storage is Plus-only: assertSupported answers 500 in Community.
+    presign("s3 driver in community", {"file_name": "song.mp3", "file_size": 1234},
+            env={**NO_DEBUG, **S3_DRIVER_ENV}, plus=False),
+    complete("s3 driver in community", {"key": "pending/x"}, env={**NO_DEBUG, **S3_DRIVER_ENV}, plus=False),
+
+    # Demo mode: the write routes refuse everyone but an admin.
+    presign("in demo as alice", {"file_name": "song.mp3", "file_size": 1234}, auth="alice", expect=403,
+            env=DEMO_ENV),
+    complete("in demo as alice", {"key": "pending/x"}, auth="alice", expect=403, env=DEMO_ENV),
+
+    # Methods PHP doesn't route on these paths: its 405.
+    presign("other methods/get", method="GET", rows=None, write=False),
+    complete("other methods/put", method="PUT", json={}),
+]

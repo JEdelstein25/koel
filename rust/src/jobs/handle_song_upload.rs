@@ -31,7 +31,7 @@ impl HandleSongUpload {
                 Some(id) if id != uploader.id => User::find_or_fail(id).await?,
                 _ => uploader,
             };
-            broadcast(&owner, song_json, album_json).await?;
+            broadcast(&owner, song_json, album_json, None).await?;
         }
 
         Ok(())
@@ -49,9 +49,9 @@ impl HandleSongUpload {
     }
 }
 
-/// `SongUploadResponse` on the owner's channel.
-async fn broadcast(owner: &User, song: Value, album: Value) -> laravel::Result<()> {
-    SongUploaded::new(owner.public_id.clone().unwrap_or_default(), song, album, None)
+/// `SongUploadResponse` on the owner's channel. `upload_key` is set for a presigned upload.
+async fn broadcast(owner: &User, song: Value, album: Value, upload_key: Option<String>) -> laravel::Result<()> {
+    SongUploaded::new(owner.public_id.clone().unwrap_or_default(), song, album, upload_key)
         .dispatch()
         .await?;
 

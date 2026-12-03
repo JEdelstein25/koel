@@ -55,9 +55,14 @@ impl DuplicateSongUpload {
         }
     }
 
+    /// The song the upload duplicates, when the uploader already had one.
+    pub fn existing_song(&self) -> Option<&Song> {
+        self.existing_song.as_ref()
+    }
+
     /// `render`: the duplicate upload as JSON with `409`.
     pub fn render(&self) -> laravel::http::Response {
-        let mut response = php_json(&duplicate_upload(&self.upload, self.existing_song.as_ref()));
+        let mut response = php_json(&duplicate_upload(&self.upload, self.existing_song()));
         *response.status_mut() = laravel::http::StatusCode::CONFLICT;
 
         response

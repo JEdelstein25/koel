@@ -282,7 +282,9 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               "GET api/radio/stations", "POST api/radio/stations", "PUT api/radio/stations/{station}",
               "DELETE api/radio/stations/{station}",
               # #115: uploads.
-              "POST api/upload"]:
+              "POST api/upload",
+              # #117: presigned uploads.
+              "POST api/upload/presign", "POST api/upload/complete"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 for route in ["GET /", "GET remote"]:
     OVERRIDES[route]["scrub"] = [BOOST_HEAD]

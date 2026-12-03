@@ -97,7 +97,7 @@ class Case:
     method: str = "GET"
     name: str = ""
     query: dict[str, Any] | Callable[[dict[str, Any]], dict[str, Any]] | None = None  # a function of the saved values, like json
-    headers: dict[str, str] | None = None
+    headers: dict[str, str] | Callable[[dict[str, Any]], dict[str, str]] | None = None  # a function of the saved values, like json
     json: Any = None
     form: dict[str, Any] | None = None
     files: dict[str, str] | None = None  # field -> path relative to the repository
@@ -123,11 +123,11 @@ class Case:
     tags: list[str] = dataclasses.field(default_factory=list)
     # Multi-step cases. Each side first sends `steps` (Cases themselves) in order, sharing one cookie jar, then
     # the case's own request; only that last response is compared. A step's `save` maps a name to a dotted JSON
-    # path or a function of its Response, and later steps and the case fill {{name}} with it; `json` may also be
-    # a function of those values. `expect` is the status a step must get, else the side reports the step's
-    # response instead. `on="other"` sends a request to the other side's backend on the same database, so side
-    # A's run issues on A and uses on B and side B's the reverse (cross-backend cases). `mail` makes a step read
-    # the newest message to that address from Mailpit (needs the MAIL_ENV settings); its body is the text part.
+    # path or a function of its Response, and later steps and the case fill {{name}} with it; `json` and `headers`
+    # may also be a function of those values. `expect` is the status a step must get, else the side reports the
+    # step's response instead. `on="other"` sends a request to the other side's backend on the same database, so
+    # side A's run issues on A and uses on B and side B's the reverse (cross-backend cases). `mail` makes a step
+    # read the newest message to that address from Mailpit (needs the MAIL_ENV settings); its body is the text part.
     steps: list["Case"] = dataclasses.field(default_factory=list)
     save: dict[str, str | Callable[["Response"], Any]] = dataclasses.field(default_factory=dict)
     expect: int | None = None
@@ -577,6 +577,8 @@ def build_request(case: Case, manifest: dict[str, Any],
         case = dataclasses.replace(case, json=case.json(manifest))
     if callable(case.query):
         case = dataclasses.replace(case, query=case.query(manifest))
+    if callable(case.headers):
+        case = dataclasses.replace(case, headers=case.headers(manifest))
     path = fill(case.path, manifest)
     if case.query:
         q = fill(case.query, manifest)
@@ -980,7 +982,17 @@ def multipart(fields: dict[str, Any], files: dict[str, str]) -> tuple[bytes, str
 
 
 def send(port: int, method: str, path: str, headers: dict[str, str], body: bytes | None) -> Response:
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=120)
+    # A step may talk to a helper server of its own, such as the storage tests' S3 (a presigned PUT).
+    # An absolute http URL on a loopback port other than the side's goes there; the apps' own URLs
+    # (Host: parity.koel.test) stay absolute-form request targets on the side's port, as before.
+    split = urllib.parse.urlsplit(path)
+    if split.scheme == "http" and split.hostname in ("127.0.0.1", "localhost") and split.port \
+            and split.port != port:
+        conn = http.client.HTTPConnection(split.hostname, split.port, timeout=120)
+        path = urllib.parse.urlunsplit(("", "", split.path, split.query, ""))
+        headers = {**headers, "Host": split.netloc}
+    else:
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=120)
     started = time.perf_counter()
     try:
         conn.request(method, path, body=body, headers=headers)
