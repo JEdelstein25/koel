@@ -362,12 +362,23 @@ fn relative_paths(text: &str) -> String {
 /// tenth of the way at most 25 times a second (or after a second without drawing), nothing with
 /// `-q` or a `max` of 0. On a terminal it redraws its line; otherwise each frame starts a new line
 /// and the last one stays open until the next `blank_line`, as Symfony's does.
+///
+/// [`set_message_format`](ProgressBar::set_message_format) switches to the custom format
+/// ` %current%/%max% [%bar%] %message%` that koel:fetch-mbids sets, whose `set_message` and
+/// `display` then show each entity's name as it is looked up.
 #[derive(Debug)]
 pub struct ProgressBar {
     max: u64,
     step: u64,
     previous: Option<String>,
     last_write: Option<Instant>,
+    /// PHP's `setMessage`, which the custom format's `%message%` shows.
+    message: String,
+    /// Whether the frame uses the custom message format instead of the normal one.
+    message_format: bool,
+    /// Symfony's `$barWidth`, which the custom format shrinks for good when a frame's line would
+    /// not fit the terminal's width.
+    bar_width: u64,
 }
 
 impl ProgressBar {
@@ -379,7 +390,21 @@ impl ProgressBar {
             step: 0,
             previous: None,
             last_write: None,
+            message: String::new(),
+            message_format: false,
+            bar_width: Self::WIDTH,
         }
+    }
+
+    /// PHP's `setFormat(' %current%/%max% [%bar%] %message%')`: the frame shows a message in the
+    /// percent's place, which [`set_message`](Self::set_message) fills.
+    pub fn set_message_format(&mut self) {
+        self.message_format = true;
+    }
+
+    /// PHP's `setMessage($message)`.
+    pub fn set_message(&mut self, message: impl Into<String>) {
+        self.message = message.into();
     }
 
     /// Symfony's `advance($steps)`.
@@ -401,31 +426,85 @@ impl ProgressBar {
         }
     }
 
-    fn frame(&self) -> String {
+    /// Symfony's `finish()`: complete the bar and show it. The empty-message frame the command
+    /// displays first already shows the final step, so an identical frame isn't written again.
+    pub fn finish(&mut self, console: &mut Console) {
+        self.step = self.max;
+        self.display(console);
+    }
+
+    fn frame(&mut self) -> String {
+        if self.message_format {
+            return self.message_frame();
+        }
+
         // PHP's float arithmetic, so the bar and percentage round down the same way.
         #[allow(
             clippy::cast_precision_loss,
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss
         )]
-        let (complete, percent) = {
-            let ratio = self.step as f64 / self.max as f64;
-            (
-                (ratio * Self::WIDTH as f64).floor() as u64,
-                (ratio * 100.0).floor() as u64,
-            )
-        };
+        let percent = (self.step as f64 / self.max as f64 * 100.0).floor() as u64;
+        let complete = self.complete_at(self.bar_width);
         let width = self.max.to_string().len();
-        let mut bar = "=".repeat(complete as usize);
-        if complete < Self::WIDTH {
-            bar.push('>');
-            bar.push_str(&"-".repeat((Self::WIDTH - complete - 1) as usize));
-        }
 
-        format!(" {:>width$}/{} [{bar}] {percent:>3}%", self.step, self.max)
+        format!(
+            " {:>width$}/{} [{bar}] {percent:>3}%",
+            self.step,
+            self.max,
+            bar = self.bar(complete)
+        )
     }
 
-    fn display(&mut self, console: &mut Console) {
+    /// The ` %current%/%max% [%bar%] %message%` frame. Symfony pads the current count to the max's
+    /// width, or to 4 when the max is 0, which it keeps as no max at all (`%max%` then shows 0),
+    /// and shrinks the bar for good when the line would not fit the terminal's width.
+    fn message_frame(&mut self) -> String {
+        let mut frame = self.message_frame_at(self.bar_width);
+        let lines_width = frame.chars().count();
+        let terminal = terminal_width();
+        if lines_width > terminal {
+            self.bar_width = 1.max((self.bar_width + terminal as u64).saturating_sub(lines_width as u64));
+            frame = self.message_frame_at(self.bar_width);
+        }
+
+        frame
+    }
+
+    fn message_frame_at(&self, bar_width: u64) -> String {
+        let bar = self.bar(self.complete_at(bar_width));
+        if self.max == 0 {
+            return format!(" {:>4}/0 [{bar}] {}", self.step, self.message);
+        }
+        let width = self.max.to_string().len();
+
+        format!(" {:>width$}/{} [{bar}] {}", self.step, self.max, self.message)
+    }
+
+    /// PHP's float arithmetic, so the bar and percentage round down the same way. A `max` of 0
+    /// divides by zero into NaN, which casts to 0, the bar's first slot as Symfony leaves it.
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss
+    )]
+    fn complete_at(&self, bar_width: u64) -> u64 {
+        ((self.step as f64 / self.max as f64) * bar_width as f64).floor() as u64
+    }
+
+    fn bar(&self, complete: u64) -> String {
+        let mut bar = "=".repeat(complete as usize);
+        if complete < self.bar_width {
+            bar.push('>');
+            bar.push_str(&"-".repeat((self.bar_width - complete - 1) as usize));
+        }
+
+        bar
+    }
+
+    /// Symfony's `display()`: draw the frame when it changed. Made public for the commands that
+    /// draw the message they just set.
+    pub fn display(&mut self, console: &mut Console) {
         if console.is_quiet() {
             return;
         }

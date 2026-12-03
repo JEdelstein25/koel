@@ -4,6 +4,8 @@ mod admin;
 mod announce_update;
 mod clean_up_duplicate_uploads;
 mod doctor;
+mod fetch_artwork;
+mod fetch_mbids;
 mod init;
 mod library;
 mod license;
