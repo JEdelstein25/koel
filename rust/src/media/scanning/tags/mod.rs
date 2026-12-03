@@ -21,6 +21,7 @@ use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
+use md5::{Digest, Md5};
 use regex::Regex;
 use serde_json::{Map, Value, json};
 use xxhash_rust::xxh3::Xxh3;
@@ -270,6 +271,23 @@ impl FileScanner {
 
         Ok(info)
     }
+}
+
+/// PHP's `hash_file('md5', $path)`: `File::hash($path, 'md5')`, koel's legacy hash.
+pub fn md5_file_hash(path: impl AsRef<Path>) -> std::io::Result<String> {
+    let mut reader = BufReader::with_capacity(1 << 16, File::open(path)?);
+    let mut hasher = Md5::new();
+    let mut buffer = vec![0; 1 << 16];
+
+    loop {
+        let read = reader.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+
+    Ok(crate::helpers::lower_hex(&hasher.finalize()))
 }
 
 /// PHP's `hash_file('xxh128', $path)`.

@@ -17,6 +17,9 @@ use crate::services::library_summary_service;
 use crate::services::license;
 use crate::services::song_service::SongService;
 
+mod duplicate;
+pub use duplicate::{DuplicateSongUpload, detect_duplicate, discard, keep};
+
 /// `SongUploadFailedException`: what a user sees when an upload can't be processed.
 #[derive(Debug)]
 pub struct SongUploadFailed {
@@ -89,21 +92,37 @@ pub async fn handle_upload(storage: &dyn SongStorage, file_path: &Path, uploader
     handle_stored_upload(storage, &reference, uploader).await
 }
 
-/// `handleStoredUpload`: scans the stored file's local copy into the uploader's song and marks the
-/// library changed. On any failure the upload is undone and the error becomes a
-/// [`SongUploadFailed`]. Either way, a temporary local copy is deleted when the storage made one.
-///
-/// Duplicate detection (`DuplicateUploadService::detectDuplicate`) comes with the duplicate
-/// uploads task (#116); until then no upload is a duplicate.
+/// `handleStoredUpload`: detects a duplicate of the uploader's songs, then scans the stored file's
+/// local copy into the uploader's song and marks the library changed. On any failure except a
+/// [`DuplicateSongUpload`] the upload is undone and the error becomes a [`SongUploadFailed`].
+/// Either way, a temporary local copy is deleted when the storage made one.
 ///
 /// # Errors
 ///
-/// Fails with a [`SongUploadFailed`].
+/// Fails with a [`SongUploadFailed`], or with a [`DuplicateSongUpload`], which PHP re-throws as
+/// its own exception: the upload stays stored, for the duplicate routes to keep or discard.
 pub async fn handle_stored_upload(
     storage: &dyn SongStorage,
     reference: &UploadReference,
     uploader: &User,
 ) -> laravel::Result<Song> {
+    let detection = detect_duplicate(storage, reference, uploader).await;
+    if let Err(error) = detection {
+        if storage.must_delete_temporary_local_file_after_upload() {
+            let _ = std::fs::remove_file(&reference.local_path);
+        }
+
+        if !error.is::<DuplicateSongUpload>() {
+            // PHP's `undoUpload` throwing would replace the failure; it then stays unreported.
+            match storage.undo_upload(reference).await {
+                Ok(()) => return Err(SongUploadFailed::from_error(error).into()),
+                Err(undo_error) => return Err(undo_error),
+            }
+        }
+
+        return Err(error);
+    }
+
     let result = scan_and_store(reference, uploader, storage.storage_type()).await;
     let result = match result {
         Ok(song) => library_summary_service::mark_library_changed().await.map(|()| song),

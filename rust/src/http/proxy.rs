@@ -129,6 +129,11 @@ const SERVED_BY_RUST: &[(&str, &[Method])] = &[
     ("/api/settings/ai", &[Method::PUT]),
     ("/api/settings/media-path", &[Method::PUT]),
     ("/api/upload", &[Method::POST]),
+    ("/api/duplicate-uploads", &[Method::GET, Method::POST, Method::DELETE]),
+    (
+        "/api/duplicate-uploads/{duplicateUpload}",
+        &[Method::POST, Method::DELETE],
+    ),
     ("/api/settings/branding", &[Method::PUT]),
     ("/api/youtube/search/song/{song}", &[Method::GET]),
     ("/api/radio/stations", &[Method::GET, Method::POST]),

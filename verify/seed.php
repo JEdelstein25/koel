@@ -18,6 +18,7 @@ use App\Enums\EmbeddableType;
 use App\Facades\License as LicenseFacade;
 use App\Models\Album;
 use App\Models\Artist;
+use App\Models\DuplicateUpload;
 use App\Models\Embed;
 use App\Models\Favorite;
 use App\Models\Genre;
@@ -614,6 +615,38 @@ $imageDisk->put('parity-avatar.avif', $imageDisk->get($scannedCover));
 $imageDisk->put('parity-playlist-cover.avif', $imageDisk->get($scannedCover));
 DB::table('users')->where('id', $users['alice']->id)->update(['avatar' => 'parity-avatar.avif']);
 DB::table('playlists')->where('id', $regular->id)->update(['cover' => 'parity-playlist-cover.avif']);
+
+// Duplicate uploads (#116): files to keep or discard, copies of an untagged fixture song in the media path (so a
+// kept duplicate's scan makes no cover), and one or two rows per user over them.
+$keepFile = $mediaPath . '/parity-duplicate-keep.mp3';
+copy($legacy . '/tests/songs/blank.mp3', $keepFile);
+$discardFile = $mediaPath . '/parity-duplicate-discard.mp3';
+copy($legacy . '/tests/songs/blank.mp3', $discardFile);
+$aliceFile = $mediaPath . '/parity-duplicate-alice.mp3';
+copy($legacy . '/tests/songs/blank.mp3', $aliceFile);
+
+$m['duplicate_upload.admin'] = DuplicateUpload::factory()
+    ->for($users['admin'])
+    ->create([
+        'existing_song_id' => $m['song.sigur'],
+        'location' => $keepFile,
+    ])
+    ->id;
+$m['duplicate_upload.admin_discard'] = DuplicateUpload::factory()
+    ->for($users['admin'])
+    ->create([
+        'existing_song_id' => $m['song.motor'],
+        'location' => $discardFile,
+        'file_name' => 'parity-duplicate-named.mp3',
+    ])
+    ->id;
+$m['duplicate_upload.alice'] = DuplicateUpload::factory()
+    ->for($users['alice'])
+    ->create([
+        'existing_song_id' => $m['song.sakamoto'],
+        'location' => $aliceFile,
+    ])
+    ->id;
 
 if ($plus) {
     // The hash is the one LicenseService gives the key, so when Rust validates the license against

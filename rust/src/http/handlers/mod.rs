@@ -10,6 +10,7 @@ pub mod broadcasting;
 pub mod demo;
 pub mod download;
 pub mod dropbox;
+pub mod duplicate_uploads;
 pub mod email_change;
 pub mod embed;
 pub mod encyclopedia_information;

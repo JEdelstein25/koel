@@ -5,7 +5,7 @@ use laravel::prelude::*;
 use crate::config::koel::Koel;
 use crate::http::auth::ApiToken;
 use crate::http::handlers::{
-    ai_settings, albums, artist_events, artists, auth, broadcasting, demo, email_change, embed,
+    ai_settings, albums, artist_events, artists, auth, broadcasting, demo, duplicate_uploads, email_change, embed,
     encyclopedia_information, equalizer_presets, favorites, genres, hidden_songs, initial_data, interactions,
     invitations, lastfm, library_statistics, licenses, listenbrainz, listening_statistics, media_browser,
     object_storage, overview, passkeys, playlist_collaboration, playlist_folders, playlist_songs, playlists, podcasts,
@@ -53,6 +53,19 @@ pub fn routes(route: &mut Router, config: &Config) {
         route
             .post("/upload", upload::store)
             .middleware((disabled_in_demo(403, true), crate::http::proxy::limits()));
+        route.get("/duplicate-uploads", duplicate_uploads::index);
+        route
+            .post("/duplicate-uploads/{duplicateUpload}", duplicate_uploads::keep)
+            .middleware(disabled_in_demo(403, true));
+        route
+            .post("/duplicate-uploads", duplicate_uploads::keep_all)
+            .middleware(disabled_in_demo(403, true));
+        route
+            .delete("/duplicate-uploads/{duplicateUpload}", duplicate_uploads::discard)
+            .middleware(disabled_in_demo(403, true));
+        route
+            .delete("/duplicate-uploads", duplicate_uploads::discard_all)
+            .middleware(disabled_in_demo(403, true));
         route.get("/youtube/search/song/{song}", youtube::search);
         // Their other methods stay in PHP (`app::http::proxy`).
         route.get("/me", profile::show);

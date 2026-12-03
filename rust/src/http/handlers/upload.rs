@@ -16,7 +16,7 @@ use crate::http::resources::{self, ResourceContext, load_album_relations};
 use crate::http::{normalize_input, php_json};
 use crate::jobs::{self, HandleSongUpload};
 use crate::media::storage::{self, StorageError};
-use crate::media::upload::SongUploadFailed;
+use crate::media::upload::{DuplicateSongUpload, SongUploadFailed};
 use crate::models::{Song, User};
 use crate::policies::UserPolicy;
 use crate::queries::Viewer;
@@ -61,6 +61,9 @@ pub async fn store(Authenticated(user): Authenticated<User>, request: Request) -
     let song = match HandleSongUpload::upload(&file_path, &user).await {
         Ok(song) => song,
         Err(error) => {
+            if let Some(duplicate) = error.downcast_ref::<DuplicateSongUpload>() {
+                return Ok(duplicate.render());
+            }
             if let Some(failed) = error.downcast_ref::<SongUploadFailed>() {
                 return Ok(failed.render());
             }

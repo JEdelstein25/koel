@@ -2,6 +2,7 @@
 
 mod admin;
 mod announce_update;
+mod clean_up_duplicate_uploads;
 mod doctor;
 mod init;
 mod library;

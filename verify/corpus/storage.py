@@ -207,7 +207,8 @@ def upload(name: str, path: str | None = None, *, rows=True, env=None, **kwargs)
     kwargs.setdefault("write", True)
     kwargs.setdefault("method", "POST")
     kwargs.setdefault("scrub", GENERATED + UPLOAD_SCRUB)
-    return Case("/api/upload", name=f"upload/{name}", env={**NO_DEBUG, **(env or {})}, ignore=UPLOAD_IGNORE,
+    kwargs.setdefault("ignore", UPLOAD_IGNORE)
+    return Case("/api/upload", name=f"upload/{name}", env={**NO_DEBUG, **(env or {})},
                 ignore_headers=RUST_FRAMEWORK_HEADERS, **kwargs)
 
 
@@ -289,3 +290,100 @@ CASES += [
     upload("other methods/get", method="GET", rows=False, write=False),
     upload("other methods/put", method="PUT", json={}),
 ]
+
+# ------------------------------------------------------------------------ duplicate uploads (#116)
+# The five duplicate upload routes, which Rust serves: `GET`/`POST`/`DELETE api/duplicate-uploads` and
+# `POST`/`DELETE api/duplicate-uploads/{duplicateUpload}` (FetchDuplicateUploadsController,
+# KeepDuplicateUploadController, KeepAllDuplicateUploadsController, DiscardDuplicateUploadController and
+# DiscardAllDuplicateUploadsController). The seed keeps three rows, each over a copy of tests/songs/blank.mp3
+# it made in the media path, so a kept duplicate scans into the song an upload of the file would make:
+# untagged (title " ", the Unknown Album of Unknown Artist, no cover). Keeping diffs the rows the scan
+# writes (the upload's tables, #115) plus the duplicate row it deletes; discarding queues the file's
+# deletion and removes the row. The list and the keep-all response's order is the database's, so they
+# compare as sets.
+DUPLICATE_ROWS = {"duplicate_uploads": ["id"], **UPLOAD_ROWS}
+KEEP_IGNORE_ALL = ["**." + ignored for ignored in UPLOAD_IGNORE]
+# The four write routes are `#[DisabledInDemo]`, where an admin passes; the GET route has no gate.
+DEMO_ENV = {**NO_DEBUG, "KOEL_DEMO": "true"}
+
+
+def duplicate(name: str, method: str, *, id_: str | None = None, auth: str | None = "admin", **kwargs) -> Case:
+    kwargs.setdefault("env", NO_DEBUG)
+    kwargs.setdefault("ignore_headers", RUST_FRAMEWORK_HEADERS)
+    return Case(f"/api/duplicate-uploads/{id_}" if id_ else "/api/duplicate-uploads", method=method,
+                name=f"duplicates/{name}", auth=auth, **kwargs)
+
+
+def keep(name: str, *, id_: str = "{{duplicate_upload.admin}}", rows=DUPLICATE_ROWS, **kwargs) -> Case:
+    kwargs.setdefault("ignore", UPLOAD_IGNORE)
+    kwargs.setdefault("scrub", GENERATED + UPLOAD_SCRUB)
+    kwargs.setdefault("expect", 200)
+    return duplicate(name, "POST", id_=id_, rows=rows, **kwargs)
+
+
+CASES += [
+    # GET api/duplicate-uploads: the signed-in user's own rows.
+    Case("/api/duplicate-uploads", name="duplicates/list as admin", ignore=["*.id", "*.created_at"],
+         ignore_headers=RUST_FRAMEWORK_HEADERS),
+    Case("/api/duplicate-uploads", name="duplicates/list as alice", auth="alice", ignore=["*.id", "*.created_at"],
+         ignore_headers=RUST_FRAMEWORK_HEADERS),
+    Case("/api/duplicate-uploads", name="duplicates/list as bob", auth="bob", ignore_headers=RUST_FRAMEWORK_HEADERS),
+    Case("/api/duplicate-uploads", name="duplicates/list as guest", auth=None),
+
+    # POST api/duplicate-uploads/{duplicateUpload}: the file scans into a song, the library is marked
+    # changed and the row is deleted.
+    keep("keep as admin"),
+    keep("keep as alice", id_="{{duplicate_upload.alice}}", auth="alice"),
+    duplicate("keep as bob", "POST", id_="{{duplicate_upload.admin}}", auth="bob", expect=403),
+    duplicate("keep unknown id", "POST", id_="00000000-0000-0000-0000-000000000000", expect=404),
+    duplicate("keep not a uuid", "POST", id_="not-a-uuid", expect=404),
+    # The file is gone: the scan fails and answers its reason with 400 (the readers' texts differ).
+    duplicate("keep a missing file", "POST", id_="{{duplicate_upload.admin}}", expect=400, compare="status",
+              rows=DUPLICATE_ROWS,
+              sql=["UPDATE duplicate_uploads SET location = '/nowhere/parity-duplicate.mp3' "
+                   "WHERE id = '{{duplicate_upload.admin}}'"]),
+
+    # POST api/duplicate-uploads: keeps all of the user's rows, two here.
+    duplicate("keep all as admin", "POST", rows=DUPLICATE_ROWS, ignore=KEEP_IGNORE_ALL, unordered=["$"],
+              scrub=GENERATED + UPLOAD_SCRUB, expect=200),
+    duplicate("keep all as bob", "POST", auth="bob", expect=200),
+
+    # DELETE api/duplicate-uploads/{duplicateUpload}: the file's deletion is queued and the row goes.
+    duplicate("discard as admin", "DELETE", id_="{{duplicate_upload.admin}}", rows=DUPLICATE_ROWS, expect=204),
+    duplicate("discard as bob", "DELETE", id_="{{duplicate_upload.admin}}", auth="bob", expect=403),
+    duplicate("discard unknown id", "DELETE", id_="00000000-0000-0000-0000-000000000000", expect=404),
+    duplicate("discard not a uuid", "DELETE", id_="not-a-uuid", expect=404),
+
+    # DELETE api/duplicate-uploads: discards the user's own rows, two here, alice's row staying.
+    duplicate("discard all as admin", "DELETE", rows=DUPLICATE_ROWS, expect=204),
+    duplicate("discard all as bob", "DELETE", auth="bob", expect=204),
+
+    # Demo mode: the write routes refuse everyone but an admin; the GET route has no gate.
+    keep("keep in demo as alice", auth="alice", expect=403, env=DEMO_ENV),
+    keep("keep in demo as admin", env=DEMO_ENV),
+    duplicate("keep in demo unknown id", "POST", id_="not-a-uuid", expect=404, env=DEMO_ENV),
+    duplicate("discard in demo as alice", "DELETE", id_="{{duplicate_upload.alice}}", auth="alice", expect=403,
+              env=DEMO_ENV),
+    duplicate("discard in demo as admin", "DELETE", id_="{{duplicate_upload.admin}}", rows=DUPLICATE_ROWS,
+              expect=204, env=DEMO_ENV),
+    duplicate("discard all in demo as alice", "DELETE", auth="alice", expect=403, env=DEMO_ENV),
+    Case("/api/duplicate-uploads", name="duplicates/list in demo as alice", auth="alice",
+         ignore=["*.id", "*.created_at"], env=DEMO_ENV, ignore_headers=RUST_FRAMEWORK_HEADERS),
+
+    # Methods PHP doesn't route on these paths: its 404 (no GET on the one-item path) and 405s, sent
+    # to PHP by `SERVED_BY_RUST`.
+    duplicate("other methods/get one", "GET", id_="{{duplicate_upload.admin}}", expect=404),
+    duplicate("other methods/put", "PUT", expect=405),
+    duplicate("other methods/patch one", "PATCH", id_="{{duplicate_upload.admin}}", expect=405),
+
+    # The upload's duplicate detection: an upload of a file the uploader already has (a scanned song,
+    # so admin's) is stored and kept as a row, and answered with the resource and 409. The later
+    # keep-all and discard-all cases run first without it, so their rows come from the seed only.
+    upload_named("upload a duplicate", "full.mp3", (LEGACY / "tests/songs/full.mp3").read_bytes(),
+                 rows={"duplicate_uploads": ["id"]}, expect=409, ignore=["id", "created_at"]),
+    upload_named("upload a duplicate with detection off", "full.mp3", (LEGACY / "tests/songs/full.mp3").read_bytes(),
+                 rows=UPLOAD_ROWS,
+                 sql=["UPDATE users SET preferences = '{\"detect_duplicate_uploads\": false}' "
+                      "WHERE id = {{user.admin}}"]),
+]
+

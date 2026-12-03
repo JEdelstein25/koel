@@ -16,7 +16,7 @@ use app::media::upload::{self, SongUploadFailed};
 use app::models::{Audit, DuplicateUpload, Setting, Song, Transcode, User};
 use app::rules::is_supported_audio_file_name;
 use app::services::license::LicenseStatus;
-use app::services::{library_summary_service, token_manager};
+use app::services::{library_summary_service, token_manager, user_service};
 use async_trait::async_trait;
 use laravel::db::{self, col};
 use laravel::http::client::Attachment;
@@ -138,7 +138,14 @@ async fn untagged_upload_stored_under_a_clashing_name_is_titled_after_the_upload
     app: Application,
 ) -> laravel::Result<()> {
     let _media = media_path().await?;
-    let admin = User::factory().admin().create().await?;
+    // Duplicate detection is on by default; the second upload would be a duplicate of the first.
+    let mut admin = User::factory().admin().create().await?;
+    user_service::update_preferences(&mut admin, |mut preferences| {
+        preferences.detect_duplicate_uploads = false;
+
+        Ok(preferences)
+    })
+    .await?;
 
     for _ in 0..2 {
         upload(&app, &admin, "blank.mp3", "Untagged Song.mp3").await?.assert_ok();

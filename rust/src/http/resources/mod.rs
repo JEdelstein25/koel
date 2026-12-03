@@ -18,6 +18,7 @@
 
 mod album;
 mod artist;
+pub mod duplicate_upload;
 pub mod embed;
 mod library;
 mod playlist;
@@ -34,6 +35,7 @@ use serde_json::{Map, Value, json};
 
 pub use album::{album, load_album_relations};
 pub use artist::artist;
+pub use duplicate_upload::duplicate_upload;
 pub use library::{excerpt_search, folder, genre, library_statistic};
 pub use playlist::{embedded_playlist, playlist};
 pub use podcast::podcast;
