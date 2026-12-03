@@ -171,11 +171,19 @@ async fn user_with_public_media(include: bool) -> laravel::Result<User> {
 
 fn on_database_queue() -> Application {
     // `should_queue` needs a broadcaster that isn't `null` or `log`, as PHP's `Dispatcher` does;
-    // the test app defaults to `null`.
+    // the test app defaults to `null`. Nothing is published — `PlaybackStarted` doesn't broadcast —
+    // so the Reverb settings only have to be valid for the boot check, and the port stays closed
+    // (nothing listens on discard) so the test never touches a server the environment must run.
     app::testing::configure()
         .with_envs([
             ("QUEUE_CONNECTION", "database"),
             ("BROADCAST_CONNECTION", "reverb"),
+            ("REVERB_APP_ID", "koel"),
+            ("REVERB_APP_KEY", "koel-reverb-key"),
+            ("REVERB_APP_SECRET", "koel-reverb-secret"),
+            ("REVERB_HOST", "127.0.0.1"),
+            ("REVERB_PORT", "9"),
+            ("REVERB_SCHEME", "http"),
             ("LASTFM_API_KEY", "foo"),
             ("LASTFM_API_SECRET", "bar"),
         ])
