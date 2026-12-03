@@ -179,9 +179,11 @@ impl SongService {
             })
         });
 
+        // PHP's audit lists the length it set, getID3's full value, not the 14 digits PDO stores.
+        let full_length = vec![("length", serde_json::Value::from(info.length))];
         let mut song = match existing {
             None => {
-                Song::create()
+                let create = Song::create()
                     .raw_title(info.title.clone())
                     .title_sort(title_sort.unwrap_or_default())
                     .mbid(info.mbid.clone())
@@ -201,8 +203,8 @@ impl SongService {
                     .album_name(Some(album.name()))
                     .artist_name(Some(artist.name()))
                     .owner_id(Some(config.owner_id))
-                    .is_public(config.make_public)
-                    .await?
+                    .is_public(config.make_public);
+                crate::models::writes::with_set_values(full_length, async { create.await }).await?
             }
             Some(mut song) => {
                 let stored_length = song.length;
@@ -234,7 +236,8 @@ impl SongService {
                 // Laravel's float comparison (`originalIsEquivalent`): a length 4 ε or more away is a
                 // change, which PHP saves, touching `updated_at`, even when the 14 digits it binds
                 // are the ones already stored.
-                if takes("length") && (info.length - stored_length).abs() >= 4.0 * f64::EPSILON {
+                let length_changed = takes("length") && (info.length - stored_length).abs() >= 4.0 * f64::EPSILON;
+                if length_changed {
                     write = write
                         .length(php::stored_float(info.length))
                         .updated(Some(crate::models::now()));
@@ -254,12 +257,13 @@ impl SongService {
                 if takes("file_size") {
                     write = write.file_size(Some(i64::try_from(info.file_size).unwrap_or(i64::MAX)));
                 }
-                write
+                let write = write
                     .album_id(Some(album.id.clone()))
                     .artist_id(Some(artist.id.clone()))
                     .album_name(Some(album.name()))
-                    .artist_name(Some(artist.name()))
-                    .await?;
+                    .artist_name(Some(artist.name()));
+                let set = if length_changed { full_length } else { Vec::new() };
+                crate::models::writes::with_set_values(set, async { write.await }).await?;
                 song
             }
         };

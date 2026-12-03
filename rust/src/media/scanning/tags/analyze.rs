@@ -479,7 +479,7 @@ fn read_with_lofty(path: &Path, raw: &mut Raw) -> Result<(), ReadError> {
             let file = lofty::mp4::Mp4File::read_from(&mut reader, options)?;
             raw.add_ilst(file.ilst());
             raw.playtime = seconds(length::mp4(path), file.properties().duration());
-            raw.mime = "audio/mp4";
+            raw.mime = length::mp4_mime(path).unwrap_or("audio/mp4");
         }
         FileType::Wav => {
             let file = lofty::iff::wav::WavFile::read_from(&mut reader, options)?;

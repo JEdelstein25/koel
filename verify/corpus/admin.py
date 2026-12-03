@@ -252,12 +252,20 @@ CASES = [
          rows={**SETTINGS, "songs": [], "folders": []}),
     Case("/api/settings/media-path", method="PUT", json={"path": "{{media_path}}//subdir/"},
          name="media-path/subdir", rows={**SETTINGS, "songs": [], "folders": []}),
-    # A file without a song row becomes a new public song of the admin. The Rust scanner reads lengths to the
-    # millisecond (section #4's scan parity compares them within 0.1 s), so lengths are scrubbed, as is the new UUID.
+    # A file without a song row becomes a new public song of the admin, with getID3's length (#244); the new UUID
+    # is scrubbed.
     Case("/api/settings/media-path", method="PUT", json={"path": "{{media_path}}/subdir//"}, name="media-path/new-song",
          sql=["DELETE FROM songs WHERE path LIKE '%/subdir/no-name.mp3'"],
-         scrub=[r'length\W+[\d.]+', r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'],
+         scrub=[r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'],
          rows={**SETTINGS, "songs": ["id", "mtime"], "folders": ["id"], "albums": ["id"], "artists": ["id"]}),
+    # A modified file is rescanned. Its getID3 length (10.083265306122449) has more than the 14 digits PDO stores,
+    # so Eloquent counts it as changed and the audit lists it even when the stored digits stay the same (#244);
+    # with other stored digits, the audit's new value is still the full one.
+    *[Case("/api/settings/media-path", method="PUT", json={"path": "{{media_path}}"},
+           name=f"media-path/rescan/{name}",
+           sql=[f"UPDATE songs SET mtime = mtime - 1{extra} WHERE path LIKE '%/full-vorbis-comments.flac'"],
+           rows={**SETTINGS, "songs": [], "folders": []})
+      for name, extra in [("same length digits", ""), ("other length", ", length = 10")]],
     Case("/api/settings/media-path", method="PUT", json={"path": "/nonexistent/parity"}, name="media-path/missing-dir",
          rows=SETTINGS, env=NO_DEBUG),
     Case("/api/settings/media-path", method="PUT", json={}, name="media-path/no-path", rows=SETTINGS, env=NO_DEBUG),

@@ -1,4 +1,5 @@
-//! getID3's `playtime_seconds` for the formats lofty reads, which lofty rounds to the millisecond.
+//! getID3's `playtime_seconds` for the formats lofty reads, which lofty rounds to the millisecond,
+//! and the MP4 mime type getID3 reports.
 //! Each function reads the fields getID3's module for that format reads and divides them in the
 //! same order, so the f64 is the one PHP stores. `None` when the file doesn't have what getID3
 //! computes the length from; the caller then keeps lofty's length.
@@ -135,53 +136,48 @@ pub(super) fn ogg(path: &Path, codec: OggCodec) -> Option<f64> {
         OggCodec::Speex => le32(&id, 36)?,
     };
 
-    // The comment header starts the second page; getID3 counts the audio from the end of the last
-    // comment (`ParseVorbisComments`). Page headers within the packet are skipped by mapping the
-    // packet's offsets back to the file.
+    // The comment header starts the second page. getID3 counts the audio from the end of the last
+    // comment (`ParseVorbisComments`), in its buffer's coordinates: the bytes it has read, with a
+    // page header's length added for each further page it read before reaching that comment's
+    // size, but not for the pages it reads for the comment itself.
     let second = ogg_page(&audio, first.next)?;
-    let mut pages = vec![second];
     let skip = match codec {
         OggCodec::Vorbis => 7,
         OggCodec::Opus => 8,
         OggCodec::Speex => 0,
     };
-    let mut packet = audio.read(second.body, second.length as usize);
-    let mut read_u32 = |packet: &mut Vec<u8>, at: usize| -> Option<u64> {
-        while packet.len() < at + 4 {
-            let page = ogg_page(&audio, pages.last()?.next)?;
-            packet.extend(audio.read(page.body, page.length as usize));
-            pages.push(page);
-        }
-        le32(packet, at)
-    };
-    let vendor = read_u32(&mut packet, skip)?;
-    let count_at = skip + 4 + vendor as usize;
-    let count = read_u32(&mut packet, count_at)?;
-    let mut end_in_packet = count_at + 4;
-    for _ in 0..count.min(10000) {
-        let size = read_u32(&mut packet, end_in_packet)?;
-        end_in_packet += 4 + size as usize;
-        if size > audio.end {
-            break;
-        }
-    }
-    let mut offset = end_in_packet as u64;
-    let mut index = 0;
-    let start = loop {
-        let page = match pages.get(index) {
-            Some(page) => *page,
-            None => {
-                let page = ogg_page(&audio, pages.last()?.next)?;
-                pages.push(page);
-                page
-            }
+    let mut packet = audio.read(second.body, second.first_run as usize);
+    let mut position = second.body + second.first_run;
+    let mut headers = second.body - first.next;
+    let read_page = |packet: &mut Vec<u8>, position: &mut u64, headers: &mut u64| -> bool {
+        let Some(page) = ogg_page(&audio, *position).filter(|page| page.first_run > 0) else {
+            return false;
         };
-        if offset <= page.length {
-            break page.body + offset;
-        }
-        offset -= page.length;
-        index += 1;
+        *headers += page.body - *position;
+        packet.extend(audio.read(page.body, page.first_run as usize));
+        *position = page.body + page.first_run;
+        true
     };
+    let vendor = le32(&packet, skip)?;
+    let mut offset = skip + 4 + vendor as usize;
+    let count = le32(&packet, offset)?;
+    offset += 4;
+    let mut start = first.next + headers + offset as u64;
+    'comments: for _ in 0..count.min(10000) {
+        let data_offset = first.next + headers + offset as u64;
+        if position < data_offset + 4 {
+            read_page(&mut packet, &mut position, &mut headers);
+        }
+        let size = le32(&packet, offset)?;
+        start = data_offset + size + 4;
+        offset += 4;
+        while packet.len().saturating_sub(offset) < size as usize {
+            if size > audio.end || !read_page(&mut packet, &mut position, &mut headers) {
+                break 'comments;
+            }
+        }
+        offset += size as usize;
+    }
 
     // The last page: getID3 searches the last 32 KiB before the end, backwards, for "OggS".
     let chunk_start = audio.end.saturating_sub(FREAD_BUFFER_SIZE);
@@ -217,7 +213,8 @@ pub(super) fn ogg(path: &Path, codec: OggCodec) -> Option<f64> {
 #[derive(Clone, Copy)]
 struct OggPage {
     body: u64,
-    length: u64,
+    /// `OggPageSegmentLength`: the segments up to the first shorter than 255 bytes.
+    first_run: u64,
     next: u64,
 }
 
@@ -227,12 +224,18 @@ fn ogg_page(audio: &Audio, at: u64) -> Option<OggPage> {
         return None;
     }
     let segments = usize::from(*header.get(26)?);
-    let length: u64 = header.get(27..27 + segments)?.iter().map(|byte| u64::from(*byte)).sum();
+    let table = header.get(27..27 + segments)?;
+    let length: u64 = table.iter().map(|byte| u64::from(*byte)).sum();
+    let run = table
+        .iter()
+        .position(|byte| *byte < 255)
+        .map_or(table.len(), |index| index + 1);
+    let first_run = table[..run].iter().map(|byte| u64::from(*byte)).sum();
     let body = at + 27 + segments as u64;
 
     Some(OggPage {
         body,
-        length,
+        first_run,
         next: body + length,
     })
 }
@@ -608,4 +611,58 @@ fn ebml_element(audio: &Audio, at: u64, end: u64) -> Option<(u64, u64, u64)> {
     }
 
     Some((id, data, size))
+}
+
+/// MP4's mime type as getID3's quicktime module reports it: `audio/mp4` when a sample description
+/// is `mp4a` (AAC) and no enabled track has a width, `video/mp4` when one has, and its default,
+/// `video/quicktime`, for anything else, such as ALAC.
+pub(super) fn mp4_mime(path: &Path) -> Option<&'static str> {
+    let audio = Audio::open(path)?;
+    let (moov, moov_end) = find_atom(&audio, 0, audio.size, b"moov")?;
+    let mut aac = false;
+    let mut width = 0;
+    for (trak, trak_end) in atoms(&audio, moov, moov_end, b"trak") {
+        if let Some((tkhd, _)) = find_atom(&audio, trak, trak_end, b"tkhd") {
+            let data = audio.read(tkhd, 80);
+            if be32(&data, 0).is_some_and(|flags| flags & 1 != 0) {
+                width = width.max(be32(&data, 76).unwrap_or(0));
+            }
+        }
+        let stsd = [b"mdia", b"minf", b"stbl", b"stsd"]
+            .iter()
+            .try_fold((trak, trak_end), |(start, end), name| {
+                find_atom(&audio, start, end, name)
+            });
+        if let Some((stsd, stsd_end)) = stsd {
+            let mut at = stsd + 8;
+            for _ in 0..be32(&audio.read(stsd, 8), 4).unwrap_or(0) {
+                let entry = audio.read(at, 8);
+                let (Some(size), Some(format)) = (be32(&entry, 0), entry.get(4..8)) else {
+                    break;
+                };
+                aac |= format.eq_ignore_ascii_case(b"mp4a");
+                if size < 8 || at + size > stsd_end {
+                    break;
+                }
+                at += size;
+            }
+        }
+    }
+
+    Some(match (aac, width) {
+        (true, 0) => "audio/mp4",
+        (true, _) => "video/mp4",
+        _ => "video/quicktime",
+    })
+}
+
+/// The data ranges of every atom of this type among the atoms in `start..end`.
+fn atoms(audio: &Audio, start: u64, end: u64, name: &[u8; 4]) -> Vec<(u64, u64)> {
+    let mut found = Vec::new();
+    let mut at = start;
+    while let Some((data, data_end)) = find_atom(audio, at, end, name) {
+        found.push((data, data_end));
+        at = data_end;
+    }
+    found
 }

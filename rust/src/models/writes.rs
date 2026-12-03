@@ -227,6 +227,11 @@ async fn created<M: Written>(event: Event<Created<M>>) -> laravel::Result<()> {
     if let Some(order) = order {
         attributes.retain(|(column, _)| order.contains(column));
     }
+    for (column, value) in &mut attributes {
+        if let Some(set) = set_value(column) {
+            *value = set;
+        }
+    }
     let order = order.unwrap_or(M::CREATED_ORDER);
     attributes.sort_by_key(|(column, _)| order.iter().position(|listed| listed == column).unwrap_or(usize::MAX));
     audit(model, "created", Vec::new(), attributes).await?;
@@ -235,7 +240,7 @@ async fn created<M: Written>(event: Event<Created<M>>) -> laravel::Result<()> {
 }
 
 async fn updated<M: Written>(event: Event<Updated<M>>) -> laravel::Result<()> {
-    let (old, new) = event
+    let (mut old, mut new): (Vec<_>, Vec<_>) = event
         .changes
         .iter()
         .filter(|change| auditable::<M>(change.column))
@@ -245,6 +250,18 @@ async fn updated<M: Written>(event: Event<Updated<M>>) -> laravel::Result<()> {
             ((change.column, php_value(&change.old)), (change.column, new))
         })
         .unzip();
+    // A column PHP counted as changed lists the value PHP set, even when the database kept the
+    // value it had.
+    for field in M::META.columns.iter().filter(|field| auditable::<M>(field.name)) {
+        let Some(set) = set_value(field.name) else { continue };
+        match new.iter_mut().find(|(column, _)| *column == field.name) {
+            Some((_, value)) => *value = set,
+            None => {
+                old.push((field.name, php_value(&(field.value)(&event.model))));
+                new.push((field.name, set));
+            }
+        }
+    }
     audit(&event.model, "updated", old, new).await?;
 
     let replaced: Vec<(Option<String>, ModelImage)> = event
@@ -282,6 +299,27 @@ async fn deleted<M: Written>(event: Event<Deleted<M>>) -> laravel::Result<()> {
 
 tokio::task_local! {
     static REQUEST: AuditedRequest;
+    static SET_VALUES: Vec<(&'static str, serde_json::Value)>;
+}
+
+/// Runs `write` with the values PHP's model would hold for these columns where the database keeps
+/// another one, such as a song's full getID3 length, which PDO stores to 14 digits. The write's
+/// audit lists them as PHP's does: as the new value, and as a change even when the stored value
+/// stays the same, because Eloquent counted it as one.
+pub async fn with_set_values<F: Future>(values: Vec<(&'static str, serde_json::Value)>, write: F) -> F::Output {
+    SET_VALUES.scope(values, write).await
+}
+
+fn set_value(column: &str) -> Option<serde_json::Value> {
+    SET_VALUES
+        .try_with(|values| {
+            values
+                .iter()
+                .find(|(name, _)| *name == column)
+                .map(|(_, value)| value.clone())
+        })
+        .ok()
+        .flatten()
 }
 
 /// What an audit records about the request that made the change: PHP's URL, IP address and user

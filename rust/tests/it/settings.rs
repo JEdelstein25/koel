@@ -9,9 +9,10 @@ use std::sync::Arc;
 
 use app::enums::Edition;
 use app::media::scanning::completion::MediaScanCompleted;
-use app::models::{Organization, Setting, Song, User};
+use app::models::{Audit, Organization, Setting, Song, User};
 use app::services::license::LicenseStatus;
 use app::services::{setting_service, token_manager};
+use laravel::db;
 use laravel::event;
 use laravel::storage;
 use laravel::testing::TestResponse;
@@ -87,6 +88,42 @@ async fn save_the_media_path_and_scan_it(app: Application) -> laravel::Result<()
     events.assert_dispatched::<MediaScanCompleted>();
     let song = Song::query().first_or_fail().await?;
     assert_eq!((song.owner_id, song.is_public), (Some(admin.id), true));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_scan_audits_songs_with_their_full_length_as_php_does(app: Application) -> laravel::Result<()> {
+    // getID3 reads 10.083265306122449 s; PDO stores 14 digits. PHP's audits list the value it set,
+    // and a rescan of the modified file lists the length again although the stored digits stay
+    // the same, because Eloquent counts the difference as a change (#244). The scan runs on its
+    // own thread (#245) and still writes the request's audits.
+    let media = tempfile::tempdir()?;
+    let path = std::fs::canonicalize(media.path())?.to_string_lossy().into_owned();
+    let admin = User::factory().admin().create().await?;
+    let _images = storage::fake("images")?;
+    std::fs::copy(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/songs/full-vorbis-comments.flac"),
+        media.path().join("song.flac"),
+    )?;
+    let song_audits = || Audit::query().filter(Audit::auditable_type.eq("playable")).order_by(Audit::id.asc()).get();
+
+    put(&app, "/api/settings/media-path", &admin, json!({ "path": path })).await?.assert_status(204);
+    let song = Song::query().first_or_fail().await?;
+    assert_eq!(song.length, 10.083_265_306_122);
+    let created = song_audits().await?;
+    assert_eq!(created.len(), 1);
+    assert!(created[0].new_values.as_deref().unwrap().contains(r#""length":10.083265306122449,"#));
+
+    db::table("songs").update(db::values! { mtime: song.mtime - 1 }).await?;
+    put(&app, "/api/settings/media-path", &admin, json!({ "path": path })).await?.assert_status(204);
+
+    let audits = song_audits().await?;
+    assert_eq!(audits.len(), 2);
+    assert_eq!(audits[1].event, "updated");
+    assert_eq!(audits[1].old_values.as_deref(), Some(format!(r#"{{"length":10.083265306122,"mtime":{}}}"#, song.mtime - 1).as_str()));
+    assert_eq!(audits[1].new_values.as_deref(), Some(format!(r#"{{"length":10.083265306122449,"mtime":{}}}"#, song.mtime).as_str()));
+    assert_eq!(Song::query().first_or_fail().await?.length, 10.083_265_306_122);
 
     Ok(())
 }

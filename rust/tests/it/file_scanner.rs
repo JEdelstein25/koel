@@ -403,3 +403,24 @@ async fn keeps_getid3_tag_quirks() {
         ("安妮的歌", "Café Crème")
     );
 }
+
+#[laravel::test]
+async fn reports_mp4_mime_types_as_getid3_does() {
+    // AAC in MP4 is audio/mp4; anything else keeps getID3's quicktime default, as PHP reports an
+    // ALAC .m4a.
+    assert_eq!(scan(&fixture("formats/aac.m4a")).unwrap().mime_type, "audio/mp4");
+
+    let Some(ffmpeg) = app::helpers::find_ffmpeg_path() else {
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let alac = dir.path().join("alac.m4a");
+    let status = std::process::Command::new(ffmpeg)
+        .args(["-v", "error", "-f", "lavfi", "-i", "sine=duration=0.5", "-c:a", "alac"])
+        .arg(&alac)
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    assert_eq!(scan(&alac).unwrap().mime_type, "video/quicktime");
+}
