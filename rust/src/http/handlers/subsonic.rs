@@ -1,22 +1,23 @@
 //! The Subsonic endpoints Rust serves (app/Http/Controllers/Subsonic), dispatched by
 //! `app::http::subsonic`, which authenticated `user`.
 
+use laravel::db::col;
 use laravel::http::header::HeaderValue;
 use laravel::http::{Method, Redirect, Request, Response, StatusCode, header};
 use laravel::prelude::*;
 use serde_json::json;
 
 use crate::config::koel::Koel;
-use crate::helpers::{php, resource_path};
+use crate::helpers::{php, php_date, resource_path};
 use crate::http::subsonic::{Input, SubsonicError, SubsonicRequest, response};
 use crate::media::image::ImageStorage;
 use crate::models::{Playlist, Podcast, Role, Song, User, UuidKey};
 use crate::policies::{PlaylistPolicy, SongPolicy, UserPolicy};
 use crate::queries::Viewer;
-use crate::repositories::{albums, artists, songs, users};
-use crate::rules::{is_int_text, is_numeric};
+use crate::repositories::{albums, artists, podcasts, songs, users};
+use crate::rules::{SafeUrl, is_int_text, is_numeric, is_url};
 use crate::services::streamer::{RequestedStreamingConfig, Streamer, local};
-use crate::services::{download_service, license};
+use crate::services::{download_service, license, podcast_service};
 
 /// `PingController`.
 pub async fn ping(request: &SubsonicRequest) -> laravel::Result<Response> {
@@ -326,4 +327,213 @@ async fn find_song(id: &str, user: &User) -> laravel::Result<Song> {
     let viewer = Viewer::new(user, license::edition().await?).await?;
 
     songs::get_one_accessible_without_relations(id, &viewer).await
+}
+
+/// `GetPodcastsController`: the podcasts the user subscribes to, or the one with `id`, each with
+/// every episode unless `includeEpisodes` is false.
+pub async fn get_podcasts(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    // `GetPodcastsRequest`: `id` is a nullable string, and `includeEpisodes` is
+    // `filter_var`'d to a boolean before its `boolean` rule runs, so that rule always passes.
+    let id = match request.input("id") {
+        None | Some(Input::Null) => None,
+        Some(Input::Text(id)) => Some(id.as_str()),
+        Some(_) => return Err(SubsonicError::required_parameter_missing(None).into()),
+    };
+    let include_episodes = request.input("includeEpisodes").is_none_or(filter_validate_boolean);
+
+    let viewer = Viewer::new(user, license::edition().await?).await?;
+    let podcasts: Vec<Podcast> = match id.filter(|id| php::truthy(id)) {
+        Some(id) => podcasts::get_many(&[id], false, &viewer).await?,
+        None => podcasts::get_all_subscribed_by_user(false, &viewer).await?,
+    }
+    .into_iter()
+    .map(|podcast| podcast.podcast.model)
+    .collect();
+
+    // `$podcasts->load(['episodes'])`: every episode of the podcasts in one query, newest first.
+    let episodes = if include_episodes && !podcasts.is_empty() {
+        let ids: Vec<UuidKey> = podcasts.iter().map(|podcast| podcast.id.clone()).collect();
+        Song::query()
+            .filter(Song::podcast_id.is_in(ids))
+            .order_by(col("created_at").desc())
+            .get()
+            .await?
+    } else {
+        Vec::new()
+    };
+
+    let mut channels = Vec::with_capacity(podcasts.len());
+    for podcast in &podcasts {
+        let mut channel = podcast_channel_resource(podcast);
+        if include_episodes {
+            channel["episode"] = episodes
+                .iter()
+                .filter(|episode| episode.podcast_id.as_ref() == Some(&podcast.id))
+                .map(podcast_episode_resource)
+                .collect::<laravel::Result<_>>()?;
+        }
+        channels.push(channel);
+    }
+
+    Ok(response::ok(
+        &request.format(),
+        json!({ "podcasts": { "channel": channels } }),
+    ))
+}
+
+/// `GetNewestPodcastsController`: the `count` (20) newest episodes of the user's podcasts.
+pub async fn get_newest_podcasts(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    // `GetNewestPodcastsRequest` casts `count` with `(int)` before its `min:1` rule.
+    let count = match request.input("count") {
+        None => 20,
+        Some(Input::Null) => 0,
+        Some(Input::Text(text)) => php::intval(text),
+        #[allow(clippy::cast_possible_truncation, reason = "PHP's (int) of a float")]
+        Some(Input::Number(number)) => number
+            .as_i64()
+            .unwrap_or_else(|| number.as_f64().unwrap_or_default() as i64),
+        Some(Input::Bool(value)) => i64::from(*value),
+        Some(Input::List(items)) => i64::from(!items.is_empty()),
+        Some(Input::Other) => 1,
+    };
+    let Ok(count) = u64::try_from(count) else {
+        return Err(SubsonicError::required_parameter_missing(None).into());
+    };
+    if count == 0 {
+        return Err(SubsonicError::required_parameter_missing(None).into());
+    }
+
+    let viewer = Viewer::new(user, license::edition().await?).await?;
+    let episodes = songs::get_newest_episodes_for_user(count, &viewer)
+        .await?
+        .iter()
+        .map(|row| podcast_episode_resource(&row.model))
+        .collect::<laravel::Result<Vec<_>>>()?;
+
+    Ok(response::ok(
+        &request.format(),
+        json!({ "newestPodcasts": { "episode": episodes } }),
+    ))
+}
+
+/// `RefreshPodcastsController`: refreshes each of the user's podcasts, logging the ones that fail.
+pub async fn refresh_podcasts(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let viewer = Viewer::new(user, license::edition().await?).await?;
+
+    for podcast in podcasts::get_all_subscribed_by_user(false, &viewer).await? {
+        let id = podcast.id.to_string();
+        if let Err(error) = podcast_service::refresh_podcast(podcast.podcast.model).await {
+            tracing::warn!("Failed to refresh podcast {id}: {error}");
+        }
+    }
+
+    Ok(response::ok(&request.format(), json!({})))
+}
+
+/// `CreatePodcastChannelController`: subscribes the user to the feed at `url`.
+pub async fn create_podcast_channel(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    // `CreatePodcastChannelRequest`: `required`, `string`, `url` and `SafeUrl`.
+    let url = match request.input("url") {
+        Some(Input::Text(url)) if is_url(url) && SafeUrl::passes(url).await? => url,
+        _ => return Err(SubsonicError::required_parameter_missing(None).into()),
+    };
+
+    // The service's own exceptions aren't Subsonic errors, so they are PHP's 500.
+    podcast_service::add_podcast(url, user).await?;
+
+    Ok(response::ok(&request.format(), json!({})))
+}
+
+/// `DeletePodcastChannelController`: unsubscribes the user from one of their podcasts.
+pub async fn delete_podcast_channel(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let id = validate_id(request)?;
+    let viewer = Viewer::new(user, license::edition().await?).await?;
+    let Some(podcast) = podcasts::get_many(&[id], false, &viewer).await?.into_iter().next() else {
+        return Err(SubsonicError::data_not_found(Some("Podcast not found.")).into());
+    };
+    let podcast = podcast.podcast.model;
+
+    podcast_service::unsubscribe_user_from_podcast(user, &podcast).await?;
+
+    // PHP registers `DeletePodcastIfNoSubscribers` twice (in `EventServiceProvider` and through
+    // event discovery). On the sync queue the first run deletes a podcast nobody subscribes to any
+    // more, and the second can't load it: a `ModelNotFoundException`, which answers code 70 after
+    // the deletion. Rust's job runs once, so the podcast being gone is that answer.
+    if Podcast::find(podcast.id).await?.is_none() {
+        return Err(laravel::abort(404));
+    }
+
+    Ok(response::ok(&request.format(), json!({})))
+}
+
+/// `filter_var($value, FILTER_VALIDATE_BOOLEAN)`: `1`, `true`, `on` and `yes` (trimmed, in any
+/// case) are true; anything else, an array included, is false.
+fn filter_validate_boolean(input: &Input) -> bool {
+    match input {
+        Input::Text(text) => matches!(php::trim(text).to_lowercase().as_str(), "1" | "true" | "on" | "yes"),
+        Input::Number(number) => number.as_f64() == Some(1.0),
+        Input::Bool(value) => *value,
+        Input::Null | Input::List(_) | Input::Other => false,
+    }
+}
+
+/// app/Http/Responses/Subsonic/Resources/PodcastChannelResource.php, without episodes.
+fn podcast_channel_resource(podcast: &Podcast) -> serde_json::Value {
+    json!({
+        "id": podcast.id,
+        "url": podcast.url,
+        "title": podcast.title,
+        "description": php::truthy(&podcast.description).then_some(&podcast.description),
+        "coverArt": podcast.id,
+        "originalImageUrl": php::truthy(&podcast.image).then_some(&podcast.image),
+        "status": "completed",
+    })
+}
+
+/// app/Http/Responses/Subsonic/Resources/PodcastEpisodeResource.php.
+fn podcast_episode_resource(episode: &Song) -> laravel::Result<serde_json::Value> {
+    // `created_at->toIso8601String()`, in koel's UTC.
+    let created = episode
+        .created
+        .ok_or_else(|| laravel::Error::msg("the episode has no created_at"))?
+        .strftime("%Y-%m-%dT%H:%M:%S+00:00")
+        .to_string();
+    // `pubDate->format('c')`, in the offset the feed gave.
+    let publish_date = episode
+        .episode_metadata
+        .pub_date
+        .as_deref()
+        .and_then(php_date::create_from_rfc2822)
+        .map_or_else(|| created.clone(), |date| date.to_iso8601());
+    // `pathinfo($path, PATHINFO_EXTENSION) ?: null`.
+    let suffix = episode
+        .path
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .and_then(|base| base.rfind('.').map(|dot| &base[dot + 1..]))
+        .filter(|suffix| php::truthy(suffix));
+
+    #[allow(clippy::cast_possible_truncation, reason = "PHP's (int) round(..)")]
+    let duration = episode.length.round() as i64;
+
+    Ok(json!({
+        "id": episode.id,
+        "streamId": episode.id,
+        "channelId": episode.podcast_id,
+        "parent": episode.podcast_id,
+        "isDir": false,
+        "title": episode.title(),
+        "description": episode.episode_metadata.description,
+        "coverArt": episode.podcast_id,
+        "size": episode.file_size,
+        "contentType": episode.mime_type,
+        "suffix": suffix,
+        "duration": duration,
+        "created": created,
+        "publishDate": publish_date,
+        "status": "completed",
+        "type": "podcast",
+        "isVideo": false,
+    }))
 }

@@ -9,6 +9,7 @@ koel does not route are under `unrouted/`, and cross-cutting protocol cases unde
 import dataclasses
 
 from parity import BYTE_HEADERS, CORE_HEADERS, RUST_FRAMEWORK_HEADERS, same_length, subsonic
+from fixture_servers import FEEDS
 from corpus.playback import ON_S3, S3_ENV, SFTP_ENV, SFTP_PLAIN, same_query_names
 
 
@@ -39,6 +40,24 @@ OWN_COPY = {"compare_headers": [h for h in BYTE_HEADERS if h != "last-modified"]
                  "ignore_headers": RUST_FRAMEWORK_HEADERS + ["last-modified"]}
 RADIO_OFF = {"RADIO_ENABLED": "false"}
 PODCASTS_OFF = {"PODCASTS_ENABLED": "false"}
+SYNC_QUEUE = {"QUEUE_CONNECTION": "sync"}
+NO_DEBUG = {"APP_DEBUG": "false"}
+SUBSCRIBE_ALICE = ("INSERT INTO podcast_user (user_id, podcast_id, created_at, updated_at) "
+                   "VALUES ({{user.alice}}, '{{podcast.subscribed}}', '2026-01-01 00:00:00', '2026-01-01 00:00:00')")
+SUBSCRIBE_ADMIN_TO_UNSUBSCRIBED = ("INSERT INTO podcast_user (user_id, podcast_id, created_at, updated_at) "
+                                   "VALUES ({{user.admin}}, '{{podcast.unsubscribed}}', '2026-01-01 00:00:00', "
+                                   "'2026-01-01 00:00:00')")
+NEW_CHANNEL_ROWS = {"podcasts": ["id", "last_synced_at"], "podcast_user": ["podcast_id"],
+                    "songs": ["id", "podcast_id", "mtime"]}
+DELETE_CHANNEL_ROWS = {"podcast_user": [], "podcasts": ["id"], "songs": ["id", "mtime"]}
+EPISODE_FIELDS = [
+    "UPDATE songs SET episode_metadata = '{\"link\": null, \"pub_date\": \"Tue, 08 Jan 2019 01:15:00 -0530\", "
+    "\"description\": \"Ünïcode <b>notes</b>\"}', mime_type = 'audio/mpeg', file_size = 123456, length = 12.5 "
+    "WHERE id = '{{episode.1}}'",
+    f"UPDATE songs SET title = '', path = '{FEEDS}/episode-2.m4a?token=a.b', length = 12.49 "
+    "WHERE id = '{{episode.2}}'",
+    "UPDATE podcasts SET description = '', image = '' WHERE id = '{{podcast.subscribed}}'",
+]
 CORS_HEADERS = CORE_HEADERS + ["access-control-allow-origin", "access-control-allow-methods",
                                "access-control-allow-headers", "vary"]
 # Scrobbles stamp the current second, whatever `time` says.
@@ -460,22 +479,93 @@ CASES = [
     subsonic("getCoverArt", {"id": "does-not-exist"}, name="getCoverArt/unknown id json"),
     binary("getCoverArt", {}, "missing id"),
 
-    # ---------------------------------------------------------------------------------- podcasts
-    *formats("getPodcasts"),
+    # ---------------------------------------------------------------------------------- podcasts (#26)
+    *formats("getPodcasts", fs=("json", None, "jsonp")),
     subsonic("getPodcasts", {"includeEpisodes": "false"}, name="getPodcasts/without episodes"),
+    subsonic("getPodcasts", {"includeEpisodes": "false"}, f=None, name="getPodcasts/without episodes xml"),
+    *[subsonic("getPodcasts", {"includeEpisodes": value}, name=f"getPodcasts/includeEpisodes {label}")
+      for label, value in [("0", "0"), ("no", "no"), ("YES", "YES"), ("on", " on "), ("empty", ""), ("list", ["1", "1"]),
+                           ("other text", "maybe")]],
     subsonic("getPodcasts", {"id": "{{podcast.subscribed}}"}, name="getPodcasts/by id"),
+    subsonic("getPodcasts", {"id": "{{podcast.subscribed}}"}, f=None, name="getPodcasts/by id xml"),
     subsonic("getPodcasts", {"id": "{{podcast.unsubscribed}}"}, name="getPodcasts/unsubscribed id"),
+    subsonic("getPodcasts", {"id": "does-not-exist"}, name="getPodcasts/unknown id"),
+    subsonic("getPodcasts", {"id": "0"}, name="getPodcasts/id 0"),
+    subsonic("getPodcasts", {"id": ""}, name="getPodcasts/empty id"),
+    *[subsonic("getPodcasts", {"id": ["{{podcast.subscribed}}", "{{podcast.unsubscribed}}"]}, f=f,
+               name=f"getPodcasts/id list/{f or 'xml'}") for f in ("json", None, "jsonp")],
+    subsonic("getPodcasts", {"id[a]": "x"}, name="getPodcasts/nested id"),
     subsonic("getPodcasts", user="alice", name="getPodcasts/as alice"),
-    *formats("getNewestPodcasts", {"count": 1}),
-    subsonic("getNewestPodcasts", {"count": 0}, name="getNewestPodcasts/count zero"),
-    # The seeded feeds are on #98's fixture servers, so a refresh syncs new episodes (generated IDs, sync times).
+    subsonic("getPodcasts", user="carol", name="getPodcasts/as another organization"),
+    # Episode fields from the row: a pub date in its own offset, sizes, a type, a suffix from a URL with a query,
+    # an untitled episode (its file name), a rounded length; then metadata the cast can't read, and a channel
+    # without a description or image.
+    *[subsonic("getPodcasts", f=f, name=f"getPodcasts/episode fields/{f or 'xml'}", write=True, sql=EPISODE_FIELDS)
+      for f in ("json", None, "jsonp")],
+    subsonic("getNewestPodcasts", name="getNewestPodcasts/episode fields", write=True, sql=EPISODE_FIELDS),
+    subsonic("getPodcasts", name="getPodcasts/unreadable episode metadata", write=True,
+             sql=["UPDATE songs SET episode_metadata = '{\"pub_date\": \"yesterday\", \"description\": \"x\"}' "
+                  "WHERE id = '{{episode.1}}'",
+                  "UPDATE songs SET episode_metadata = 'not json' WHERE id = '{{episode.2}}'"]),
+    *formats("getNewestPodcasts", {"count": 1}, fs=("json", None, "jsonp")),
+    subsonic("getNewestPodcasts", name="getNewestPodcasts/default count"),
+    *[subsonic("getNewestPodcasts", {"count": value}, name=f"getNewestPodcasts/count {label}")
+      for label, value in [("zero", 0), ("empty", ""), ("negative", "-1"), ("text", "abc"), ("float", "1.9"),
+                           ("exponent", "1e1"), ("leading digits", "1abc"), ("huge", "99999999999999999999"),
+                           ("list", ["5", "0"])]],
+    subsonic("getNewestPodcasts", {"count[a]": "0"}, name="getNewestPodcasts/count nested"),
+    *[subsonic("getNewestPodcasts", {"count": 0}, f=f, name=f"getNewestPodcasts/count zero/{f or 'xml'}")
+      for f in (None, "jsonp")],
+    subsonic("getNewestPodcasts", user="alice", name="getNewestPodcasts/as alice"),
+    dataclasses.replace(subsonic("getNewestPodcasts", name="getNewestPodcasts/json body"), method="POST",
+                        json={"count": True}, write=False),
+    dataclasses.replace(subsonic("getNewestPodcasts", name="getNewestPodcasts/json body empty object"), method="POST",
+                        json={"count": {}}, write=False),
+    dataclasses.replace(subsonic("getPodcasts", name="getPodcasts/json body"), method="POST",
+                        json={"includeEpisodes": False}, write=False),
     write("refreshPodcasts", {}, {"podcasts": ["last_synced_at"], "songs": ["id", "mtime"]}, "syncs feeds"),
+    write("refreshPodcasts", {}, {"podcasts": ["last_synced_at"], "songs": ["id", "mtime"]}, "syncs feeds xml", f=None),
+    # A feed that fails is logged and skipped; the next podcast still refreshes.
+    write("refreshPodcasts", {}, {"podcasts": ["last_synced_at"], "songs": ["id", "mtime"]}, "one feed fails",
+          sql=[f"UPDATE podcasts SET url = '{FEEDS}/missing.xml' WHERE id = '{{{{podcast.subscribed}}}}'",
+               SUBSCRIBE_ADMIN_TO_UNSUBSCRIBED]),
+    write("refreshPodcasts", {}, {"podcasts": ["last_synced_at"]}, "as alice", user="alice"),
+    write("createPodcastChannel", {"url": f"{FEEDS}/podcast.xml"}, NEW_CHANNEL_ROWS, "new feed"),
+    write("createPodcastChannel", {"url": f"{FEEDS}/podcast.xml"}, NEW_CHANNEL_ROWS, "new feed xml", f=None),
+    write("createPodcastChannel", {"url": f"{FEEDS}/other.xml"}, NEW_CHANNEL_ROWS, "existing podcast"),
+    write("createPodcastChannel", {"url": f"{FEEDS}/parity.xml"}, NEW_CHANNEL_ROWS, "already subscribed",
+          env=NO_DEBUG),
+    write("createPodcastChannel", {"url": f"{FEEDS}/missing.xml"}, NEW_CHANNEL_ROWS, "missing feed", env=NO_DEBUG),
     write("createPodcastChannel", {"url": "http://127.0.0.1:8401/new.xml"}, {"podcasts": ["id"]}, "private address"),
-    write("createPodcastChannel", {"url": "not a url"}, {"podcasts": ["id"]}, "invalid url"),
-    write("createPodcastChannel", {}, {"podcasts": ["id"]}, "missing url"),
-    write("deletePodcastChannel", {"id": "{{podcast.subscribed}}"}, {"podcast_user": [], "podcasts": ["id"]}, "subscribed"),
+    *[write("createPodcastChannel", params, {"podcasts": ["id"]}, name, f=f)
+      for name, params, f in [
+          ("invalid url", {"url": "not a url"}, "json"),
+          ("invalid url xml", {"url": "not a url"}, None),
+          ("invalid url jsonp", {"url": "not a url"}, "jsonp"),
+          ("missing url", {}, "json"),
+          ("empty url", {"url": ""}, "json"),
+          ("ftp url", {"url": "ftp://example.com/feed.xml"}, "json"),
+          ("url with a space", {"url": f"{FEEDS}/pod cast.xml"}, "json"),
+          ("url list", {"url": [f"{FEEDS}/podcast.xml", f"{FEEDS}/other.xml"]}, "json"),
+      ]],
+    # Unsubscribing the last subscriber: PHP's doubly registered DeletePodcastIfNoSubscribers deletes the podcast,
+    # then answers code 70 on the sync queue (both sides run it, so the deletion happens in the request).
+    write("deletePodcastChannel", {"id": "{{podcast.subscribed}}"}, DELETE_CHANNEL_ROWS, "subscribed", env=SYNC_QUEUE),
+    write("deletePodcastChannel", {"id": "{{podcast.subscribed}}"}, DELETE_CHANNEL_ROWS, "subscribed xml", f=None,
+          env=SYNC_QUEUE),
+    write("deletePodcastChannel", {"id": "{{podcast.subscribed}}"}, DELETE_CHANNEL_ROWS, "with another subscriber",
+          env=SYNC_QUEUE, sql=[SUBSCRIBE_ALICE]),
+    write("deletePodcastChannel", {"id": "{{podcast.subscribed}}"}, DELETE_CHANNEL_ROWS,
+          "with another subscriber jsonp", f="jsonp", env=SYNC_QUEUE, sql=[SUBSCRIBE_ALICE]),
     write("deletePodcastChannel", {"id": "{{podcast.unsubscribed}}"}, {"podcast_user": [], "podcasts": ["id"]}, "not subscribed"),
     write("deletePodcastChannel", {"id": "does-not-exist"}, {"podcast_user": [], "podcasts": ["id"]}, "unknown id"),
+    write("deletePodcastChannel", {"id": "does-not-exist"}, {"podcast_user": [], "podcasts": ["id"]}, "unknown id xml",
+          f=None),
+    write("deletePodcastChannel", {}, {"podcast_user": [], "podcasts": ["id"]}, "missing id"),
+    write("deletePodcastChannel", {"id": ["{{podcast.subscribed}}", "{{podcast.subscribed}}"]},
+          {"podcast_user": [], "podcasts": ["id"]}, "id list"),
+    write("deletePodcastChannel", {"id": "{{podcast.subscribed}}"}, {"podcast_user": [], "podcasts": ["id"]},
+          "as alice", user="alice"),
 
     # ------------------------------------------------------------------------------------- radio
     *formats("getInternetRadioStations"),
@@ -507,7 +597,7 @@ CASES = [
         ("getPodcasts", {}),
         ("getNewestPodcasts", {}),
         ("refreshPodcasts", {}),
-        ("createPodcastChannel", {"url": "http://127.0.0.1:8401/new.xml"}),
+        ("createPodcastChannel", {"url": f"{FEEDS}/podcast.xml"}),
         ("deletePodcastChannel", {"id": "{{podcast.subscribed}}"}),
     ]),
     subsonic("getPodcasts", f=None, env=PODCASTS_OFF, name="getPodcasts/podcasts disabled xml"),

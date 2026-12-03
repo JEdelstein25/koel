@@ -131,6 +131,11 @@ async fn serve(
         "stream" => handlers::stream(request, user, http()).await,
         "download" => handlers::download(request, user, http()).await,
         "getCoverArt" => handlers::get_cover_art(request, user, http()).await,
+        "getPodcasts" => handlers::get_podcasts(request, user).await,
+        "getNewestPodcasts" => handlers::get_newest_podcasts(request, user).await,
+        "refreshPodcasts" => handlers::refresh_podcasts(request, user).await,
+        "createPodcastChannel" => handlers::create_podcast_channel(request, user).await,
+        "deletePodcastChannel" => handlers::delete_podcast_channel(request, user).await,
         _ => return None,
     })
 }

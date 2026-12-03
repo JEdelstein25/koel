@@ -2,6 +2,7 @@
 
 mod customizable_user_preference;
 mod has_audio_content_type;
+mod is_url;
 mod media_path;
 mod role;
 mod safe_url;
@@ -14,6 +15,7 @@ mod valid_smart_playlist_rule_payload;
 
 pub use customizable_user_preference::CustomizableUserPreference;
 pub use has_audio_content_type::HasAudioContentType;
+pub use is_url::is_url;
 pub use media_path::MediaPath;
 pub use role::{AvailableRole, UserCanManageRole};
 pub use safe_url::SafeUrl;

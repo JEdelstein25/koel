@@ -43,6 +43,26 @@ impl PhpDateTime {
             seconds.unsigned_abs() % 3600 / 60,
         )
     }
+
+    /// `format('c')`, which is `Y-m-d\TH:i:sP`: `2019-01-08T01:15:00+00:00`.
+    pub fn to_iso8601(&self) -> String {
+        let seconds = self.offset.seconds();
+        let sign = if seconds < 0 { '-' } else { '+' };
+        let year = self.local.year();
+
+        format!(
+            "{}{:04}-{:02}-{:02}T{:02}:{:02}:{:02}{sign}{:02}:{:02}",
+            if year < 0 { "-" } else { "" },
+            year.unsigned_abs(),
+            self.local.month(),
+            self.local.day(),
+            self.local.hour(),
+            self.local.minute(),
+            self.local.second(),
+            seconds.unsigned_abs() / 3600,
+            seconds.unsigned_abs() % 3600 / 60,
+        )
+    }
 }
 
 /// `DateTime::createFromFormat(DATE_RFC2822, $input)`, or `None` where PHP returns `false`.
