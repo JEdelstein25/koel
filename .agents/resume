@@ -40,15 +40,17 @@ if [[ -n "$small_orb" && "$workload_cap" =~ ^[0-9]+$ ]] && ((workload_cap < 3758
     || echo "resume: could not raise the workload memory cap" >&2
 fi
 
-# A 4 GB swapfile, so idle memory (orb services, databases, servers and browsers a thread left running) is paged
-# out while the compiler needs it, instead of the build thrashing or being killed. Without zswap: zswap keeps
-# swapped pages compressed in RAM, charged to the 3 GiB cap, and this kernel (6.1) moves them to disk only when
-# its global pool fills, so after one heavy build about 460 MB of idle pages stayed in RAM and later builds were
-# killed or stalled. An orb set up before this has a 2 GB swapfile and zswap entries; swapoff empties both by
-# reading the swapped pages back, so it runs only when they fit in the cap with 512 MB to spare.
+# A 8 GB swapfile, so idle memory (orb services, databases, servers and browsers a thread left running) is paged
+# out while the compiler needs it, instead of the build thrashing or being killed. Compiling the tests/it binary
+# commits about 3 GB once the search handlers share the crate with the rest, which on a 4 GB swapfile ran the
+# swap out and killed the build. Without zswap: zswap keeps swapped pages compressed in RAM, charged to the
+# 3 GiB cap, and this kernel (6.1) moves them to disk only when its global pool fills, so after one heavy build
+# about 460 MB of idle pages stayed in RAM and later builds were killed or stalled. An orb set up before this
+# has a smaller swapfile and zswap entries; swapoff empties both by reading the swapped pages back, so it runs
+# only when they fit in the cap with 512 MB to spare.
 if [[ -n "$small_orb" ]]; then
   echo N | sudo tee /sys/module/zswap/parameters/enabled >/dev/null || true
-  swap_size=$((4 << 30))
+  swap_size=$((8 << 30))
   if grep -q '^/swapfile ' /proc/swaps \
     && { (($(stat -c %s /swapfile) < swap_size)) || (($(awk '/^Zswap:/ { print $2 }' /proc/meminfo) > 0)); }; then
     workload=/sys/fs/cgroup/amp.slice/amp-workload.slice
