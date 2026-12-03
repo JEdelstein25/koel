@@ -18,7 +18,7 @@ pub mod musicbrainz;
 use laravel::http::Method;
 use laravel::http::client::{self, Error, PendingRequest, Response};
 
-use crate::config::integrations::{IPinfo, ITunes, ListenBrainz, MusicBrainz, Ticketmaster};
+use crate::config::integrations::{IPinfo, ITunes, Lastfm, ListenBrainz, MusicBrainz, Ticketmaster};
 use crate::helpers::koel_user_agent;
 
 /// Which responses [`Connector::send`] turns into [`Error::Status`].
@@ -120,7 +120,7 @@ impl Connector {
 
     /// Without the API key and signature, which the Last.fm client adds per request.
     pub fn lastfm() -> Self {
-        Self::new("https://ws.audioscrobbler.com/2.0", Throws::Never)
+        Self::new(&laravel::config().section::<Lastfm>().endpoint, Throws::Never)
     }
 
     pub fn listenbrainz() -> Self {

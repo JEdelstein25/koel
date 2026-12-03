@@ -49,14 +49,12 @@ pub async fn get_artist_information(artist: &Artist) -> Option<ArtistInformation
     }
 
     let name = artist.name();
-    rescue(remember(
-        cache_key(&[&"lastfm artist information", &name]),
-        async || {
-            let response = LastfmConnector::new().send(&LastfmRequest::artist_info(&name)).await?;
+    let key = cache_key(&[&"lastfm artist information", &name]);
+    rescue(remember(key, async || {
+        let response = LastfmConnector::new().send(&LastfmRequest::artist_info(&name)).await?;
 
-            Ok(lastfm::artist_information(&response)?)
-        },
-    ))
+        Ok(lastfm::artist_information(&response)?)
+    }))
     .await
 }
 
@@ -75,7 +73,8 @@ pub async fn get_album_information(album: &Album) -> Option<AlbumInformation> {
         };
         let (name, artist) = (album.name(), artist.name());
 
-        remember(cache_key(&[&"lastfm album information", &name, &artist]), async || {
+        let key = cache_key(&[&"lastfm album information", &name, &artist]);
+        remember(key, async || {
             let response = LastfmConnector::new()
                 .send(&LastfmRequest::album_info(&name, &artist))
                 .await?;

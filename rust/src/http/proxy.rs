@@ -134,6 +134,8 @@ const SERVED_BY_RUST: &[(&str, &[Method])] = &[
     ("/api/artists/{artist}", &[Method::GET, Method::PUT, Method::PATCH]),
     ("/api/artists/{artist}/albums", &[Method::GET]),
     ("/api/artists/{artist}/events", &[Method::GET]),
+    ("/api/albums/{album}/information", &[Method::GET]),
+    ("/api/artists/{artist}/information", &[Method::GET]),
     ("/api/genres", &[Method::GET]),
     ("/api/genres/{genre}", &[Method::GET]),
     ("/api/genres/{genre}/songs", &[Method::GET]),

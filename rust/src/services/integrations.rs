@@ -1,6 +1,7 @@
 //! Port of `app/Services/Integrations`.
 
 pub mod cover_art_archive;
+pub mod encyclopedia_service;
 pub mod itunes;
 pub mod lastfm_service;
 pub mod listenbrainz_service;

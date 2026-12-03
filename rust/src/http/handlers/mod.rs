@@ -12,6 +12,7 @@ pub mod download;
 pub mod dropbox;
 pub mod email_change;
 pub mod embed;
+pub mod encyclopedia_information;
 pub mod equalizer_presets;
 pub mod favorites;
 pub mod genres;

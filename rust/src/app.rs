@@ -6,6 +6,7 @@ use laravel::validation::PasswordRule;
 
 use crate::hooks::{Action, HookRegistry};
 use crate::mail::smtp::{SmtpSettings, SmtpTransport};
+use crate::services::integrations::encyclopedia_service::{ConfiguredEncyclopedia, Encyclopedia};
 use crate::services::license::{LicenseService, LicenseStatus};
 use crate::{cache, config, error_reporting, http, jobs, logging, media, models, routes};
 
@@ -52,6 +53,8 @@ pub fn configure() -> ApplicationBuilder {
             app.instance(HookRegistry::new());
             // `app::services::license::edition()` and the Plus gate read the real license.
             app.singleton_as(async |_| Ok(Arc::new(LicenseService) as Arc<dyn LicenseStatus>));
+            // `EncyclopediaService`'s encyclopedia: Last.fm, else MusicBrainz, else nothing.
+            app.singleton_as(async |_| Ok(Arc::new(ConfiguredEncyclopedia) as Arc<dyn Encyclopedia>));
             app.cache()
                 .extend(cache::ENCYCLOPEDIA, async |_, _| Ok(cache::EncyclopediaStore));
             app.mail().extend("smtp", async |_, mailer| {

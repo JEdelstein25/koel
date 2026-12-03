@@ -137,6 +137,11 @@ OVERRIDES: dict[str, dict] = {
     "GET api/genres/{genre?}/songs/queue/admin": {"env": {"APP_DEBUG": "false"}},
     # Rust serves it (#138): Community's 404 carries PHP's debug trace, and Plus asks the fake Ticketmaster.
     "GET api/artists/{artist}/events/admin": {"env": {"APP_DEBUG": "false", **TICKETMASTER_ENV}},
+    # Rust serves them (#134). MusicBrainz is on by default and would be asked for real, and each side caches the
+    # entry, so the snapshot is restored before each side and MusicBrainz is off (the integrations corpus fakes
+    # Last.fm for these routes).
+    **{f"GET api/{route}/information/admin": {"env": {"USE_MUSICBRAINZ": "false"}, "write": True}
+       for route in ["albums/{album}", "artists/{artist}"]},
     # Rust serves it (#176); its 401 runs as in production, since PHP's debug mode adds the trace to the JSON.
     "POST api/me/otp": {"env": {"APP_DEBUG": "false"}},
     # Rust serves them (#118); without `appKey` PHP aborts with 401, whose trace debug mode adds.
@@ -166,6 +171,8 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               "GET api/albums", "GET api/albums/random", "GET api/albums/{album}", "GET api/artists",
               "GET api/artists/random", "GET api/artists/{artist}", "GET api/artists/{artist}/albums",
               "GET api/artists/{artist}/events",
+              # #134: album and artist information.
+              "GET api/albums/{album}/information", "GET api/artists/{artist}/information",
               "GET api/genres", "GET api/genres/{genre}", "GET api/genres/{genre?}/songs",
               "GET api/genres/{genre?}/songs/queue",
               "PUT api/songs/{song}/rating", "PUT api/albums/{album}/rating", "PUT api/artists/{artist}/rating",

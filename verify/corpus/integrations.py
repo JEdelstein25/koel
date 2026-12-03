@@ -10,7 +10,8 @@ validation, and unknown albums. A lookup that reaches iTunes (the redirect to th
 finds nothing) calls the real API, so rust/tests/it/itunes.rs covers it with fakes instead.
 """
 
-from parity import LISTENBRAINZ_ENV, LISTENBRAINZ_GOOD_TOKEN, RUST_FRAMEWORK_HEADERS, TICKETMASTER_ENV, Case
+from parity import (LASTFM_ENV, LISTENBRAINZ_ENV, LISTENBRAINZ_GOOD_TOKEN, RUST_FRAMEWORK_HEADERS, TICKETMASTER_ENV,
+                    Case)
 
 LASTFM = {"LASTFM_API_KEY": "parity-lastfm-key", "LASTFM_API_SECRET": "parity-lastfm-secret"}
 # Error cases run as in production: PHP's debug mode adds the exception and its trace to a JSON error.
@@ -286,6 +287,74 @@ CASES += [
     events("private artist of another user", artist="{{artist.alice_private}}", auth="bob", headers=DE),
 ]
 
+# Album and artist information (#134): entries from Last.fm, faked by parity.py's fake_lastfm() (whose docstring
+# says what it answers), with MusicBrainz off; and the empty entries of the null encyclopedia without Last.fm.
+# Every case restores the snapshot before each side, so neither reads the entry the other backend cached (PHP's
+# Last.fm answers go to the encyclopedia store both backends share), and diffs albums and artists, which an
+# information request may give a cover or image. MusicBrainz, Wikidata, Wikipedia, the Cover Art Archive and
+# Spotify are left to rust/tests/it/encyclopedia_service.rs: PHP fixes their endpoints.
+INFO = {**NO_DEBUG, **LASTFM_ENV}
+NO_ENCYCLOPEDIA = {**NO_DEBUG, "USE_MUSICBRAINZ": "false"}
+LIBRARY_ROWS = {"albums": [], "artists": []}
+
+
+def information(kind: str, name: str, model: str, **kwargs) -> Case:
+    kwargs.setdefault("env", INFO)
+    kwargs["headers"] = {**JSON, **kwargs.get("headers", {})}
+    return Case(f"/api/{kind}s/{model}/information", name=f"information/{kind}/{name}", write=True,
+                rows=LIBRARY_ROWS, **kwargs)
+
+
+def described(table: str, key: str) -> list[str]:
+    return [f"UPDATE {table} SET description = '<p>My <b>own</b> words</p><script>alert(1)</script>' "
+            f"WHERE id = '{{{{{key}}}}}'"]
+
+
+CASES += [
+    information("album", "found", "{{album.sigur}}"),
+    information("album", "found/alice", "{{album.sigur}}", auth="alice"),
+    information("album", "single track", "{{album.motor}}"),
+    information("album", "not found", "{{album.noyear}}"),
+    information("album", "lastfm fails", "{{album.bob_public}}"),
+    information("album", "compilation", "{{album.various}}"),
+    information("album", "own description", "{{album.sigur}}", sql=described("albums", "album.sigur")),
+    information("album", "no cover", "{{album.sigur}}",
+                sql=["UPDATE albums SET cover = '' WHERE id = '{{album.sigur}}'"]),
+    information("album", "unknown album name", "{{album.sigur}}",
+                sql=["UPDATE albums SET name = 'Unknown Album' WHERE id = '{{album.sigur}}'"]),
+    information("album", "unknown album name, own description", "{{album.sigur}}",
+                sql=["UPDATE albums SET name = 'Unknown Album' WHERE id = '{{album.sigur}}'",
+                     *described("albums", "album.sigur")]),
+    information("album", "without lastfm", "{{album.sigur}}", env=NO_ENCYCLOPEDIA),
+    information("album", "without lastfm, no cover", "{{album.no_cover}}", env=NO_ENCYCLOPEDIA),
+    information("album", "another organization", "{{album.carol}}"),
+    information("album", "private album of another user", "{{album.alice_private}}", auth="bob", plus=True),
+    information("album", "private album of another user/community", "{{album.alice_private}}", auth="bob",
+                plus=False),
+    information("album", "unknown", "01HZZZZZZZZZZZZZZZZZZZZZZZ"),
+    information("album", "unknown/html", "01HZZZZZZZZZZZZZZZZZZZZZZZ", headers={"Accept": "text/html"},
+                scrub=BOOST),
+    information("album", "guest", "{{album.sigur}}", auth=None),
+
+    information("artist", "found", "{{artist.sigur}}"),
+    information("artist", "found/alice", "{{artist.sigur}}", auth="alice"),
+    information("artist", "markup", "{{artist.motor}}"),
+    information("artist", "not found", "{{artist.noyear}}"),
+    information("artist", "lastfm fails", "{{artist.bob_public}}"),
+    information("artist", "unknown artist name", "{{artist.unknown}}"),
+    information("artist", "various artists", "{{artist.various}}"),
+    information("artist", "various artists, own description", "{{artist.various}}",
+                sql=described("artists", "artist.various")),
+    information("artist", "own description", "{{artist.sigur}}", sql=described("artists", "artist.sigur")),
+    information("artist", "no image", "{{artist.sigur}}",
+                sql=["UPDATE artists SET image = '' WHERE id = '{{artist.sigur}}'"]),
+    information("artist", "without lastfm", "{{artist.sigur}}", env=NO_ENCYCLOPEDIA),
+    information("artist", "another organization", "{{artist.carol}}"),
+    information("artist", "private artist of another user", "{{artist.alice_private}}", auth="bob", plus=True),
+    information("artist", "unknown", "01HZZZZZZZZZZZZZZZZZZZZZZZ"),
+    information("artist", "guest", "{{artist.sigur}}", auth=None),
+]
+
 # PHP keeps answering the methods Rust doesn't serve on the paths Rust serves (rust/src/http/proxy.rs's
 # SERVED_BY_RUST): a GET of a path PHP has only other routes on (its 404), other methods (its 405) and CORS
 # preflights (its 204), for the routes of #128, #129, #136, #137, #138 and #142, and broadcasting auth (#67).
@@ -303,6 +372,8 @@ for path, name, served in [
     ("/api/youtube/search/song/{{song.sigur}}", "youtube/search", {"GET"}),
     ("/api/broadcasting/auth", "broadcasting/auth", {"POST"}),
     ("/api/artists/{{artist.sigur}}/events", "artist-events", {"GET"}),
+    ("/api/albums/{{album.sigur}}/information", "information/album", {"GET"}),
+    ("/api/artists/{{artist.sigur}}/information", "information/artist", {"GET"}),
 ]:
     if "GET" not in served:
         CASES.append(Case(path, name=f"{name}/other methods/get", headers=JSON, env=NO_DEBUG))

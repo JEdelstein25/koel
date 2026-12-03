@@ -9,6 +9,8 @@
  *   TICKETMASTER_ENDPOINT, IPINFO_ENDPOINT
  *                     the same for the artist events cases, so Ticketmaster and IPinfo requests reach parity.py's
  *                     fake_ticketmaster().
+ *   LASTFM_ENDPOINT   the same for the album and artist information cases, so Last.fm requests reach parity.py's
+ *                     fake_lastfm().
  *
  * The legacy worktree stays untouched: this file only adds a hook after Laravel loads its configuration.
  */
@@ -31,7 +33,7 @@ require $legacy . '/bootstrap/autoload.php';
 $app = require_once $legacy . '/bootstrap/app.php';
 
 $app->afterBootstrapping(LoadConfiguration::class, static function ($app): void {
-    foreach (['itunes', 'ticketmaster', 'ipinfo'] as $service) {
+    foreach (['itunes', 'ticketmaster', 'ipinfo', 'lastfm'] as $service) {
         if ($endpoint = getenv(strtoupper($service) . '_ENDPOINT')) {
             $app['config']->set("koel.services.$service.endpoint", $endpoint);
         }

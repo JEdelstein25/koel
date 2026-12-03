@@ -458,7 +458,7 @@ class Environment:
     def _start_php(self, label: str, port: int) -> None:
         # variables_order=EGPCS fills $_ENV, where Laravel looks for LARAVEL_STORAGE_PATH. verify/php-router.php sets
         # the configuration that koel's .env cannot: the iTunes, Ticketmaster and IPinfo endpoints.
-        hooked = {"ITUNES_ENDPOINT", "TICKETMASTER_ENDPOINT", "IPINFO_ENDPOINT"}
+        hooked = {"ITUNES_ENDPOINT", "TICKETMASTER_ENDPOINT", "IPINFO_ENDPOINT", "LASTFM_ENDPOINT"}
         router = str(ROOT / "php-router.php") if hooked & self.extra_env.keys() else "server.php"
         cmd = ["php", "-d", "variables_order=EGPCS", "-S", f"127.0.0.1:{port}", "-t", "public", router]
         self._spawn(label, cmd, LEGACY, self.php_env())
@@ -826,6 +826,71 @@ def fake_ticketmaster() -> None:
             pass
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", FAKE_TICKETMASTER_PORT), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+FAKE_LASTFM_PORT = 8118
+# Settings for the album and artist information cases (#134): both apps take entries from fake_lastfm(), which
+# knows only this key. MusicBrainz stays off, so neither side calls it (or Wikidata and Wikipedia, whose
+# endpoints PHP fixes in its connectors).
+LASTFM_ENV = {"LASTFM_API_KEY": "parity-lastfm-key", "LASTFM_API_SECRET": "parity-lastfm-secret",
+              "LASTFM_ENDPOINT": f"http://127.0.0.1:{FAKE_LASTFM_PORT}/2.0", "USE_MUSICBRAINZ": "false"}
+
+
+def fake_lastfm() -> None:
+    """A local Last.fm API in a background thread, for the album and artist information cases. It answers
+    artist.getInfo and album.getInfo (any other method, or another api_key, is Last.fm's error 10): Sigur Rós is
+    tests/fixtures/lastfm/artist.json, Motörhead's bio has markup, links and a "Read more" link to clean, Bob Duo
+    fails with a 500, and every other artist is error 6; the album Ágætis byrjun is album.json, Ace of Spades
+    album-single-track.json (a track object instead of a list), Bob Album fails with a 500, and every other album
+    is album-notfound.json."""
+    import http.server
+    import threading
+
+    fixtures = REPO / "tests" / "fixtures" / "lastfm"
+    motor_bio = {"artist": {"name": "Motörhead", "url": "https://www.last.fm/music/Mot%C3%B6rhead",
+                            "bio": {"summary": 'Mot&ouml;rhead were <b>loud</b>. <a href="https://www.last.fm/music/'
+                                               'Mot%C3%B6rhead">Read more on Last.fm</a>',
+                                    "content": "Line one\n\nLine <script>alert(1)</script>two <a href=\"https://"
+                                               "example.com\" onclick=\"x()\">link</a> User-contributed text is "
+                                               "available under the Creative Commons By-SA License; additional "
+                                               "terms may apply."}}}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def _json(self, data: Any, status: int = 200) -> None:
+            body = (data if isinstance(data, bytes) else json.dumps(data).encode())
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self) -> None:  # noqa: N802
+            q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).items()}
+            if q.get("api_key") != LASTFM_ENV["LASTFM_API_KEY"]:
+                return self._json({"error": 10, "message": "Invalid API key"}, 403)
+            method, artist, album = q.get("method"), q.get("artist", ""), q.get("album")
+            if method == "artist.getInfo":
+                if artist == "Sigur Rós":
+                    return self._json((fixtures / "artist.json").read_bytes())
+                if artist == "Motörhead":
+                    return self._json(motor_bio)
+                if artist == "Bob Duo":
+                    return self._json({"error": 8, "message": "Operation failed"}, 500)
+                return self._json((fixtures / "artist-notfound.json").read_bytes())
+            if method == "album.getInfo":
+                files = {"Ágætis byrjun": "album.json", "Ace of Spades": "album-single-track.json"}
+                if album in files:
+                    return self._json((fixtures / files[album]).read_bytes())
+                if album == "Bob Album":
+                    return self._json({"error": 8, "message": "Operation failed"}, 500)
+                return self._json((fixtures / "album-notfound.json").read_bytes())
+            self._json({"error": 3, "message": "Invalid Method"}, 400)
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", FAKE_LASTFM_PORT), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
 
@@ -1397,6 +1462,8 @@ def main() -> int:
         fake_listenbrainz()
     if any((c.env or {}).get("TICKETMASTER_ENDPOINT") == TICKETMASTER_ENV["TICKETMASTER_ENDPOINT"] for c in cases):
         fake_ticketmaster()
+    if any((c.env or {}).get("LASTFM_ENDPOINT") == LASTFM_ENV["LASTFM_ENDPOINT"] for c in cases):
+        fake_lastfm()
     # The podcast feed, iTunes and radio servers (#98). The seeded podcasts and stations point at them, so every
     # run starts them: a foundation case that streams a station then gets the same audio on both sides.
     import fixture_servers

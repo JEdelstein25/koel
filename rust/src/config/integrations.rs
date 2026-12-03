@@ -25,6 +25,10 @@ pub struct Lastfm {
     pub key: Option<String>,
     #[env("LASTFM_API_SECRET")]
     pub secret: Option<String>,
+    /// Fixed in PHP. `LASTFM_ENDPOINT` replaces it only so the parity check's fake Last.fm can answer,
+    /// as [`Ticketmaster::endpoint`].
+    #[env("LASTFM_ENDPOINT", default = "https://ws.audioscrobbler.com/2.0")]
+    pub endpoint: String,
 }
 
 #[derive(Clone, Debug, Section)]

@@ -112,7 +112,9 @@ pub async fn get_mbid_for_artist(
         return Ok(None);
     };
 
-    try_remember(cache_key(&[&"artist mbid", &name]), Ttl::Forever, async {
+    let key = cache_key(&[&"artist mbid", &name]);
+
+    try_remember(key, Ttl::Forever, async {
         let response = musicbrainz.send(musicbrainz.search_for_artist(name)).await?;
 
         Ok(string_at(&body(&response)?, "artists.0.id"))
@@ -156,7 +158,8 @@ pub async fn get_release_and_release_group_mbids_for_album(
                 .and_then(php::string)
                 .unwrap_or_default();
             let mbid = php::get(credit, "artist.id").cloned().unwrap_or(Value::Null);
-            remember_forever(&cache_key(&[&"artist mbid", &name]), &mbid).await?;
+            let key = cache_key(&[&"artist mbid", &name]);
+            remember_forever(&key, &mbid).await?;
         }
 
         Ok(php::get(&body, "releases.0.id")
@@ -210,20 +213,17 @@ pub async fn get_album_year_using_release_mbid(
         return Ok(None);
     };
 
-    try_remember(
-        cache_key(&[&"album year from release mbid", &mbid]),
-        Ttl::Forever,
-        async {
-            let response = musicbrainz
-                .send(musicbrainz.get_release_group_for_release(mbid))
-                .await?;
-            let date = php::get(&body(&response)?, "release-group.first-release-date")
-                .and_then(php::string)
-                .unwrap_or_default();
+    let key = cache_key(&[&"album year from release mbid", &mbid]);
+    try_remember(key, Ttl::Forever, async {
+        let response = musicbrainz
+            .send(musicbrainz.get_release_group_for_release(mbid))
+            .await?;
+        let date = php::get(&body(&response)?, "release-group.first-release-date")
+            .and_then(php::string)
+            .unwrap_or_default();
 
-            Ok(parse_year(&date))
-        },
-    )
+        Ok(parse_year(&date))
+    })
     .await
 }
 
@@ -268,7 +268,9 @@ pub async fn get_album_tracks_using_mbid(
         return Ok(None);
     };
 
-    try_remember(cache_key(&[&"album tracks", &mbid]), Ttl::Forever, async {
+    let key = cache_key(&[&"album tracks", &mbid]);
+
+    try_remember(key, Ttl::Forever, async {
         let response = musicbrainz.send(musicbrainz.get_recordings(mbid)).await?;
         let body = body(&response)?;
         let media = php::get(&body, "media").map_or_else(Vec::new, |media| php::values(media).collect());
@@ -314,15 +316,12 @@ pub async fn get_artist_wikidata_id_using_mbid(
         return Ok(None);
     };
 
-    try_remember(
-        cache_key(&[&"artist wikidata id from mbid", &mbid]),
-        Ttl::Forever,
-        async {
-            let response = musicbrainz.send(musicbrainz.get_artist_url_relationships(mbid)).await?;
+    let key = cache_key(&[&"artist wikidata id from mbid", &mbid]);
+    try_remember(key, Ttl::Forever, async {
+        let response = musicbrainz.send(musicbrainz.get_artist_url_relationships(mbid)).await?;
 
-            Ok(wikidata_id_in_relations(&body(&response)?))
-        },
-    )
+        Ok(wikidata_id_in_relations(&body(&response)?))
+    })
     .await
 }
 
@@ -369,40 +368,37 @@ pub async fn get_artist_image_using_wikidata_id(
         return Ok(None);
     };
 
-    try_remember(
-        cache_key(&[&"artist image from wikidata id", &id]),
-        Ttl::Forever,
-        async {
-            let response = wikidata.send(wikidata.get(&entity_data_path(id))).await?;
-            let body = body(&response)?;
-            let statements = body
-                .get("entities")
-                .and_then(|entities| entities.get(id))
-                .and_then(|entity| php::get(entity, &format!("claims.{IMAGE_PROPERTY}")));
-            let usable: Vec<&Value> = statements
-                .map(php::values)
-                .into_iter()
-                .flatten()
-                .filter(|statement| php::get(statement, "mainsnak.snaktype").and_then(Value::as_str) == Some("value"))
-                .filter(|statement| statement.get("rank").and_then(Value::as_str) != Some("deprecated"))
-                .collect();
-            let statement = usable
-                .iter()
-                .find(|statement| statement.get("rank").and_then(Value::as_str) == Some("preferred"))
-                .or(usable.first());
-            let file_name = statement
-                .and_then(|statement| php::get(statement, "mainsnak.datavalue.value"))
-                .and_then(php::string)
-                .filter(|name| php::truthy(name));
+    let key = cache_key(&[&"artist image from wikidata id", &id]);
+    try_remember(key, Ttl::Forever, async {
+        let response = wikidata.send(wikidata.get(&entity_data_path(id))).await?;
+        let body = body(&response)?;
+        let statements = body
+            .get("entities")
+            .and_then(|entities| entities.get(id))
+            .and_then(|entity| php::get(entity, &format!("claims.{IMAGE_PROPERTY}")));
+        let usable: Vec<&Value> = statements
+            .map(php::values)
+            .into_iter()
+            .flatten()
+            .filter(|statement| php::get(statement, "mainsnak.snaktype").and_then(Value::as_str) == Some("value"))
+            .filter(|statement| statement.get("rank").and_then(Value::as_str) != Some("deprecated"))
+            .collect();
+        let statement = usable
+            .iter()
+            .find(|statement| statement.get("rank").and_then(Value::as_str) == Some("preferred"))
+            .or(usable.first());
+        let file_name = statement
+            .and_then(|statement| php::get(statement, "mainsnak.datavalue.value"))
+            .and_then(php::string)
+            .filter(|name| php::truthy(name));
 
-            Ok(file_name.map(|name| {
-                format!(
-                    "https://commons.wikimedia.org/wiki/Special:FilePath/{}?width={IMAGE_WIDTH}",
-                    php::rawurlencode(&name)
-                )
-            }))
-        },
-    )
+        Ok(file_name.map(|name| {
+            format!(
+                "https://commons.wikimedia.org/wiki/Special:FilePath/{}?width={IMAGE_WIDTH}",
+                php::rawurlencode(&name)
+            )
+        }))
+    })
     .await
 }
 
