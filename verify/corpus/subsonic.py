@@ -541,19 +541,25 @@ CASES = [
     *formats("getLyricsBySongId", {"id": "{{song.sigur}}"}),
     subsonic("getLyricsBySongId", {"id": "{{song.motor}}"}, name="getLyricsBySongId/no lyrics"),
     subsonic("getLyricsBySongId", {"id": "does-not-exist"}, name="getLyricsBySongId/unknown id"),
+    subsonic("getLyricsBySongId", {"id": "{{song.sigur}}"}, f="jsonp", name="getLyricsBySongId/jsonp"),
     *formats("getLyrics", {"artist": "Sigur Rós", "title": "Svefn-g-englar"}),
     subsonic("getLyrics", {"artist": "Motörhead", "title": "Ace of Spades"}, name="getLyrics/no lyrics"),
     subsonic("getLyrics", {"artist": "Nobody", "title": "Nothing"}, name="getLyrics/unknown song"),
     subsonic("getLyrics", name="getLyrics/no parameters"),
+    subsonic("getLyrics", {"artist": "Sigur Rós", "title": "Svefn-g-englar"}, f="jsonp", name="getLyrics/jsonp"),
 
     # ------------- metadata: koel calls MusicBrainz by default, so these run with it off and get empty info
     *(c for ep in ("getArtistInfo", "getArtistInfo2")
       for c in formats(ep, {"id": "{{artist.sigur}}"}, env=OFFLINE)),
     *(subsonic(ep, {"id": "does-not-exist"}, env=OFFLINE, name=f"{ep}/unknown id")
       for ep in ("getArtistInfo", "getArtistInfo2")),
+    *(subsonic(ep, {"id": "{{artist.sigur}}"}, f="jsonp", env=OFFLINE, name=f"{ep}/jsonp")
+      for ep in ("getArtistInfo", "getArtistInfo2")),
     *(c for ep in ("getAlbumInfo", "getAlbumInfo2")
       for c in formats(ep, {"id": "{{album.sigur}}"}, env=OFFLINE)),
     *(subsonic(ep, {"id": "does-not-exist"}, env=OFFLINE, name=f"{ep}/unknown id")
+      for ep in ("getAlbumInfo", "getAlbumInfo2")),
+    *(subsonic(ep, {"id": "{{album.sigur}}"}, f="jsonp", env=OFFLINE, name=f"{ep}/jsonp")
       for ep in ("getAlbumInfo", "getAlbumInfo2")),
 
     # ---------------------------------------------------------------------------------- playlists

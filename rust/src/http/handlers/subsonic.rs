@@ -23,9 +23,10 @@ use crate::repositories::{albums, artists, genres, podcasts, radio_stations, son
 use crate::rules::{HasAudioContentType, SafeUrl, is_int_text, is_numeric, is_url};
 use crate::services::streamer::{RequestedStreamingConfig, Streamer, local};
 use crate::services::{
-    download_service, interaction_service, library_summary_service, license, podcast_service, queue_service,
-    radio_service, scrobble_service,
+    download_service, integrations::encyclopedia_service, interaction_service, library_summary_service, license,
+    podcast_service, queue_service, radio_service, scrobble_service,
 };
+use crate::values::ParsedLyrics;
 
 /// `PingController`.
 pub async fn ping(request: &SubsonicRequest) -> laravel::Result<Response> {
@@ -536,6 +537,122 @@ pub async fn get_songs_by_genre(request: &SubsonicRequest, user: &User) -> larav
         &request.format(),
         json!({ "songsByGenre": { "song": songs.iter().map(|row| Value::Object(resources::song(row))).collect::<Vec<_>>() } }),
     ))
+}
+
+/// `GetLyricsController`: the lyrics of the song an artist and title name, among the songs the
+/// user may see. No song, or no lyrics: an empty `lyrics` element.
+pub async fn get_lyrics(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    // `GetLyricsRequest`: `artist` and `title` are nullable strings.
+    let parameter = |name: &str| -> laravel::Result<Option<&str>> {
+        match request.input(name) {
+            None | Some(Input::Null) => Ok(None),
+            Some(Input::Text(text)) => Ok(Some(text.as_str())),
+            Some(_) => Err(SubsonicError::required_parameter_missing(None).into()),
+        }
+    };
+    let artist = parameter("artist")?;
+    let title = parameter("title")?;
+    let song = songs::find_one_by_artist_and_title(artist, title, &viewer(user).await?).await?;
+    let lyrics = song
+        .as_ref()
+        .map(|row| php::trim(&row.model.lyrics()).to_owned())
+        .unwrap_or_default();
+
+    if song.is_none() || lyrics.is_empty() {
+        return Ok(response::ok(&request.format(), json!({ "lyrics": {} })));
+    }
+
+    let song = &song.expect("checked above").model;
+    Ok(response::ok(
+        &request.format(),
+        json!({ "lyrics": { "artist": song.artist_name, "title": song.title(), "value": lyrics } }),
+    ))
+}
+
+/// `GetLyricsBySongIdController`: the song's raw lyrics parsed into structured lyrics, or an
+/// empty list when none parse.
+pub async fn get_lyrics_by_song_id(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let id = validate_id(request)?;
+    let song = songs::get_one(id, &viewer(user).await?).await?;
+    let lyrics = ParsedLyrics::from_raw(&song.model.lyrics());
+
+    let structured = if lyrics.lines.is_empty() {
+        Vec::new()
+    } else {
+        vec![structured_lyrics_resource(&song.model, &lyrics)]
+    };
+
+    Ok(response::ok(
+        &request.format(),
+        json!({ "lyricsList": { "structuredLyrics": structured } }),
+    ))
+}
+
+/// `GetArtistInfoController` and `GetArtistInfo2Controller`, which differ only in the element's
+/// name: the artist's entry from the encyclopedia, or an empty element when nothing is known.
+pub async fn get_artist_info(request: &SubsonicRequest, user: &User, response_key: &str) -> laravel::Result<Response> {
+    let id = validate_id(request)?;
+    let mut artist = artists::get_one(id, &viewer(user).await?).await?.model;
+    let info = encyclopedia_service::get_artist_information(&mut artist).await?;
+
+    let mut payload = Map::new();
+    payload.insert(
+        response_key.to_owned(),
+        info.map_or_else(
+            || json!({}),
+            |info| {
+                let image = info.image.as_deref().filter(|image| php::truthy(image));
+                json!({
+                    "biography": php::truthy(&info.bio.summary).then(|| info.bio.summary.clone()),
+                    "lastFmUrl": info.url,
+                    "smallImageUrl": image,
+                    "mediumImageUrl": image,
+                    "largeImageUrl": image,
+                })
+            },
+        ),
+    );
+
+    Ok(response::ok(&request.format(), Value::Object(payload)))
+}
+
+/// `GetAlbumInfoController` and `GetAlbumInfo2Controller`, which share the `albumInfo` element:
+/// the album's entry from the encyclopedia, or an empty element when nothing is known.
+pub async fn get_album_info(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let id = validate_id(request)?;
+    let mut album = albums::get_one(id, &viewer(user).await?).await?.model;
+    let info = encyclopedia_service::get_album_information(&mut album).await?;
+
+    let payload = info.map_or_else(
+        || json!({}),
+        |info| {
+            let image = info.cover.as_deref().filter(|cover| php::truthy(cover));
+            json!({
+                "notes": php::truthy(&info.wiki.summary).then(|| info.wiki.summary.clone()),
+                "lastFmUrl": info.url,
+                "smallImageUrl": image,
+                "mediumImageUrl": image,
+                "largeImageUrl": image,
+            })
+        },
+    );
+
+    Ok(response::ok(&request.format(), json!({ "albumInfo": payload })))
+}
+
+/// app/Http/Responses/Subsonic/Resources/StructuredLyricsResource.php.
+fn structured_lyrics_resource(song: &Song, lyrics: &ParsedLyrics) -> Value {
+    json!({
+        "displayArtist": song.artist_name,
+        "displayTitle": song.title(),
+        "lang": "und",
+        "offset": lyrics.offset,
+        "synced": lyrics.synced,
+        "line": lyrics.lines.iter().map(|line| match line.start {
+            Some(start) => json!({ "start": start, "value": line.value }),
+            None => json!({ "value": line.value }),
+        }).collect::<Vec<Value>>(),
+    })
 }
 
 /// `GetGenresController`: the user's genres with their song and album counts.
