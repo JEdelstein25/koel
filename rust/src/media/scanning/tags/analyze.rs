@@ -20,6 +20,7 @@ use lofty::probe::Probe;
 use lofty::tag::ItemValue;
 use serde_json::{Map, Value, json};
 
+use super::length::{self, OggCodec};
 use super::mpeg::{self, MpegLength};
 use super::{Cover, ffprobe, id3v2};
 
@@ -414,7 +415,8 @@ fn read_with_lofty(path: &Path, raw: &mut Raw) -> Result<(), ReadError> {
     let mut reader = probe.into_inner();
     reader.seek(SeekFrom::Start(0))?;
 
-    let seconds = |duration: std::time::Duration| Some(duration.as_secs_f64());
+    // getID3's length where it can be computed as getID3 does, else lofty's (to the millisecond).
+    let seconds = |getid3: Option<f64>, duration: std::time::Duration| getid3.or(Some(duration.as_secs_f64()));
 
     match file_type {
         FileType::Mpeg => {
@@ -435,14 +437,14 @@ fn read_with_lofty(path: &Path, raw: &mut Raw) -> Result<(), ReadError> {
             raw.add_ape(file.ape());
             raw.playtime = match length {
                 MpegLength::Computed(playtime) => Some(playtime),
-                MpegLength::FromHeader => seconds(file.properties().duration()),
+                MpegLength::FromHeader => seconds(None, file.properties().duration()),
             };
         }
         FileType::Aac => {
             let file = lofty::aac::AacFile::read_from(&mut reader, options)?;
             raw.add_id3v1(file.id3v1());
             raw.add_id3v2(file.id3v2());
-            raw.playtime = seconds(file.properties().duration());
+            raw.playtime = seconds(length::adts(path), file.properties().duration());
             raw.mime = "audio/aac";
         }
         FileType::Flac => {
@@ -452,31 +454,31 @@ fn read_with_lofty(path: &Path, raw: &mut Raw) -> Result<(), ReadError> {
                 raw.pictures.push(cover(picture, true));
             }
             raw.add_vorbis_comments(file.vorbis_comments());
-            raw.playtime = seconds(file.properties().duration());
+            raw.playtime = seconds(length::flac(path), file.properties().duration());
             raw.mime = "audio/flac";
         }
         FileType::Vorbis => {
             let file = lofty::ogg::VorbisFile::read_from(&mut reader, options)?;
             raw.add_vorbis_comments(Some(file.vorbis_comments()));
-            raw.playtime = seconds(file.properties().duration());
+            raw.playtime = seconds(length::ogg(path, OggCodec::Vorbis), file.properties().duration());
             raw.mime = "application/ogg";
         }
         FileType::Opus => {
             let file = lofty::ogg::OpusFile::read_from(&mut reader, options)?;
             raw.add_vorbis_comments(Some(file.vorbis_comments()));
-            raw.playtime = seconds(file.properties().duration());
+            raw.playtime = seconds(length::ogg(path, OggCodec::Opus), file.properties().duration());
             raw.mime = "audio/ogg; codecs=opus";
         }
         FileType::Speex => {
             let file = lofty::ogg::SpeexFile::read_from(&mut reader, options)?;
             raw.add_vorbis_comments(Some(file.vorbis_comments()));
-            raw.playtime = seconds(file.properties().duration());
+            raw.playtime = seconds(length::ogg(path, OggCodec::Speex), file.properties().duration());
             raw.mime = "audio/speex";
         }
         FileType::Mp4 => {
             let file = lofty::mp4::Mp4File::read_from(&mut reader, options)?;
             raw.add_ilst(file.ilst());
-            raw.playtime = seconds(file.properties().duration());
+            raw.playtime = seconds(length::mp4(path), file.properties().duration());
             raw.mime = "audio/mp4";
         }
         FileType::Wav => {
@@ -491,7 +493,7 @@ fn read_with_lofty(path: &Path, raw: &mut Raw) -> Result<(), ReadError> {
                 raw.add("riff", tags);
             }
             raw.add_id3v2(file.id3v2());
-            raw.playtime = seconds(file.properties().duration());
+            raw.playtime = seconds(length::wav(path), file.properties().duration());
             raw.mime = "audio/wav";
         }
         FileType::Aiff => {
@@ -511,7 +513,7 @@ fn read_with_lofty(path: &Path, raw: &mut Raw) -> Result<(), ReadError> {
                 raw.add("riff", tags);
             }
             raw.add_id3v2(file.id3v2());
-            raw.playtime = seconds(file.properties().duration());
+            raw.playtime = seconds(length::aiff(path), file.properties().duration());
             raw.mime = "audio/x-aiff";
         }
         FileType::Ape => {
@@ -519,7 +521,7 @@ fn read_with_lofty(path: &Path, raw: &mut Raw) -> Result<(), ReadError> {
             raw.add_id3v1(file.id3v1());
             raw.add_id3v2(file.id3v2());
             raw.add_ape(file.ape());
-            raw.playtime = seconds(file.properties().duration());
+            raw.playtime = seconds(length::ape(path), file.properties().duration());
             raw.mime = "audio/x-monkeys-audio";
         }
         FileType::Mpc => {
@@ -527,11 +529,14 @@ fn read_with_lofty(path: &Path, raw: &mut Raw) -> Result<(), ReadError> {
             raw.add_id3v1(file.id3v1());
             raw.add_id3v2(file.id3v2());
             raw.add_ape(file.ape());
-            raw.playtime = seconds(match file.properties() {
-                lofty::musepack::MpcProperties::Sv8(properties) => properties.duration(),
-                lofty::musepack::MpcProperties::Sv7(properties) => properties.duration(),
-                lofty::musepack::MpcProperties::Sv4to6(properties) => properties.duration(),
-            });
+            raw.playtime = seconds(
+                length::musepack(path),
+                match file.properties() {
+                    lofty::musepack::MpcProperties::Sv8(properties) => properties.duration(),
+                    lofty::musepack::MpcProperties::Sv7(properties) => properties.duration(),
+                    lofty::musepack::MpcProperties::Sv4to6(properties) => properties.duration(),
+                },
+            );
             raw.mime = "audio/x-musepack";
         }
         FileType::WavPack => {
@@ -541,7 +546,10 @@ fn read_with_lofty(path: &Path, raw: &mut Raw) -> Result<(), ReadError> {
             // getID3 takes a WavPack file's length only from the RIFF header the wavpack tool
             // stores; files without one, such as ffmpeg's, have none and are rejected.
             raw.playtime = if wavpack_has_riff_header(path)? {
-                seconds(file.properties().duration())
+                seconds(
+                    length::wavpack(path, file.properties().sample_rate()),
+                    file.properties().duration(),
+                )
             } else {
                 None
             };

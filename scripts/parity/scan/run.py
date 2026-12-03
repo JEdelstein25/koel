@@ -5,13 +5,13 @@ For each engine, each side gets its own database (`koel_scan_php`, `koel_scan_ru
 own PHP storage and image directories, made fresh by the legacy `koel:init`; both scan the same media path with
 `koel:scan --force`. The dump holds songs, albums, artists, genres, genre_song, folders and the scan summary
 counts, keyed by path or name instead of ids, without timestamps or public ids, with covers as decoded image
-sizes. Lengths may differ by 0.1 s. Any other difference fails the run.
+sizes. Lengths compare exactly, as every number does (#244). Any difference fails the run.
 
     scripts/parity/scan/run.py                       PHP against Rust on sqlite, mariadb and pgsql
     scripts/parity/scan/run.py --control             PHP against PHP (two fresh runs): must report no difference
     scripts/parity/scan/run.py --engine pgsql --jobs 4 --media tests/songs
     scripts/parity/scan/run.py --tags-only           FileScanner::scan() of every file, PHP against Rust
-    scripts/parity/scan/run.py --control --plant "UPDATE songs SET length = length + 0.2"   must fail
+    scripts/parity/scan/run.py --control --plant "UPDATE songs SET length = length + 0.0001"   must fail
 
 Exit codes: 0 no difference, 1 differences or a failed run, 2 the Rust side has no command for this mode yet
 (the PHP side ran and its dump is written). Output goes to scripts/parity/scan/.state/. See AGENTS.md.
@@ -38,7 +38,6 @@ RUST_BIN = RUST / "target" / "debug" / "koel"
 STATE = HERE / ".state"
 FIXTURES = RUST / "tests" / "fixtures" / "audio"
 ENGINES = ["sqlite", "mariadb", "pgsql"]
-LENGTH_TOLERANCE = 0.1
 PARALLEL_MASKED = {"albums": ["year", "cover", "small_cover", "mbid"], "artists": ["mbid", "image"]}
 RUST_SCAN = "koel:scan"  # same name and options as PHP's command
 RUST_TAGS = "parity:scan-tags"  # FILE... -> the JSON array php-tags.php prints
@@ -286,8 +285,6 @@ def diff(a: Any, b: Any, path: str = "") -> list[str]:
     if isinstance(a, list) and isinstance(b, list) and path.split(".")[-1] in {"genre_song", "genres"}:
         sa, sb = {json.dumps(x, ensure_ascii=False) for x in a}, {json.dumps(x, ensure_ascii=False) for x in b}
         return [f"{path}: only in A: {x}" for x in sorted(sa - sb)] + [f"{path}: only in B: {x}" for x in sorted(sb - sa)]
-    if path.split(".")[-1] == "length" and isinstance(a, (int, float)) and isinstance(b, (int, float)):
-        return [] if abs(a - b) <= LENGTH_TOLERANCE else [f"{path}: A {a}, B {b} (more than {LENGTH_TOLERANCE} s)"]
     if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool) \
             and not isinstance(b, bool):
         return [] if float(a) == float(b) else [f"{path}: A {a}, B {b}"]

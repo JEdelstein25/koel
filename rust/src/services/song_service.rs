@@ -190,7 +190,7 @@ impl SongService {
                     .disc(to_i32(info.disc))
                     .year(info.year.map(to_i32))
                     .raw_lyrics(info.lyrics.clone())
-                    .length(info.length)
+                    .length(php::stored_float(info.length))
                     .path(info.path.clone())
                     .hash(Some(info.hash.clone()))
                     .mtime(info.mtime)
@@ -205,6 +205,7 @@ impl SongService {
                     .await?
             }
             Some(mut song) => {
+                let stored_length = song.length;
                 let mut write = song.update();
                 if takes("title") {
                     write = write.raw_title(info.title.clone());
@@ -230,8 +231,13 @@ impl SongService {
                 if takes("lyrics") {
                     write = write.raw_lyrics(info.lyrics.clone());
                 }
-                if takes("length") {
-                    write = write.length(info.length);
+                // Laravel's float comparison (`originalIsEquivalent`): a length 4 ε or more away is a
+                // change, which PHP saves, touching `updated_at`, even when the 14 digits it binds
+                // are the ones already stored.
+                if takes("length") && (info.length - stored_length).abs() >= 4.0 * f64::EPSILON {
+                    write = write
+                        .length(php::stored_float(info.length))
+                        .updated(Some(crate::models::now()));
                 }
                 if takes("path") {
                     write = write.path(info.path.clone());

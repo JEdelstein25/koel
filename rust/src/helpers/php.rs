@@ -360,6 +360,16 @@ pub(crate) fn float_to_string(value: f64) -> String {
     }
 }
 
+/// The float a database stores when Laravel writes `value`: PDO binds it as PHP's `(string)`, 14
+/// significant digits, which every engine reads back as the nearest double. A song's length is
+/// stored this way, not as getID3's full `playtime_seconds`.
+pub(crate) fn stored_float(value: f64) -> f64 {
+    if !value.is_finite() {
+        return value;
+    }
+    float_repr(value, Some(14), 'E').parse().unwrap_or(value)
+}
+
 /// A float as PHP prints it (`zend_gcvt`): `(string) $float` with `precision` 14 is
 /// `float_repr(value, Some(14), 'E')`, and `json_encode` (`serialize_precision` -1, the shortest
 /// text that reads back the same) is `float_repr(value, None, 'e')`. Exponent notation starts below

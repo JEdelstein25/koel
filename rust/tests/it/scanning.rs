@@ -254,6 +254,22 @@ async fn create_from_scan_leaves_music_brainz_ids_empty_for_untagged_file(_app: 
 }
 
 #[laravel::test]
+async fn create_from_scan_stores_the_length_as_php_does(_app: Application) -> laravel::Result<()> {
+    // PDO binds getID3's 0.037145833333333336 as PHP's (string), 14 significant digits.
+    let random = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/audio/broken/random-bytes.mp3");
+    let info = FileScanner::default().scan(&random, None).unwrap();
+    let (media, _disk) = media_path();
+    set_media_path(media.path()).await?;
+    let config = ScanConfiguration::new(admin().await?.id);
+
+    let song = create_from_scan(&info, &config).await?;
+
+    assert_eq!(Song::find_or_fail(song.id).await?.length, 0.037_145_833_333_333);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn create_or_update_from_scan(_app: Application) -> laravel::Result<()> {
     let (media, disk) = media_path();
     set_media_path(media.path()).await?;

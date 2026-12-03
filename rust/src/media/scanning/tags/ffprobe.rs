@@ -1,7 +1,7 @@
 //! Reads the formats lofty can't (WMA, AC-3, DTS, AMR, Matroska, …) with ffprobe, filing the
-//! tags under getID3's keys where koel reads them. The length is where the last audio packet
-//! ends, which matches getID3's ASF length (play duration minus preroll) more closely than the
-//! container's duration does.
+//! tags under getID3's keys where koel reads them. ASF, Matroska, WebM, AU and TTA lengths are
+//! read from the file as getID3 computes them; the others (AC-3, DTS, VOC, …) take where the last
+//! audio packet ends, which is close to getID3's length but not always to the digit.
 
 use std::path::Path;
 use std::process::Command;
@@ -9,6 +9,7 @@ use std::process::Command;
 use serde_json::Value;
 
 use super::analyze::{Raw, TagSet};
+use super::length;
 
 pub(super) fn read(ffprobe: &Path, path: &Path, raw: &mut Raw) -> Result<(), String> {
     let output = Command::new(ffprobe)
@@ -40,10 +41,18 @@ pub(super) fn read(ffprobe: &Path, path: &Path, raw: &mut Raw) -> Result<(), Str
         .fold(None, |end: Option<f64>, packet_end| {
             Some(end.map_or(packet_end, |end| end.max(packet_end)))
         });
-    raw.playtime = packets_end.or_else(|| format.get("duration").and_then(number));
-
     let asf = format_name.split(',').any(|name| name == "asf");
     let matroska = format_name.split(',').any(|name| name == "matroska");
+    let getid3_length = match format_name {
+        _ if asf => length::asf(path),
+        _ if matroska => length::matroska(path),
+        "au" => length::au(path),
+        "tta" => length::tta(path),
+        _ => None,
+    };
+    raw.playtime = getid3_length
+        .or(packets_end)
+        .or_else(|| format.get("duration").and_then(number));
     raw.mime = if matroska && is_webm(path) {
         "audio/webm"
     } else {

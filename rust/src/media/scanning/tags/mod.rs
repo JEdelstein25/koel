@@ -12,6 +12,7 @@
 mod analyze;
 mod ffprobe;
 mod id3v2;
+mod length;
 mod mpeg;
 
 use std::fmt;

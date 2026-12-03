@@ -337,11 +337,7 @@ async fn reproduces_getid3_sylt_parsing() {
 async fn accepts_and_rejects_files_as_getid3_does() {
     // Random bytes hold a run of plausible MPEG frames: getID3 takes them for a 37 ms MP2.
     let random = scan(&fixture("broken/random-bytes.mp3")).unwrap();
-    assert!(
-        (random.length - 0.037_145_833).abs() < 0.001,
-        "length {}",
-        random.length
-    );
+    assert_eq!(random.length, 0.037_145_833_333_333_336);
 
     assert_eq!(
         scan(&fixture("broken/wavpack-ffmpeg.wv")),
@@ -357,7 +353,26 @@ async fn measures_vbr_without_a_xing_header_like_getid3() {
     let info = scan(&fixture("mp3/vbr-no-xing.mp3")).unwrap();
 
     // getID3: audio bytes × 8 ÷ the mean frame bitrate.
-    assert!((info.length - 3.016_674).abs() < 0.001, "length {}", info.length);
+    assert_eq!(info.length, 3.016_674_418_604_651_5);
+}
+
+#[laravel::test]
+async fn measures_lengths_to_the_digit_like_getid3() {
+    // getID3's playtime_seconds for each, recorded from PHP's FileScanner (lofty alone rounds to
+    // the millisecond).
+    let cases = [
+        (song("lorem.mp3"), 5.0675),                                        // Xing header (LAME)
+        (song("blank.mp3"), 10.083125),                                     // Xing header
+        (fixture("mp3/id3v24.mp3"), 1.515_103_082_547_423_2),               // Xing header, LAME tag
+        (song("full-vorbis-comments.flac"), 10.083_265_306_122_449),        // samples ÷ rate
+        (song("subdir/back-in-black.ogg"), 25.000_687_5),                   // Ogg Vorbis
+        (fixture("formats/opus.opus"), 1.7565),                             // Opus, pre-skip included
+        (fixture("formats/aac.m4a"), 1.25),                                 // the movie header
+    ];
+
+    for (path, length) in cases {
+        assert_eq!(scan(&path).unwrap().length, length, "{}", path.display());
+    }
 }
 
 #[laravel::test]
