@@ -453,15 +453,11 @@ pub async fn delete_podcast_channel(request: &SubsonicRequest, user: &User) -> l
     };
     let podcast = podcast.podcast.model;
 
-    podcast_service::unsubscribe_user_from_podcast(user, &podcast).await?;
-
     // PHP registers `DeletePodcastIfNoSubscribers` twice (in `EventServiceProvider` and through
-    // event discovery). On the sync queue the first run deletes a podcast nobody subscribes to any
-    // more, and the second can't load it: a `ModelNotFoundException`, which answers code 70 after
-    // the deletion. Rust's job runs once, so the podcast being gone is that answer.
-    if Podcast::find(podcast.id).await?.is_none() {
-        return Err(laravel::abort(404));
-    }
+    // event discovery); on the sync queue its second run can't load the podcast the first deleted,
+    // so PHP answers code 70 after the deletion. Rust runs the job once and answers ok (approved
+    // by Jesse, 2026-12-03).
+    podcast_service::unsubscribe_user_from_podcast(user, &podcast).await?;
 
     Ok(response::ok(&request.format(), json!({})))
 }

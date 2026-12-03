@@ -389,11 +389,11 @@ fn with_sync_queue() -> Application {
     app::testing::configure().with_env("QUEUE_CONNECTION", "sync").create()
 }
 
-/// On the sync queue, PHP's doubly registered `DeletePodcastIfNoSubscribers` deletes the podcast of
-/// its last subscriber and then fails to load it: code 70, after the deletion. With another
-/// subscriber the podcast stays and the answer is ok.
+/// On the sync queue, unsubscribing the last subscriber deletes the podcast and answers ok (PHP's
+/// doubly registered listener answers code 70 there, an approved difference). With another
+/// subscriber the podcast stays.
 #[laravel::test(app = with_sync_queue)]
-async fn delete_podcast_channel_of_the_last_subscriber_on_the_sync_queue(app: Application) -> laravel::Result<()> {
+async fn delete_podcast_channel_of_the_last_subscriber_deletes_the_podcast(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let other = User::factory().create().await?;
     let shared = subscribed_podcast(&user).await?;
@@ -403,7 +403,7 @@ async fn delete_podcast_channel_of_the_last_subscriber_on_the_sync_queue(app: Ap
     assert_ok(&get(&app, "deletePodcastChannel", &user, &format!("id={}", shared.id)).await);
     assert!(Podcast::find(shared.id.clone()).await?.is_some());
 
-    assert_error_code(&get(&app, "deletePodcastChannel", &user, &format!("id={}", own.id)).await, 70);
+    assert_ok(&get(&app, "deletePodcastChannel", &user, &format!("id={}", own.id)).await);
     assert!(Podcast::find(own.id.clone()).await?.is_none());
     Ok(())
 }

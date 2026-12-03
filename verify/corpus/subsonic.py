@@ -50,6 +50,17 @@ SUBSCRIBE_ADMIN_TO_UNSUBSCRIBED = ("INSERT INTO podcast_user (user_id, podcast_i
 NEW_CHANNEL_ROWS = {"podcasts": ["id", "last_synced_at"], "podcast_user": ["podcast_id"],
                     "songs": ["id", "podcast_id", "mtime"]}
 DELETE_CHANNEL_ROWS = {"podcast_user": [], "podcasts": ["id"], "songs": ["id", "mtime"]}
+LAST_SUBSCRIBER = ("PHP's doubly registered DeletePodcastIfNoSubscribers answers code 70 after deleting the podcast; "
+                   "Rust answers ok with the same rows (approved by Jesse, 2026-12-03; #26)")
+
+
+def subsonic_ok(a, b) -> list[str]:
+    """The approved answer: side B says ok, in json or XML, and leaves side A's rows."""
+    body = b.body.decode(errors="replace")
+    problems = [] if '"status":"ok"' in body or 'status="ok"' in body else [f"B is not ok: {body[:200]}"]
+    return problems + ([] if a.rows == b.rows else ["B's rows differ from A's"])
+
+
 EPISODE_FIELDS = [
     "UPDATE songs SET episode_metadata = '{\"link\": null, \"pub_date\": \"Tue, 08 Jan 2019 01:15:00 -0530\", "
     "\"description\": \"Ünïcode <b>notes</b>\"}', mime_type = 'audio/mpeg', file_size = 123456, length = 12.5 "
@@ -548,11 +559,13 @@ CASES = [
           ("url with a space", {"url": f"{FEEDS}/pod cast.xml"}, "json"),
           ("url list", {"url": [f"{FEEDS}/podcast.xml", f"{FEEDS}/other.xml"]}, "json"),
       ]],
-    # Unsubscribing the last subscriber: PHP's doubly registered DeletePodcastIfNoSubscribers deletes the podcast,
-    # then answers code 70 on the sync queue (both sides run it, so the deletion happens in the request).
-    write("deletePodcastChannel", {"id": "{{podcast.subscribed}}"}, DELETE_CHANNEL_ROWS, "subscribed", env=SYNC_QUEUE),
-    write("deletePodcastChannel", {"id": "{{podcast.subscribed}}"}, DELETE_CHANNEL_ROWS, "subscribed xml", f=None,
-          env=SYNC_QUEUE),
+    # Unsubscribing the last subscriber deletes the podcast on both sides (the sync queue runs the listener in the
+    # request). PHP's DeletePodcastIfNoSubscribers is registered twice (EventServiceProvider and event discovery, see
+    # `php artisan event:list`), and its second run can't load the deleted podcast, so PHP answers code 70; Rust runs
+    # it once and answers ok.
+    *[write("deletePodcastChannel", {"id": "{{podcast.subscribed}}"}, DELETE_CHANNEL_ROWS, name, f=f, env=SYNC_QUEUE,
+            known_diff=LAST_SUBSCRIBER, approved=subsonic_ok)
+      for name, f in [("subscribed", "json"), ("subscribed xml", None)]],
     write("deletePodcastChannel", {"id": "{{podcast.subscribed}}"}, DELETE_CHANNEL_ROWS, "with another subscriber",
           env=SYNC_QUEUE, sql=[SUBSCRIBE_ALICE]),
     write("deletePodcastChannel", {"id": "{{podcast.subscribed}}"}, DELETE_CHANNEL_ROWS,
