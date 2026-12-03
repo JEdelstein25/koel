@@ -27,6 +27,9 @@ pub enum Input {
     Number(serde_json::Number),
     /// A JSON boolean in a POST's body.
     Bool(bool),
+    /// A JSON body's flat list of scalars, each keeping its type: PHP's `json_decode($body, true)`
+    /// makes it, and no rule accepts an item of the wrong type.
+    Items(Vec<Input>),
     /// Anything a controller can't read as text or a list of texts, such as a nested array: a
     /// non-empty array to PHP.
     Other,
@@ -109,7 +112,7 @@ impl SubsonicRequest {
             Some("jsonp") => Format::Jsonp(match self.inputs.get("callback") {
                 Some(Input::Text(callback)) => callback.clone(),
                 // `(string) $request->input('callback', '')`; a list never passes as a callback...
-                Some(Input::List(_) | Input::Object(_) | Input::Other) => "[]".to_owned(),
+                Some(Input::List(_) | Input::Items(_) | Input::Object(_) | Input::Other) => "[]".to_owned(),
                 Some(Input::Number(number)) => number.to_string(),
                 Some(Input::Bool(true)) => "1".to_owned(),
                 _ => String::new(),
@@ -165,8 +168,16 @@ fn json_input(value: Value) -> Input {
                 .map(|(key, value)| (key, json_input(value)))
                 .collect(),
         ),
-        Value::Array(items) if items.iter().all(|item| item.is_string() || item.is_null()) => {
-            Input::List(items.iter().map(|item| item.as_str().and_then(text)).collect())
+        Value::Array(items) if items.is_empty() => Input::List(Vec::new()),
+        // A flat list of scalars keeps every item's type, as PHP's body carries it. A list with an
+        // object or a nested array is a shape `NormalizeSubsonicArrayParams` never makes and no
+        // rule reads.
+        Value::Array(items)
+            if items
+                .iter()
+                .all(|item| item.is_string() || item.is_number() || item.is_boolean() || item.is_null()) =>
+        {
+            Input::Items(items.into_iter().map(json_input).collect())
         }
         _ => Input::Other,
     }
@@ -292,5 +303,35 @@ mod tests {
 
         let json = SubsonicRequest::parse(true, Some("application/json"), "", br#"{"f":"jsonp","callback":"cb"}"#);
         assert_eq!(json.format(), Format::Jsonp("cb".into()));
+    }
+
+    #[test]
+    fn a_json_body_keeps_the_types_of_a_flat_list() {
+        let request = SubsonicRequest::parse(
+            true,
+            Some("application/json"),
+            "",
+            br#"{"songId": ["u", 1, true, null, ""], "nested": [[1]], "object": {"a": 1}}"#,
+        );
+
+        assert_eq!(
+            request.input("songId"),
+            Some(&Input::Items(vec![
+                Input::Text("u".into()),
+                Input::Number(1.into()),
+                Input::Bool(true),
+                Input::Null,
+                Input::Null,
+            ]))
+        );
+        // A list holding a nested array is `Input::Other`, as any non-empty array is to PHP; an
+        // object is PHP's associative array (`Input::Object`), whose values are its items.
+        assert_eq!(request.input("nested"), Some(&Input::Other));
+        assert_eq!(
+            request.input("object"),
+            Some(&Input::Object(
+                [("a".to_owned(), Input::Number(1.into()))].into_iter().collect()
+            ))
+        );
     }
 }

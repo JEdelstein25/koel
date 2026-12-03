@@ -1,7 +1,7 @@
 //! The Subsonic endpoints Rust serves (app/Http/Controllers/Subsonic), dispatched by
 //! `app::http::subsonic`, which authenticated `user`.
 
-use laravel::db::col;
+use laravel::db::{self, col};
 use laravel::http::header::HeaderValue;
 use laravel::http::{Method, Redirect, Request, Response, StatusCode, header};
 use laravel::model::ModelList;
@@ -13,18 +13,19 @@ use serde_json::{Map, Value, json};
 use crate::config::koel::Koel;
 use crate::events::PlaybackStarted;
 use crate::helpers::{php, php_date, resource_path};
+use crate::http::handlers::hidden_songs::php_text;
 use crate::http::subsonic::{Input, SubsonicError, SubsonicRequest, resources, response};
 use crate::jobs::Scrobble;
 use crate::media::image::ImageStorage;
 use crate::models::{Album, Artist, Playlist, Podcast, RadioStation, Role, Song, User, UuidKey};
 use crate::policies::{PlaylistPolicy, RadioStationPolicy, SongPolicy, UserPolicy};
 use crate::queries::{InUserContext, Viewer};
-use crate::repositories::{albums, artists, genres, podcasts, radio_stations, songs, users};
+use crate::repositories::{albums, artists, genres, playlists, podcasts, radio_stations, songs, users};
 use crate::rules::{HasAudioContentType, SafeUrl, is_int_text, is_numeric, is_url};
 use crate::services::streamer::{RequestedStreamingConfig, Streamer, local};
 use crate::services::{
     download_service, integrations::encyclopedia_service, interaction_service, library_summary_service, license,
-    podcast_service, queue_service, radio_service, scrobble_service,
+    playlist_service, podcast_service, queue_service, radio_service, scrobble_service,
 };
 use crate::values::ParsedLyrics;
 
@@ -867,10 +868,351 @@ fn validate_search_request(request: &SubsonicRequest) -> laravel::Result<()> {
     }
 }
 
+/// `GetPlaylistsController`: the playlists the user may open, each with the count and total length
+/// of its playables (`loadCount` and `loadSum`), which a smart playlist's rules answer instead.
+pub async fn get_playlists(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let viewer = viewer(user).await?;
+    let playlists = playlists::get_all_accessible_by_user(&viewer).await?;
+
+    let ids: Vec<String> = playlists.iter().map(|playlist| playlist.id.to_string()).collect();
+    let totals = playlists::get_playable_counts_and_lengths(&ids).await?;
+    let owners = playlists::get_owner_emails(&ids).await?;
+
+    let mut listed = Vec::with_capacity(playlists.len());
+    for playlist in &playlists {
+        // `$this->songRepository->getSmartPlaylistStats($playlist, $user)` replaces the loaded
+        // count and length of a smart playlist.
+        let (count, length) = if playlist.is_smart() {
+            let stats = songs::get_smart_playlist_stats(playlist, &viewer).await?;
+            #[allow(clippy::cast_possible_wrap, reason = "a song count")]
+            (stats.count as i64, stats.length)
+        } else {
+            totals.get(playlist.id.as_str()).copied().unwrap_or_default()
+        };
+        // `$playlist->owner->email`: the `playlist_user` row with the `owner` role.
+        let owner = owners
+            .get(playlist.id.as_str())
+            .ok_or_else(|| laravel::Error::msg("Playlist has no owner"))?;
+        listed.push(Value::Object(resources::playlist(playlist, owner, count, length)));
+    }
+
+    Ok(response::ok(
+        &request.format(),
+        json!({ "playlists": { "playlist": listed } }),
+    ))
+}
+
+/// `GetPlaylistController`: the playlist with the songs of it the user can see, as entries.
+pub async fn get_playlist(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let id = validate_id(request)?;
+    let viewer = viewer(user).await?;
+    let Some(playlist) = Playlist::find(UuidKey::new(id.to_owned())).await? else {
+        return Err(SubsonicError::data_not_found(None).into());
+    };
+    user.authorize(PlaylistPolicy::access, &playlist).await?;
+
+    // `$playlist->setAttribute('playables_count', ..)`: the songs the user sees answer the count
+    // and the length, and the entries follow them.
+    let songs = songs::get_by_playlist(&playlist, &viewer).await?;
+    #[allow(clippy::cast_possible_wrap, reason = "a song count")]
+    let count = songs.len() as i64;
+    let total_length: f64 = songs.iter().map(|row| row.song.model.length).sum();
+
+    let owner = playlist_service::owner_of(&playlist).await?;
+    let mut payload = resources::playlist(&playlist, &owner.email, count, total_length);
+    payload.insert(
+        "entry".into(),
+        songs
+            .iter()
+            .map(|row| Value::Object(resources::song(&row.song)))
+            .collect(),
+    );
+
+    Ok(response::ok(&request.format(), json!({ "playlist": payload })))
+}
+
+/// `CreatePlaylistController`: a new playlist of `name` holding `songId`, or, with a truthy
+/// `playlistId`, the replacement of that playlist's songs.
+pub async fn create_playlist(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    // `CreatePlaylistRequest`: `playlistId` is a sometimes string (a present `null` fails it),
+    // `name` a string that's required while `playlistId` fails `required`, and `songId` an array
+    // of ids every one of which the user may access.
+    let playlist_id = match request.input("playlistId") {
+        None => None,
+        Some(Input::Text(id)) => Some(id.as_str()),
+        Some(_) => return Err(SubsonicError::required_parameter_missing(None).into()),
+    };
+    let name = match request.input("name") {
+        Some(Input::Text(name)) => Some(name),
+        // The `string` rule fails a `null` (the field isn't `nullable`); without `playlistId`,
+        // `requiredWithout` fails a missing one first. With one, PHP's typed `PlaylistCreateData`
+        // takes `name: null` as PHP's TypeError, a 500.
+        None if playlist_id.is_some() => None,
+        _ => return Err(SubsonicError::required_parameter_missing(None).into()),
+    };
+    let song_values = wrapped_input(request, "songId")?;
+    let viewer = viewer(user).await?;
+    let (expected, bound) = queue_service::where_in(&song_values)?;
+    if expected > 0 && songs::count_accessible_by_bound_ids(&bound, &viewer).await? != expected as u64 {
+        return Err(SubsonicError::required_parameter_missing(None).into());
+    }
+    let song_ids: Vec<String> = song_values.iter().map(php_text).collect();
+
+    let playlist = match playlist_id.filter(|id| php::truthy(id)) {
+        // `replaceSongsInPlaylist`: the user's own, and never a smart one's.
+        Some(id) => {
+            let Some(playlist) = Playlist::find(UuidKey::new(id.to_owned())).await? else {
+                return Err(SubsonicError::data_not_found(None).into());
+            };
+            user.authorize(PlaylistPolicy::own, &playlist).await?;
+            if playlist.is_smart() {
+                return Err(playlist_service::OperationNotApplicableForSmartPlaylist.into());
+            }
+
+            // `getMany($songIds, preserveOrder: true, scopedUser: $user)`: the ones the user may
+            // see, in the order given.
+            let accessible: Vec<String> = songs::get_many(&song_ids, true, &viewer)
+                .await?
+                .iter()
+                .map(|row| row.model.id.to_string())
+                .collect();
+            playlist_service::replace_playables_in_playlist(&playlist, &accessible, user).await?;
+            playlist
+        }
+        None => {
+            // `PlaylistCreateData::make(name: null)` is PHP's TypeError, a 500: a falsy
+            // `playlistId` (`0`) still skips the `requiredWithout` check.
+            let data = playlist_service::PlaylistCreateData {
+                name: name
+                    .ok_or_else(|| {
+                        laravel::Error::msg(
+                            "PlaylistCreateData::make(): Argument #1 ($name) must be of type string, null given",
+                        )
+                    })?
+                    .to_owned(),
+                playable_ids: song_ids,
+                ..Default::default()
+            };
+            playlist_service::create_playlist(data, user).await?
+        }
+    };
+
+    // `loadCount('playables')->loadSum('playables', 'length')`, then the songs the user sees.
+    let id = playlist.id.to_string();
+    let (count, length) = playlists::get_playable_counts_and_lengths(std::slice::from_ref(&id))
+        .await?
+        .get(&id)
+        .copied()
+        .unwrap_or_default();
+    let owner = playlist_service::owner_of(&playlist).await?;
+    let songs = songs::get_by_playlist(&playlist, &viewer).await?;
+
+    let mut payload = resources::playlist(&playlist, &owner.email, count, length);
+    payload.insert(
+        "entry".into(),
+        songs
+            .iter()
+            .map(|row| Value::Object(resources::song(&row.song)))
+            .collect(),
+    );
+
+    Ok(response::ok(&request.format(), json!({ "playlist": payload })))
+}
+
+/// `UpdatePlaylistController`: renames and annotates for the owner only, and adds songs by id and
+/// removes them by their index in the user's view of the playlist, which a smart playlist refuses.
+pub async fn update_playlist(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    // `UpdatePlaylistRequest`: `playlistId` a required string, `name` and `comment` nullable
+    // strings, `songIdToAdd` an array of strings, and `songIndexToRemove` an array of whole
+    // numbers from 0.
+    let Some(playlist_id) = request.string("playlistId") else {
+        return Err(SubsonicError::required_parameter_missing(None).into());
+    };
+    let name = optional_text(request, "name")?;
+    let comment = optional_text(request, "comment")?;
+    let ids_to_add = text_items(request, "songIdToAdd")?;
+    let indexes = index_items(request, "songIndexToRemove")?;
+
+    let Some(mut playlist) = Playlist::find(UuidKey::new(playlist_id.to_owned())).await? else {
+        return Err(SubsonicError::data_not_found(None).into());
+    };
+    user.authorize(PlaylistPolicy::collaborate, &playlist).await?;
+
+    // `getChanges()`, which only the owner may apply.
+    if name.is_some() || comment.is_some() {
+        user.authorize(PlaylistPolicy::own, &playlist).await?;
+        playlist_service::patch_details(
+            &mut playlist,
+            playlist_service::PlaylistDetails {
+                name: name.map(str::to_owned),
+                description: comment.map(str::to_owned),
+            },
+        )
+        .await?;
+    }
+
+    // The content of a smart playlist comes from its rules (code 0), even when the details changed.
+    if (!ids_to_add.is_empty() || !indexes.is_empty()) && playlist.is_smart() {
+        return Err(playlist_service::OperationNotApplicableForSmartPlaylist.into());
+    }
+
+    if !ids_to_add.is_empty() {
+        // `getMany($request->songIdToAdd)`: the authenticated user's view answers which of them
+        // exist, and the service adds those it doesn't hold yet.
+        let viewer = viewer(user).await?;
+        let ids: Vec<String> = songs::get_many(&ids_to_add, false, &viewer)
+            .await?
+            .iter()
+            .map(|row| row.model.id.to_string())
+            .collect();
+        playlist_service::add_playables_to_playlist(&playlist, &ids, user).await?;
+    }
+
+    if !indexes.is_empty() {
+        // The indexes count the songs the user sees, and out-of-range ones drop out.
+        let viewer = viewer(user).await?;
+        let songs = songs::get_by_playlist(&playlist, &viewer).await?;
+        let to_remove: Vec<db::Value<'static>> = indexes
+            .iter()
+            .filter_map(|index| songs.get(*index))
+            .map(|row| db::Value::Text(Some(row.song.model.id.to_string().into())))
+            .collect();
+        playlist_service::remove_playables_from_playlist(&playlist, &to_remove).await?;
+    }
+
+    Ok(response::ok(&request.format(), json!({})))
+}
+
+/// `DeletePlaylistController`: deletes the playlist the user owns.
+pub async fn delete_playlist(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let id = validate_id(request)?;
+    let Some(playlist) = Playlist::find(UuidKey::new(id.to_owned())).await? else {
+        return Err(SubsonicError::data_not_found(None).into());
+    };
+    user.authorize(PlaylistPolicy::delete, &playlist).await?;
+
+    playlist_service::delete_playlist(playlist).await?;
+
+    Ok(response::ok(&request.format(), json!({})))
+}
+
+/// `Arr::wrap($request->input($name))` as JSON values, as the accessibility rule reads them: a
+/// scalar wraps alone, a list of texts and nulls stays, and a JSON body's flat list of scalars
+/// keeps its types (`id IN (1, true)` matches nothing and fails the count). Anything nested fails
+/// reading the ids out (PHP's `Array to string conversion`, a 500).
+fn wrapped_input(request: &SubsonicRequest, name: &str) -> laravel::Result<Vec<Value>> {
+    match request.input(name) {
+        None | Some(Input::Null) => Ok(vec![]),
+        Some(Input::Text(text)) => Ok(vec![json!(text)]),
+        Some(Input::List(items)) => Ok(items
+            .iter()
+            .map(|item| item.as_deref().map_or(Value::Null, |text| json!(text)))
+            .collect()),
+        // A JSON body's object is PHP's associative array: its values are the list items, so a
+        // nested value fails the same way a nested item does.
+        Some(Input::Object(fields)) => fields
+            .iter()
+            .map(|(_, item)| match item {
+                Input::Text(text) => Ok(json!(text)),
+                Input::Null => Ok(Value::Null),
+                Input::Number(number) => Ok(json!(number)),
+                Input::Bool(flag) => Ok(json!(flag)),
+                Input::List(_) | Input::Items(_) | Input::Object(_) | Input::Other => {
+                    Err(laravel::Error::msg("Array to string conversion"))
+                }
+            })
+            .collect(),
+        Some(Input::Items(items)) => items
+            .iter()
+            .map(|item| match item {
+                Input::Text(text) => Ok(json!(text)),
+                Input::Null => Ok(Value::Null),
+                Input::Number(number) => Ok(json!(number)),
+                Input::Bool(flag) => Ok(json!(flag)),
+                Input::List(_) | Input::Items(_) | Input::Object(_) | Input::Other => {
+                    Err(laravel::Error::msg("Array to string conversion"))
+                }
+            })
+            .collect(),
+        Some(Input::Number(number)) => Ok(vec![json!(number)]),
+        Some(Input::Bool(flag)) => Ok(vec![json!(flag)]),
+        Some(Input::Other) => Err(laravel::Error::msg("Array to string conversion")),
+    }
+}
+
+/// The wrapped texts of a parameter whose items must be strings (`songIdToAdd`): a `null` item
+/// fails the rule, and so does anything that isn't a scalar.
+fn text_items(request: &SubsonicRequest, name: &str) -> laravel::Result<Vec<String>> {
+    match request.input(name) {
+        None | Some(Input::Null) => Ok(vec![]),
+        Some(Input::Text(text)) => Ok(vec![text.clone()]),
+        Some(Input::List(items)) => items
+            .iter()
+            .map(|item| {
+                item.clone()
+                    .ok_or_else(|| SubsonicError::required_parameter_missing(None).into())
+            })
+            .collect(),
+        // The `string` rule fails a JSON number or boolean item as it fails a `null` one.
+        Some(Input::Items(items)) => items
+            .iter()
+            .map(|item| match item {
+                Input::Text(text) => Ok(text.clone()),
+                _ => Err(SubsonicError::required_parameter_missing(None).into()),
+            })
+            .collect(),
+        Some(_) => Err(SubsonicError::required_parameter_missing(None).into()),
+    }
+}
+
+/// The wrapped whole numbers of `songIndexToRemove`, each `numeric`, `integer` and at least 0,
+/// then PHP's `intval`.
+fn index_items(request: &SubsonicRequest, name: &str) -> laravel::Result<Vec<usize>> {
+    let index = |value: &Input| -> laravel::Result<usize> {
+        let valid = match value {
+            Input::Text(text) => {
+                is_numeric(text) && is_int_text(text) && text.trim().parse::<i64>().is_ok_and(|value| value >= 0)
+            }
+            Input::Number(number) => number.as_i64().is_some_and(|value| value >= 0),
+            _ => false,
+        };
+        let number = match value {
+            Input::Text(text) => php::intval(text),
+            Input::Number(number) => number.as_i64().unwrap_or_default(),
+            _ => 0,
+        };
+        if !valid {
+            return Err(SubsonicError::required_parameter_missing(None).into());
+        }
+        usize::try_from(number).map_err(|_| SubsonicError::required_parameter_missing(None).into())
+    };
+
+    match request.input(name) {
+        None | Some(Input::Null) => Ok(vec![]),
+        Some(Input::Text(text)) => Ok(vec![index(&Input::Text(text.clone()))?]),
+        Some(Input::Number(number)) => Ok(vec![index(&Input::Number(number.clone()))?]),
+        Some(Input::List(items)) => items
+            .iter()
+            .map(|item| index(&item.clone().map_or(Input::Null, Input::Text)))
+            .collect(),
+        Some(Input::Items(items)) => items.iter().map(index).collect(),
+        Some(_) => Err(SubsonicError::required_parameter_missing(None).into()),
+    }
+}
+
+/// A nullable text parameter (`name`, `comment`): `None` when absent or `null`, the rule's
+/// failure for anything that isn't a scalar.
+fn optional_text<'a>(request: &'a SubsonicRequest, name: &str) -> laravel::Result<Option<&'a str>> {
+    match request.input(name) {
+        None | Some(Input::Null) => Ok(None),
+        Some(Input::Text(text)) => Ok(Some(text)),
+        Some(_) => Err(SubsonicError::required_parameter_missing(None).into()),
+    }
+}
+
 async fn viewer(user: &User) -> laravel::Result<Viewer> {
     Viewer::new(user, license::edition().await?).await
 }
-
 /// The albums with their artist, which `AlbumResource` reads for `isCompilation`.
 async fn albums_with_artists(rows: Vec<InUserContext<Album>>) -> laravel::Result<Vec<InUserContext<Album>>> {
     let (mut albums, rows): (Vec<Album>, Vec<InUserContext<()>>) = rows.into_iter().map(|row| row.take_model()).unzip();
@@ -1154,6 +1496,7 @@ pub async fn get_newest_podcasts(request: &SubsonicRequest, user: &User) -> lara
             .unwrap_or_else(|| number.as_f64().unwrap_or_default() as i64),
         Some(Input::Bool(value)) => i64::from(*value),
         Some(Input::List(items)) => i64::from(!items.is_empty()),
+        Some(Input::Items(items)) => i64::from(!items.is_empty()),
         Some(Input::Object(_) | Input::Other) => 1,
     };
     let Ok(count) = u64::try_from(count) else {
@@ -1383,7 +1726,7 @@ fn filter_validate_boolean(input: &Input) -> bool {
         Input::Text(text) => matches!(php::trim(text).to_lowercase().as_str(), "1" | "true" | "on" | "yes"),
         Input::Number(number) => number.as_f64() == Some(1.0),
         Input::Bool(value) => *value,
-        Input::Null | Input::List(_) | Input::Object(_) | Input::Other => false,
+        Input::Null | Input::List(_) | Input::Items(_) | Input::Object(_) | Input::Other => false,
     }
 }
 
@@ -1444,6 +1787,15 @@ fn scrobble_ids(request: &SubsonicRequest) -> laravel::Result<Vec<String>> {
         Some(Input::Number(_) | Input::Bool(true) | Input::Other) => return Err(missing().into()),
         Some(Input::Bool(false) | Input::Null) => Vec::new(),
         Some(Input::List(items)) => items.clone(),
+        // A JSON body's flat list of scalars fails like the object's values do: a number or
+        // boolean item fails `id.*` string, and a `null` item is PHP's missing one.
+        Some(Input::Items(items)) => items
+            .iter()
+            .map(|item| match item {
+                Input::Text(text) => Some(text.clone()),
+                _ => None,
+            })
+            .collect(),
         Some(Input::Object(fields)) => fields
             .iter()
             .map(|(_, value)| match value {
@@ -1580,6 +1932,20 @@ fn save_play_queue_input(request: &SubsonicRequest) -> laravel::Result<(Value, O
                 return Err(missing().into());
             }
             Value::Array(items.iter().flatten().map(|item| json!(item)).collect())
+        }
+        // A JSON body's flat list of scalars: any item that isn't a string fails `id.*` string.
+        Some(Input::Items(items)) => {
+            let texts: Vec<_> = items
+                .iter()
+                .filter_map(|item| match item {
+                    Input::Text(text) => Some(json!(text)),
+                    _ => None,
+                })
+                .collect();
+            if texts.len() != items.len() {
+                return Err(missing().into());
+            }
+            Value::Array(texts)
         }
         Some(Input::Object(fields)) => {
             let mut object = Map::new();

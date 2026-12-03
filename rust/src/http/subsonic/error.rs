@@ -64,6 +64,12 @@ pub fn subsonic_error_for(error: &laravel::Error) -> Option<SubsonicError> {
     if error.is::<InvalidInput>() {
         return Some(SubsonicError::required_parameter_missing(None));
     }
+    // `OperationNotApplicableForSmartPlaylistException`, a `SubsonicThrowable`.
+    if error.is::<crate::services::playlist_service::OperationNotApplicableForSmartPlaylist>() {
+        return Some(SubsonicError::generic(Some(
+            "Operation is not applicable to smart playlists.",
+        )));
+    }
 
     match error.status().as_u16() {
         403 => Some(SubsonicError::new(

@@ -8,7 +8,7 @@ use laravel::time::civil::DateTime;
 use serde_json::{Map, Value, json};
 
 use crate::helpers::php;
-use crate::models::{Album, Artist, Song};
+use crate::models::{Album, Artist, Playlist, Song};
 use crate::queries::InUserContext;
 use crate::values::GenreSummary;
 
@@ -139,6 +139,30 @@ fn extension(path: &str) -> Option<&str> {
     let name = trimmed.rsplit('/').next().unwrap_or(trimmed);
 
     name.rfind('.').map(|dot| &name[dot + 1..])
+}
+
+/// `PlaylistResource`, with the playlist's song count and total length (`playables_count` and
+/// `playables_sum_length`, 0 when PHP didn't load them) and its owner's email.
+pub fn playlist(playlist: &Playlist, owner_email: &str, song_count: i64, length: f64) -> Map<String, Value> {
+    #[allow(clippy::cast_possible_truncation, reason = "PHP's (int) round(..)")]
+    let duration = length.round() as i64;
+
+    object(json!({
+        "id": playlist.id,
+        "name": playlist.name,
+        "comment": playlist.description,
+        "owner": owner_email,
+        "public": false,
+        "songCount": song_count,
+        "duration": duration,
+        "created": iso8601(playlist.created),
+        "changed": iso8601(playlist.updated),
+        "coverArt": if playlist.cover.as_deref().is_some_and(php::truthy) {
+            json!(playlist.id)
+        } else {
+            Value::Null
+        },
+    }))
 }
 
 /// `DirectoryResource::forArtist`.
