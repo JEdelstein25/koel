@@ -30,6 +30,16 @@ if [[ -n "$small_orb" ]] && ! grep -q '^jobs = 1$' "$cargo_config" 2>/dev/null; 
   printf '[build]\njobs = 1\n' >"$cargo_config"
 fi
 
+# Room to compile: the tests/it binary has outgrown the 3 GiB cap (it and its linker need about 3.4 GB with the
+# new test files), so a build gets killed for lack of memory before its swap helps. Give the cap 768 MB more; with
+# the 4 GB swapfile the compiler's peak pages out to disk instead, and the orb services keep their working sets.
+# A set-property survives until the orb restarts, so resume reapplies it every time.
+workload_cap=$(systemctl show amp-workload.slice -p MemoryMax --value 2>/dev/null || true)
+if [[ -n "$small_orb" && "$workload_cap" =~ ^[0-9]+$ ]] && ((workload_cap < 3758096384)); then
+  sudo systemctl set-property amp-workload.slice MemoryMax=3758096384 2>/dev/null \
+    || echo "resume: could not raise the workload memory cap" >&2
+fi
+
 # A 4 GB swapfile, so idle memory (orb services, databases, servers and browsers a thread left running) is paged
 # out while the compiler needs it, instead of the build thrashing or being killed. Without zswap: zswap keeps
 # swapped pages compressed in RAM, charged to the 3 GiB cap, and this kernel (6.1) moves them to disk only when

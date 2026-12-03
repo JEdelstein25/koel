@@ -97,6 +97,25 @@ def accessible(path: str = "", hidden: bool = False):
     return check
 
 
+# The overview's keys that hold songs (episodes included).
+OVERVIEW_SONG_KEYS = ["most_played_songs", "recently_played_songs", "least_played_songs", "random_songs",
+                      "similar_songs", "recently_added_songs", "recently_added_episodes"]
+
+
+def overview_access():
+    """Every song in every song list of the overview obeys the access rules on both sides."""
+    def check(a: Response, b: Response) -> list[str]:
+        problems = []
+        for side, res in (("A", a), ("B", b)):
+            body = res.json()
+            for key in OVERVIEW_SONG_KEYS:
+                items = body.get(key) or []
+                problems += [f"{side} {key}: {problem}" for problem in access_problems(res, items, side)]
+                problems += [f"{side} {key}: hidden song {i['id']}" for i in items if i.get("hidden") is True]
+        return problems
+    return check
+
+
 def fold(text: str) -> str:
     """Case- and accent-insensitive form, used only to accept B's extra items (MariaDB's collation matches
     accents loosely)."""
@@ -762,8 +781,15 @@ CASES = [
                      json={"key": "theme", "value": "{{theme.admin}}"})],
          name="data/with a custom theme"),
     Case("/api/data", method="POST", name="data/post (PHP's 405)", env=NO_DEBUG),
-    Case("/api/overview", compare="shape", name="overview"),  # its random_* lists change on every call
-    Case("/api/overview", compare="shape", auth="alice", name="overview/as alice"),
+    # The overview's random_* lists change on every call, so compare by shape and check access.
+    *[Case("/api/overview", compare="shape", auth=auth, check=overview_access(), name=f"overview/as {name}")
+      for auth, name in [("admin", "admin"), ("alice", "alice"), ("bob", "bob"), ("carol", "carol"),
+                         ("gina", "gina")]],
+    Case("/api/overview", compare="shape", check=overview_access(), env={"PODCASTS_ENABLED": "false",
+         "RADIO_ENABLED": "false"}, name="overview/podcasts and radio off"),
+    Case("/api/overview", compare="shape", auth="alice", check=overview_access(),
+         env={"PODCASTS_ENABLED": "false", "RADIO_ENABLED": "false"}, name="overview/off as alice"),
+    Case("/api/overview", method="POST", name="overview/post (PHP's 405)"),
     # Rust serves it (#217), so --strict leaves out the headers only the frameworks differ in.
     *[Case("/api/me/library-statistics", auth=auth, ignore_headers=RUST_FRAMEWORK_HEADERS, name=name)
       for auth, name in [("admin", "library statistics"), ("alice", "library statistics/as alice"),

@@ -28,6 +28,7 @@ pub mod listenbrainz;
 pub mod listening_statistics;
 pub mod media_browser;
 pub mod object_storage;
+pub mod overview;
 pub mod passkeys;
 pub mod play;
 pub mod playlist_collaboration;
