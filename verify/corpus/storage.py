@@ -160,3 +160,132 @@ CASES = [
     lambda_case("other methods/get", "GET", headers=JSON, rows=None),
     lambda_case("other methods/put", "PUT", json={}, headers=JSON),
 ]
+
+# ---------------------------------------------------------------------------------------------- POST api/upload
+# Section #4's upload route (#115), which Rust serves: the multipart upload is validated (422), then the `upload`
+# policy (403: Community needs the manage-songs permission, Plus refuses guests), then stored in the uploader's
+# `__KOEL_UPLOADS_$<id>__` folder under the media path and scanned. Each write diffs the song, album, artist and
+# folder rows it makes and their audits. The files come from rust/tests/fixtures/audio, none of which the seed
+# scanned, so no upload is a duplicate. Every case runs without debug mode, which adds PHP's trace to errors.
+UPLOAD_ROWS = {
+    "songs": ["id", "album_id", "artist_id", "mtime", "folder_id"],
+    "albums": ["id", "artist_id", "cover", "small_cover"],
+    "artists": ["id"],
+    "folders": ["id", "parent_id"],
+    # The values are compared, with generated IDs and the file's mtime scrubbed.
+    "audits": ["auditable_id", "url", "user_agent", "ip_address"],
+}
+UPLOAD_IGNORE = ["song.id", "song.album_id", "song.artist_id", "song.album_artist_id", "song.created_at",
+                 "album.id", "album.artist_id", "album.created_at"]
+FIXTURES = "rust/tests/fixtures/audio"
+# In audits' JSON: the stored file's mtime.
+UPLOAD_SCRUB = [r'\\"mtime\\":\d+',
+                # Known difference: a cover stored on an album the same upload created. PHP's album model then
+                # lacks the attributes the create didn't set, so its audit lists the cover as changed from null
+                # and small_cover (which AlbumObserver::updating sets) from null to null; Rust's model holds the
+                # row's defaults, so its audit lists the cover changed from "" and no small_cover, as PHP does
+                # for an album it loaded. (The new cover's name is random on each side anyway.)
+                r'\\"cover\\":(null|\\"\\")(,\\"small_cover\\":null)?(?=\})',
+                r'\\"cover\\":\\"(<scrubbed>|[0-9a-f]{40})\.avif\\"(,\\"small_cover\\":null)?']
+
+
+def multipart_body(field: str, name: str, data: bytes) -> tuple[bytes, dict[str, str]]:
+    """A multipart body with one file under a name of the case's choosing."""
+    boundary = "parity-upload-" + hashlib.sha1(name.encode() + data).hexdigest()
+    body = (f'--{boundary}\r\nContent-Disposition: form-data; name="{field}"; filename="{name}"\r\n'
+            f"Content-Type: application/octet-stream\r\n\r\n").encode() + data + f"\r\n--{boundary}--\r\n".encode()
+    return body, {"Content-Type": f"multipart/form-data; boundary={boundary}", **JSON}
+
+
+def upload(name: str, path: str | None = None, *, rows=True, env=None, **kwargs) -> Case:
+    kwargs.setdefault("headers", JSON)
+    if path is not None:
+        kwargs.setdefault("files", {"file": path})
+    if rows:
+        kwargs.setdefault("rows", UPLOAD_ROWS)
+        kwargs.setdefault("images", True)
+    kwargs.setdefault("write", True)
+    kwargs.setdefault("method", "POST")
+    kwargs.setdefault("scrub", GENERATED + UPLOAD_SCRUB)
+    return Case("/api/upload", name=f"upload/{name}", env={**NO_DEBUG, **(env or {})}, ignore=UPLOAD_IGNORE,
+                ignore_headers=RUST_FRAMEWORK_HEADERS, **kwargs)
+
+
+def upload_named(name: str, file_name: str, data: bytes, **kwargs) -> Case:
+    body, headers = multipart_body("file", file_name, data)
+    return upload(name, body=body, headers=headers, **kwargs)
+
+
+FLAC_WITHOUT_AUDIO = b"fLaC" + bytes(100)
+# The orb's storage test servers (AGENTS.md).
+S3_ENV = {"AWS_ACCESS_KEY_ID": "koel", "AWS_SECRET_ACCESS_KEY": "koel-secret", "AWS_REGION": "us-east-1",
+          "AWS_BUCKET": "koel", "AWS_ENDPOINT": "http://127.0.0.1:9000", "AWS_USE_PATH_STYLE_ENDPOINT": "true"}
+SFTP_ENV = {"SFTP_HOST": "127.0.0.2", "SFTP_USERNAME": "koel", "SFTP_PASSWORD": "koel-sftp", "SFTP_ROOT": "/"}
+WEBDAV_ENV = {"WEBDAV_BASE_URL": "http://127.0.0.1:8300", "WEBDAV_USERNAME": "koel", "WEBDAV_PASSWORD": "koel-webdav"}
+# A storage key's ULID, in the song's path and its path hash.
+STORAGE_KEY = [r"__[0-9A-Za-z]{26}__", r'"path_hash": "[0-9a-f]{32}"', r'\\"path_hash\\":\\"[0-9a-f]{32}']
+
+CASES += [
+    # UploadTest and KoelPlus/UploadTest.
+    upload("mp3", "verify/fixtures/upload.mp3"),
+    *[upload(f"format/{p.name}", f"{FIXTURES}/formats/{p.name}")
+      for p in sorted((REPO / FIXTURES / "formats").iterdir())],
+    *[upload(f"mp3/{p.name}", f"{FIXTURES}/mp3/{p.name}")
+      for p in sorted((REPO / FIXTURES / "mp3").iterdir())
+      if p.name in ("embedded-cover.mp3", "html-entities.mp3", "id3v24.mp3", "musicbrainz.mp3", "sort-tags.mp3",
+                    "non-utf8-gb18030.mp3", "compilation-1.mp3")],
+    upload("lyrics", f"{FIXTURES}/lyrics/uslt.mp3"),
+    upload_named("untagged, named after the file", "Untagged Song.mp3",
+                 (REPO / f"{FIXTURES}/mp3/untagged-sort.mp3").read_bytes()),
+    upload_named("non-ascii file name", "Sigur Rós – Hoppípolla.mp3", (REPO / f"{FIXTURES}/mp3/id3v23.mp3").read_bytes()),
+    upload_named("a name with a directory", "../../evil/song.mp3", (REPO / f"{FIXTURES}/mp3/id3v23.mp3").read_bytes()),
+    # A second file under a name the folder has: stored behind a random 6-character hash.
+    upload_named("clashing name", "Song.mp3", (REPO / f"{FIXTURES}/mp3/id3v24.mp3").read_bytes(),
+                 steps=[upload_named("step", "Song.mp3", (REPO / f"{FIXTURES}/mp3/id3v23.mp3").read_bytes(),
+                                     rows=False, expect=200)],
+                 scrub=GENERATED + UPLOAD_SCRUB + [r"\b[0-9a-f]{6}_Song\.mp3", r'"path_hash": "[0-9a-f]{32}"',
+                                                     r'\\"path_hash\\":\\"[0-9a-f]{32}']),
+    upload("as alice in Plus", "verify/fixtures/upload.mp3", auth="alice", plus=True),
+    upload("as bob", "verify/fixtures/upload.mp3", auth="bob"),
+    upload("as alice in Community", "verify/fixtures/upload.mp3", auth="alice", plus=False),
+    upload("as gina in Plus", "verify/fixtures/upload.mp3", auth="gina", plus=True),
+    upload("as carol", "verify/fixtures/upload.mp3", auth="carol"),
+    upload("guest", "verify/fixtures/upload.mp3", auth=None),
+    upload("guest as a browser", "verify/fixtures/upload.mp3", auth=None, headers={}),
+    upload("uploads made public", "verify/fixtures/upload.mp3",
+           sql=["UPDATE users SET preferences = '{\"make_uploads_public\":true}' WHERE id = {{user.admin}}"]),
+
+    # UploadSongRequest: `required`, then `file` and SupportedAudioFile, whose getRealPath() call on anything
+    # but a file is PHP's 500.
+    upload("not audio", "README.md"),
+    upload("text named mp3", f"{FIXTURES}/broken/not-audio.flac"),
+    upload("empty file", f"{FIXTURES}/broken/empty.mp3"),
+    upload("missing file", json={}),
+    upload("missing file, as a form", form={"other": "x"}),
+    upload("file null", json={"file": None}),
+    upload("file blank", json={"file": "  "}),
+    upload("file empty list", json={"file": []}),
+    upload("file empty object", json={"file": {}}),
+    upload("file text", json={"file": "song.mp3"}),
+    upload("file text, as a form", form={"file": "song.mp3"}),
+    upload("file number", json={"file": 1}),
+    upload("file false", json={"file": False}),
+    upload("file list", json={"file": ["a"]}),
+    upload("validation before the policy", "README.md", auth="alice", plus=False),
+    # Stored, then the scanner finds no audio: the upload is undone and the reason answered with 400. Its text is
+    # the tag reader's (getID3's in PHP, lofty's in Rust), so only the status and rows are compared.
+    upload_named("no audio inside", "broken.flac", FLAC_WITHOUT_AUDIO, compare="status"),
+    # No media path: MediaPathNotSetException's empty message, with 403.
+    upload("media path not set", "verify/fixtures/upload.mp3",
+           sql=["UPDATE settings SET value = '\"\"' WHERE value LIKE '%media\"'"]),
+    # Other drivers (Plus only: Community's assertSupported is KoelPlusRequiredException, a 500). The file goes to
+    # the orb's versitygw, SFTP and WebDAV servers under `<public id>__<ULID>__<name>`, and the temporary copy the
+    # scan read is deleted; the song's path names that key.
+    *[upload(f"{driver}/{edition}", "verify/fixtures/upload.mp3", plus=edition == "plus",
+             env={"STORAGE_DRIVER": driver, **driver_env}, scrub=GENERATED + UPLOAD_SCRUB + STORAGE_KEY)
+      for driver, driver_env in [("s3", S3_ENV), ("sftp", SFTP_ENV), ("webdav", WEBDAV_ENV)]
+      for edition in ["plus", "community"]],
+    # Methods PHP doesn't route here: its 405.
+    upload("other methods/get", method="GET", rows=False, write=False),
+    upload("other methods/put", method="PUT", json={}),
+]

@@ -283,13 +283,22 @@ impl SongService {
         if album.year.is_none_or(|year| year == 0)
             && let Some(year) = song.year.filter(|year| *year != 0)
         {
-            update!(Album::query().filter(
+            let updated = update!(Album::query().filter(
                 Album::id.eq(album.id.clone()) & (Album::year.is_null() | Album::year.eq(0))
             ) {
                 year: Some(year),
                 updated: Some(crate::models::now()),
             })
             .await?;
+            // `$album->update(['year' => ..])` is audited.
+            if updated > 0 {
+                crate::models::writes::audit_update(
+                    &album,
+                    vec![("year", serde_json::json!(album.year))],
+                    vec![("year", serde_json::json!(year))],
+                )
+                .await?;
+            }
             album = Album::find_or_fail(album.id.clone()).await?;
             self.refresh_album(&album_name, &album);
         }
@@ -333,11 +342,7 @@ impl SongService {
         let mut song = self.create_or_update_song_from_scan(&info, &config).await?;
 
         if song.path != storage_location || song.storage != storage {
-            update!(song {
-                path: storage_location.to_owned(),
-                storage: storage,
-            })
-            .await?;
+            point_song_at(&mut song, storage_location, storage).await?;
         }
 
         crate::media::scanning::file_handler::transcode_and_analyze_song(&song, local_file_path).await;
@@ -849,4 +854,42 @@ pub async fn mark_songs_as_private(songs: &[Song]) -> laravel::Result<Vec<String
     library_summary_service::mark_library_changed().await?;
 
     Ok(applicable)
+}
+
+/// `$song->update(['path' => .., 'storage' => ..])` and its audit, which lists what PHP's save finds
+/// dirty in PHP's order: the path and the `path_hash` SongObserver derives from it when the path
+/// changes, then the storage unless the row already holds it (a song the scan just created holds
+/// NULL, which PHP's model doesn't count as its storage).
+async fn point_song_at(song: &mut Song, location: &str, storage: SongStorageType) -> laravel::Result<()> {
+    let stored_storage = laravel::db::query!("SELECT storage FROM songs WHERE id = {song.id}")
+        .scalar::<Option<String>>()
+        .await?
+        .flatten();
+    let path_hash = crate::helpers::simple_hash(Some(location));
+
+    update!(Song::query().filter(Song::id.eq(song.id.clone())) {
+        path: location.to_owned(),
+        path_hash: Some(path_hash.clone()),
+        storage: storage,
+        updated: Some(crate::models::now()),
+    })
+    .await?;
+
+    let (mut old, mut new) = (Vec::new(), Vec::new());
+    if song.path != location {
+        old.push(("path", serde_json::json!(song.path)));
+        new.push(("path", serde_json::json!(location)));
+        old.push(("path_hash", serde_json::json!(song.path_hash)));
+        new.push(("path_hash", serde_json::json!(path_hash)));
+    }
+    if stored_storage.as_deref() != Some(storage.value()) {
+        old.push(("storage", serde_json::json!(stored_storage)));
+        new.push(("storage", serde_json::json!(storage.value())));
+    }
+
+    song.path = location.to_owned();
+    song.path_hash = Some(path_hash);
+    song.storage = storage;
+
+    crate::models::writes::audit_update(&*song, old, new).await
 }

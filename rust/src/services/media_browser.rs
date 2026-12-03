@@ -170,14 +170,26 @@ impl MediaBrowser {
 
         if let Some(folder) = folder {
             // PHP's save also writes `storage`, which its cast turns from NULL into '' once read,
-            // as the check above reads it.
+            // as the check above reads it. Its audit lists `storage` only when that changed it.
+            let stored_storage = laravel::db::query!("SELECT storage FROM songs WHERE id = {song.id}")
+                .scalar::<Option<String>>()
+                .await?
+                .flatten();
             update!(Song::query().filter(Song::id.eq(song.id.clone())) {
                 folder_id: Some(folder.id.clone()),
                 storage: song.storage,
                 updated: Some(now()),
             })
             .await?;
+
+            let mut old = vec![("folder_id", serde_json::Value::Null)];
+            let mut new = vec![("folder_id", serde_json::json!(folder.id.as_str()))];
+            if stored_storage.is_none() {
+                old.push(("storage", serde_json::Value::Null));
+                new.push(("storage", serde_json::json!(song.storage.value())));
+            }
             song.folder_id = Some(folder.id);
+            crate::models::writes::audit_update(&*song, old, new).await?;
         }
 
         Ok(())

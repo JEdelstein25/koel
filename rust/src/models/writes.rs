@@ -70,10 +70,20 @@ pub enum Write<'a, M> {
 
 impl Written for Album {
     const AUDITED: bool = true;
+
+    /// `Album::getOrCreate`'s `firstOrCreate` sets these, then the ULID.
+    fn created_attributes(&self) -> Option<&'static [&'static str]> {
+        Some(&["artist_id", "artist_name", "user_id", "name", "id"])
+    }
 }
 
 impl Written for Artist {
     const AUDITED: bool = true;
+
+    /// `Artist::getOrCreate` creates it with these, then the ULID.
+    fn created_attributes(&self) -> Option<&'static [&'static str]> {
+        Some(&["user_id", "name", "id"])
+    }
 }
 
 impl Written for Song {
@@ -368,6 +378,21 @@ impl AuditedRequest {
     }
 }
 
+/// Audits an update written with a query rather than the model's own update, as PHP audits the
+/// `save()` it stands for: `old` and `new` are the dirty attributes PHP's audit lists, in the order
+/// it lists them.
+///
+/// # Errors
+///
+/// Fails when the audit can't be written.
+pub async fn audit_update<M: Written>(
+    model: &M,
+    old: Vec<(&str, serde_json::Value)>,
+    new: Vec<(&str, serde_json::Value)>,
+) -> laravel::Result<()> {
+    write_audit(model, "updated", old, new).await
+}
+
 /// Adds the audit row PHP's `Auditor` writes for `event`.
 async fn audit<M: Written>(
     model: &M,
@@ -375,12 +400,9 @@ async fn audit<M: Written>(
     mut old: Vec<(&str, serde_json::Value)>,
     mut new: Vec<(&str, serde_json::Value)>,
 ) -> laravel::Result<()> {
-    if !M::AUDITED || !laravel::config().section::<Koel>().auditing_enabled {
+    if !audited::<M>() {
         return Ok(());
     }
-    let Ok(request) = REQUEST.try_with(Clone::clone) else {
-        return Ok(());
-    };
     // A created audit lists the attributes in the order the create set them (`CREATED_ORDER`); the
     // others in the order of the loaded row's columns.
     if event != "created" {
@@ -388,6 +410,29 @@ async fn audit<M: Written>(
         old.sort_by_key(|(column, _)| position(&order, column));
         new.sort_by_key(|(column, _)| position(&order, column));
     }
+
+    write_audit(model, event, old, new).await
+}
+
+/// Whether a write of `M` is audited now: PHP audits the model, auditing is on, and the write is part
+/// of a request.
+fn audited<M: Written>() -> bool {
+    M::AUDITED && laravel::config().section::<Koel>().auditing_enabled && REQUEST.try_with(|_| ()).is_ok()
+}
+
+/// Adds the audit row with the attributes in the order given.
+async fn write_audit<M: Written>(
+    model: &M,
+    event: &str,
+    old: Vec<(&str, serde_json::Value)>,
+    new: Vec<(&str, serde_json::Value)>,
+) -> laravel::Result<()> {
+    if !audited::<M>() {
+        return Ok(());
+    }
+    let Ok(request) = REQUEST.try_with(Clone::clone) else {
+        return Ok(());
+    };
 
     // koel's token guard puts the user's ID in the context when it finds the user, as PHP's
     // user resolver finds them through the `web` and `api` guards.

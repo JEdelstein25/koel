@@ -4,3 +4,4 @@ pub mod analysis;
 pub mod image;
 pub mod scanning;
 pub mod storage;
+pub mod upload;

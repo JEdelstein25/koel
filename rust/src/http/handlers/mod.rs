@@ -49,6 +49,7 @@ pub mod subsonic;
 pub mod subsonic_api_key;
 pub mod themes;
 pub mod two_factor;
+pub mod upload;
 pub mod users;
 pub mod youtube;
 

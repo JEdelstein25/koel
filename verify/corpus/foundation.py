@@ -41,7 +41,9 @@ CASES = [
     # Rust streams it (#36).
     Case("/play/{{song.file.full}}", query={"t": "{{audio.admin}}"}, headers={"Range": "bytes=0-1"},
          compare="bytes", name="range request on a stream", ignore_headers=RUST_FRAMEWORK_HEADERS),
+    # Rust serves it (#115).
     Case("/api/upload", method="POST", files={"file": "verify/fixtures/upload.mp3"}, name="multipart upload",
+         ignore_headers=RUST_FRAMEWORK_HEADERS,
          ignore=["id", "**.id", "**.album_id", "**.artist_id", "**.created_at", "**.album_cover",
                  "**.album_artist_id"],
          rows={"songs": ["id", "album_id", "artist_id", "path", "path_hash", "mtime", "folder_id"]}),
@@ -271,7 +273,9 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               "GET demo/new-session", "GET api/demo/credits",
               # #96: radio stations.
               "GET api/radio/stations", "POST api/radio/stations", "PUT api/radio/stations/{station}",
-              "DELETE api/radio/stations/{station}"]:
+              "DELETE api/radio/stations/{station}",
+              # #115: uploads.
+              "POST api/upload"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 for route in ["GET /", "GET remote"]:
     OVERRIDES[route]["scrub"] = [BOOST_HEAD]

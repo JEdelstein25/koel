@@ -10,7 +10,7 @@ use crate::http::handlers::{
     invitations, lastfm, library_statistics, licenses, listenbrainz, listening_statistics, media_browser,
     object_storage, passkeys, playlist_collaboration, playlist_folders, playlist_songs, playlists, podcasts, profile,
     queue, radio_stations, ratings, scrobble, settings, song_urls, song_waveform, songs, subsonic_api_key, themes,
-    two_factor, users, youtube,
+    two_factor, upload, users, youtube,
 };
 use crate::http::middleware::{disabled_in_demo, embeds_enabled, embeds_throttle, requires_plus, strict_throttle};
 use crate::http::proxy::php_unless_song_uuid;
@@ -48,6 +48,10 @@ pub fn routes(route: &mut Router, config: &Config) {
         route.put("/settings/youtube", youtube::update_settings);
         route.post("/licenses/activate", licenses::activate);
         route.put("/settings/media-path", settings::update_media_path);
+        // PHP leaves the upload's size and time to php.ini and the web server, as the front door did.
+        route
+            .post("/upload", upload::store)
+            .middleware((disabled_in_demo(403, true), crate::http::proxy::limits()));
         route.get("/youtube/search/song/{song}", youtube::search);
         // Their other methods stay in PHP (`app::http::proxy`).
         route.get("/me", profile::show);
