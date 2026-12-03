@@ -265,9 +265,10 @@ mod tests {
             ))
         );
 
-        // An unclosed `[` becomes `_` in the key, as PHP reads it.
+        // `parse_str("id[a=b")` splits the pair at `=` first, then turns the unclosed `[` into
+        // `_`: PHP answers `["id_a" => "b"]`, checked with `php -r`.
         let unclosed = get("id[a=b");
-        assert_eq!(unclosed.string("id_a_b"), Some("b"));
+        assert_eq!(unclosed.string("id_a"), Some("b"));
     }
 
     #[test]
