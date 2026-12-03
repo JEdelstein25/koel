@@ -9,7 +9,7 @@ use app::enums::{Edition, SongStorageType};
 use app::media::scanning::directory_scanner::gather_files;
 use app::media::scanning::tags::FileScanner;
 use app::media::scanning::{IndividualFileHandler, ScanConfiguration, thread};
-use app::models::{Setting, Song, User};
+use app::models::{Audit, Setting, Song, User};
 use app::services::song_service::SongService;
 use app::services::token_manager;
 use laravel::storage;
@@ -128,6 +128,13 @@ async fn the_media_path_route_scans_every_fixture(app: Application) -> laravel::
         .assert_status(204);
 
     assert_eq!(Song::query().count().await?, readable as u64);
+    // The scan thread writes as part of the request, so each new song (morph `playable`) is audited.
+    let audited = Audit::query()
+        .filter(Audit::auditable_type.eq("playable"))
+        .filter(Audit::event.eq("created"))
+        .count()
+        .await?;
+    assert_eq!(audited, readable as u64);
 
     Ok(())
 }

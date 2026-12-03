@@ -304,6 +304,12 @@ impl AuditedRequest {
         }
     }
 
+    /// The request the current task's writes are audited for, if any, for work that continues
+    /// elsewhere (`scanning::thread::run`).
+    pub fn current() -> Option<Self> {
+        REQUEST.try_with(Clone::clone).ok()
+    }
+
     /// Runs `future` as part of this request, so its model writes are audited. Writes outside
     /// any request, such as in commands and queued jobs, aren't, as PHP's `audit.console` is
     /// `false`.
