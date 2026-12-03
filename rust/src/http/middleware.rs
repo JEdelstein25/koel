@@ -306,8 +306,9 @@ pub async fn requires_demo(request: Request, next: Next, code: u16, admin_overri
 /// `HandleDemoMode`'s callback: an admin passes when the route allows it; everyone else gets `code`.
 async fn demo_constraint(request: &Request, code: u16, admin_override: bool) -> laravel::Result<()> {
     if admin_override {
-        // PHP's `auth()->user()`, which is null where no guard knows the request.
-        let user = request.user::<crate::models::User>().await.ok().flatten();
+        // PHP's `auth()->user()`: the default `api` guard, Sanctum's, takes the bearer token on any
+        // route and whatever its abilities.
+        let user = auth::token_user(request, false).await?.map(|found| found.user);
         if let Some(user) = user
             && user.has_role(crate::models::Role::Admin).await?
         {

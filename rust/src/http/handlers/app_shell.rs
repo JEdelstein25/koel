@@ -36,13 +36,9 @@ pub enum IndexGlobal {
 
 /// `GET /` outside demo mode (`IndexController`, `#[DisabledInDemo]`): the app, with the token
 /// pair of the user a trusted reverse proxy signed in when Plus and proxy auth are on. In demo
-/// mode, PHP's demo controller answers (until Rust's demo task takes it).
+/// mode, `demo::index` answers instead.
 pub async fn index(request: Request) -> laravel::Result<Response> {
     let config = laravel::config();
-    if config.section::<Koel>().demo {
-        return Ok(crate::http::proxy::proxy(request.into_http()).await);
-    }
-
     // The proxy auth service doesn't check the edition itself, so Community never reaches it.
     let mut token = IndexGlobal::None;
     if license::is_plus().await?

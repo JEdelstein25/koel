@@ -200,6 +200,11 @@ CASES = [
     Case("/", auth=None, name="demo/index/after-flash", env=DEMO, write=True,
          steps=[Case("/demo/new-session", auth=None, expect=302), Case("/", auth=None, expect=200)]),
     Case("/demo/new-session", auth=None, name="demo/new-session/off", scrub=BOOST, env=NO_DEBUG),
+    # `#[RequiresDemo]` lets an admin through, so outside demo mode the admin's token still gets a demo user.
+    Case("/demo/new-session", auth="admin", name="demo/new-session/off/admin", env=NO_DEBUG, rows=USERS, write=True),
+    # A demo user made with a token goes into that user's organization (`getCurrentOrganization()`).
+    Case("/demo/new-session", auth="carol", name="demo/new-session/other-organization", env=DEMO, rows=USERS,
+         write=True),
     page("/remote", "demo/remote", env=DEMO),
     Case("/manifest.json", auth=None, name="demo/manifest", env=DEMO),
     Case("/api/demo/credits", name="demo/credits/demo-mode", env=DEMO),

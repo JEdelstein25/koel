@@ -5,11 +5,11 @@ use laravel::prelude::*;
 use crate::config::koel::Koel;
 use crate::http::auth::ApiToken;
 use crate::http::handlers::{
-    ai_settings, albums, artist_events, artists, auth, broadcasting, email_change, embed, equalizer_presets, favorites,
-    genres, hidden_songs, initial_data, interactions, invitations, lastfm, library_statistics, licenses, listenbrainz,
-    media_browser, object_storage, passkeys, playlist_collaboration, playlist_folders, playlist_songs, playlists,
-    profile, queue, ratings, scrobble, settings, song_urls, song_waveform, songs, subsonic_api_key, themes, two_factor,
-    users, youtube,
+    ai_settings, albums, artist_events, artists, auth, broadcasting, demo, email_change, embed, equalizer_presets,
+    favorites, genres, hidden_songs, initial_data, interactions, invitations, lastfm, library_statistics, licenses,
+    listenbrainz, media_browser, object_storage, passkeys, playlist_collaboration, playlist_folders, playlist_songs,
+    playlists, profile, queue, ratings, scrobble, settings, song_urls, song_waveform, songs, subsonic_api_key, themes,
+    two_factor, users, youtube,
 };
 use crate::http::middleware::{disabled_in_demo, embeds_enabled, embeds_throttle, requires_plus, strict_throttle};
 use crate::http::proxy::php_unless_song_uuid;
@@ -205,6 +205,8 @@ pub fn routes(route: &mut Router, config: &Config) {
     // methods go to PHP (`app::http::proxy`).
     route.post("/os/s3/song", object_storage::put);
     route.delete("/os/s3/song", object_storage::remove);
+
+    route.get("/demo/credits", demo::credits);
 
     // PHP's `{song}` routes match only UUIDs; PHP answers the rest, before authentication.
     route.middleware(php_unless_song_uuid).group(|route| {

@@ -79,6 +79,7 @@ impl User {
     pub const FIRST_ADMIN_NAME: &str = "Koel";
     pub const FIRST_ADMIN_EMAIL: &str = "admin@koel.dev";
     pub const FIRST_ADMIN_PASSWORD: &str = "KoelIsCool";
+    pub const DEMO_PASSWORD: &str = "demo";
     pub const DEMO_USER_DOMAIN: &str = "demo.koel.dev";
     pub const INVITATION_LIFETIME_DAYS: i64 = 7;
 

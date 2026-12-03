@@ -7,6 +7,7 @@ pub mod artist_events;
 pub mod artists;
 pub mod auth;
 pub mod broadcasting;
+pub mod demo;
 pub mod download;
 pub mod dropbox;
 pub mod email_change;

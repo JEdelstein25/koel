@@ -249,7 +249,9 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               # #160: equalizer presets.
               "POST api/me/equalizer-presets", "DELETE api/me/equalizer-presets/{id}",
               # #195: the pages that boot the Vue app and their manifests.
-              "GET /", "GET remote", "GET manifest.json", "GET manifest-remote.json"]:
+              "GET /", "GET remote", "GET manifest.json", "GET manifest-remote.json",
+              # #196: demo mode's own routes.
+              "GET demo/new-session", "GET api/demo/credits"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 for route in ["GET /", "GET remote"]:
     OVERRIDES[route]["scrub"] = [BOOST_HEAD]

@@ -103,6 +103,8 @@ const SERVED_BY_RUST: &[(&str, &[Method])] = &[
     ("/api/lastfm/session-key", &[Method::POST]),
     ("/api/lastfm/disconnect", &[Method::DELETE]),
     ("/", &[Method::GET]),
+    ("/demo/new-session", &[Method::GET]),
+    ("/api/demo/credits", &[Method::GET]),
     ("/remote", &[Method::GET]),
     ("/manifest.json", &[Method::GET]),
     ("/manifest-remote.json", &[Method::GET]),

@@ -7,8 +7,8 @@ use laravel::session::StartSession;
 use crate::config::integrations::ITunes;
 use crate::config::koel::Koel;
 use crate::http::auth::{ApiTokenOrQuery, AudioRequest};
-use crate::http::handlers::{app_shell, download, dropbox, embed, itunes, lastfm, play, sso};
-use crate::http::middleware::{add_request_context, embeds_throttle, requires_plus};
+use crate::http::handlers::{app_shell, demo, download, dropbox, embed, itunes, lastfm, play, sso};
+use crate::http::middleware::{add_request_context, embeds_throttle, requires_demo, requires_plus, strict_throttle};
 use crate::http::proxy::php_if_encoded_slash;
 
 /// The web routes Rust serves. Every other request goes to PHP through the front door
@@ -16,11 +16,27 @@ use crate::http::proxy::php_if_encoded_slash;
 ///
 /// These routes don't run Laravel Rust's `web` group: its session and CSRF cookies aren't PHP's,
 /// and would replace the session cookie PHP's pages use. Only the SSO routes start a session, for
-/// their OAuth state, in a cookie of Rust's own (`config::session`), so the browser keeps PHP's.
+/// their OAuth state, and the demo's routes, for its account, in a cookie of Rust's own
+/// (`config::session`), so the browser keeps PHP's.
 pub fn routes(route: &mut Router, config: &Config) {
     route.middleware(add_request_context).group(|route| {
         // The clean-URL fallback that renders the app for other paths stays PHP's for now.
-        route.get("/", app_shell::index);
+        if config.section::<Koel>().demo {
+            // The demo index reads the account the new session flashed, from Rust's own session.
+            route
+                .get("/", demo::index)
+                .middleware(EncryptCookies::default())
+                .middleware(StartSession);
+        } else {
+            route.get("/", app_shell::index);
+        }
+        // `#[RequiresDemo]` (an admin passes) after `throttle:10,1`, as PHP's priority orders them.
+        route
+            .get("/demo/new-session", demo::new_session)
+            .middleware(strict_throttle())
+            .middleware(requires_demo(403, true))
+            .middleware(EncryptCookies::default())
+            .middleware(StartSession);
         route.get("/remote", app_shell::remote);
         route.get("/manifest.json", app_shell::app_manifest);
         route.get("/manifest-remote.json", app_shell::remote_manifest);
