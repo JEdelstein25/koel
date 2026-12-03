@@ -34,6 +34,7 @@ pub mod playlist_collaboration;
 pub mod playlist_folders;
 pub mod playlist_songs;
 pub mod playlists;
+pub mod podcasts;
 pub mod profile;
 pub mod queue;
 pub mod radio_stations;

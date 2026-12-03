@@ -34,6 +34,9 @@ ITUNES_ENV = {"ITUNES_ENDPOINT": FEEDS}
 OFF = {"PODCASTS_ENABLED": "false", "RADIO_ENABLED": "false"}
 # Cases PHP answers with a 500 run as in production: its debug mode adds the exception and trace to the JSON.
 NO_DEBUG = {"APP_DEBUG": "false"}
+# Unsubscribing runs DeletePodcastIfNoSubscribers inline on both sides, as the legacy app's sync queue does.
+UNSUBSCRIBE = {**NO_DEBUG, "QUEUE_CONNECTION": "sync"}
+OFF_NO_DEBUG = {**OFF, **NO_DEBUG}
 AUDIO = {"t": "{{audio.admin}}"}
 # An episode koel streams is downloaded by each side, so its Last-Modified is the second of that download.
 DOWNLOADED = [h for h in BYTE_HEADERS if h != "last-modified"]
@@ -75,14 +78,27 @@ CASES = [
     Case("/api/podcasts", query={"favorites_only": "1"}, name="podcasts/favorites only"),
     Case("/api/podcasts", auth="alice", name="podcasts as alice"),
     Case("/api/podcasts", auth=None, name="podcasts as a guest"),
+    Case("/api/podcasts", query={"favorites_only": "yes"}, name="podcasts/favorites only as yes"),
+    Case("/api/podcasts?favorites_only[]=1", name="podcasts/favorites only as a list"),
     Case(PODCAST, name="podcast"),
-    Case(PODCAST, auth="alice", name="podcast as alice"),
-    Case(PODCAST, auth="carol", name="podcast as another organization"),
-    Case("/api/podcasts/{{podcast.unsubscribed}}", name="unsubscribed podcast"),
-    Case("/api/podcasts/00000000-0000-0000-0000-000000000000", name="unknown podcast"),
+    Case(PODCAST, auth="alice", name="podcast as alice", env=NO_DEBUG),
+    Case(PODCAST, auth="carol", name="podcast as another organization", env=NO_DEBUG),
+    # PHP's policy gives admins no pass: an admin who doesn't subscribe gets 403.
+    Case("/api/podcasts/{{podcast.unsubscribed}}", name="unsubscribed podcast", env=NO_DEBUG),
+    Case("/api/podcasts/00000000-0000-0000-0000-000000000000", name="unknown podcast", env=NO_DEBUG),
+    Case("/api/podcasts/not-a-uuid", name="unknown podcast/not a uuid", env=NO_DEBUG),
+    Case("/api/podcasts/00000000-0000-0000-0000-000000000000", headers={"Accept": "text/html"},
+         name="unknown podcast/as a browser", env=NO_DEBUG),
+    Case("/api/podcasts", method="PUT", name="podcasts/other methods/PUT", env=NO_DEBUG),
+    Case(PODCAST, method="DELETE", name="podcast/other methods/DELETE", env=NO_DEBUG),
+    Case(f"{PODCAST}/subscriptions", name="podcast/other methods/GET subscriptions", env=NO_DEBUG),
     Case(f"{PODCAST}/episodes", name="episodes", ignore=TIMES),
-    Case(f"{PODCAST}/episodes", auth="alice", name="episodes as alice", ignore=TIMES),
-    Case("/api/podcasts/{{podcast.unsubscribed}}/episodes", name="episodes of an unsubscribed podcast"),
+    Case(f"{PODCAST}/episodes", auth="alice", name="episodes as alice", ignore=TIMES, env=NO_DEBUG),
+    Case("/api/podcasts/{{podcast.unsubscribed}}/episodes", name="episodes of an unsubscribed podcast",
+         env=NO_DEBUG),
+    Case("/api/podcasts/00000000-0000-0000-0000-000000000000/episodes", name="episodes of an unknown podcast",
+         env=NO_DEBUG),
+    Case(f"{PODCAST}/episodes", auth=None, name="episodes as a guest"),
     # A refresh syncs the feed: episode 1 exists, 3 (behind a redirect) and 5 are new, 4's private enclosure is skipped.
     podcast_write(f"{PODCAST}/episodes", method="GET", query={"refresh": "1"}, name="episodes/refresh",
                   ignore=["**.id", "**.created_at", "**.updated_at"]),
@@ -92,9 +108,11 @@ CASES = [
     subscribe(f"{FEEDS}/cors/podcast-stale-pubdate.xml", "new feed with CORS"),
     subscribe(f"{FEEDS}/podcast-with-unsafe-enclosures.xml", "feed with unsafe enclosures"),
     subscribe(f"{FEEDS}/other.xml", "existing podcast"),
-    subscribe(f"{FEEDS}/parity.xml", "already subscribed"),
+    subscribe(f"{FEEDS}/parity.xml", "already subscribed", env=NO_DEBUG),
     subscribe(f"{FEEDS}/other.xml", "existing podcast as alice", auth="alice"),
-    subscribe(f"{FEEDS}/podcast.xml", "as a guest role", auth="gina"),
+    subscribe(f"{FEEDS}/podcast.xml", "as a guest role", auth="gina", env=NO_DEBUG),
+    # Validation runs before the policy.
+    subscribe("not a url", "as a guest role with an invalid url", auth="gina"),
     subscribe(f"{FEEDS}/podcast.xml", "as a guest", auth=None),
     subscribe(f"{FEEDS}/not-a-feed.html", "not a feed", env=NO_DEBUG),
     subscribe(f"{FEEDS}/missing.xml", "missing feed", env=NO_DEBUG),
@@ -104,6 +122,17 @@ CASES = [
     subscribe("ftp://example.com/feed.xml", "ftp"),
     subscribe("not a url", "invalid url"),
     podcast_write("/api/podcasts", json={}, name="subscribe/missing url"),
+    podcast_write("/api/podcasts", json={"url": "  "}, name="subscribe/blank url"),
+    podcast_write("/api/podcasts", json={"url": None}, name="subscribe/null url"),
+    podcast_write("/api/podcasts", json={"url": [f"{FEEDS}/podcast.xml"]}, name="subscribe/url as a list"),
+    podcast_write("/api/podcasts", json={"url": {"href": f"{FEEDS}/podcast.xml"}}, name="subscribe/url as an object"),
+    podcast_write("/api/podcasts", json={"url": 123}, name="subscribe/url as a number"),
+    podcast_write("/api/podcasts", json={"url": True}, name="subscribe/url as true"),
+    podcast_write("/api/podcasts", json={"url": []}, name="subscribe/url as an empty list"),
+    subscribe("http://", "url without a host"),
+    subscribe("gopher://example.com/feed.xml", "another protocol"),
+    podcast_write("/api/podcasts", form={"url": f"{FEEDS}/podcast.xml"}, name="subscribe/form body",
+                  ignore=NEW_PODCAST),
     subscribe("https://podcasts.apple.com/us/podcast/parity/id1000001", "apple podcasts link", env=ITUNES_ENV),
     subscribe("https://podcasts.apple.com/us/podcast/parity/id1000002", "apple podcasts link without a feed",
               env=ITUNES_ENV),
@@ -130,13 +159,16 @@ CASES = [
     # Unsubscribing. When the last subscriber leaves, PHP deletes the podcast and then answers 404: its
     # DeletePodcastIfNoSubscribers listener is registered twice (EventServiceProvider and event discovery), and the
     # second run, on the sync queue, cannot load the podcast the first one deleted.
-    podcast_write(f"{PODCAST}/subscriptions", method="DELETE", name="unsubscribe the last subscriber"),
+    podcast_write(f"{PODCAST}/subscriptions", method="DELETE", name="unsubscribe the last subscriber", env=UNSUBSCRIBE),
     podcast_write(f"{PODCAST}/subscriptions", method="DELETE", name="unsubscribe with another subscriber",
                   steps=[Case("/api/podcasts", method="POST", json={"url": f"{FEEDS}/parity.xml"}, auth="alice",
-                              expect=200)]),
-    podcast_write(f"{PODCAST}/subscriptions", method="DELETE", auth="alice", name="unsubscribe as alice"),
+                              expect=200)], env=UNSUBSCRIBE),
+    podcast_write(f"{PODCAST}/subscriptions", method="DELETE", auth="alice", name="unsubscribe as alice",
+                  env=UNSUBSCRIBE),
     podcast_write("/api/podcasts/{{podcast.unsubscribed}}/subscriptions", method="DELETE",
-                  name="unsubscribe when not subscribed"),
+                  name="unsubscribe when not subscribed", env=UNSUBSCRIBE),
+    podcast_write("/api/podcasts/00000000-0000-0000-0000-000000000000/subscriptions", method="DELETE",
+                  name="unsubscribe from an unknown podcast", env=UNSUBSCRIBE),
     podcast_write(f"{PODCAST}/subscriptions", method="DELETE", auth=None, name="unsubscribe as a guest"),
 
     # Playing an episode: koel redirects to a host that allows CORS, else downloads the file and streams it.
@@ -347,10 +379,16 @@ CASES = [
                 Case("/radio/stream/{{radio.admin_public}}", query=AUDIO, expect=200)]),
 
     # Podcasts and radio turned off
-    Case("/api/podcasts", env=OFF, name="disabled/podcasts"),
-    Case(f"{PODCAST}/episodes", env=OFF, name="disabled/episodes"),
-    Case("/api/podcasts", method="POST", json={"url": f"{FEEDS}/podcast.xml"}, env=OFF, rows=PODCAST_ROWS,
+    Case("/api/podcasts", env=OFF_NO_DEBUG, name="disabled/podcasts"),
+    Case(f"{PODCAST}/episodes", env=OFF_NO_DEBUG, name="disabled/episodes"),
+    Case("/api/podcasts", method="POST", json={"url": f"{FEEDS}/podcast.xml"}, env=OFF_NO_DEBUG, rows=PODCAST_ROWS,
          name="disabled/subscribe"),
+    Case(PODCAST, env=OFF_NO_DEBUG, name="disabled/podcast"),
+    Case(PODCAST, env=OFF_NO_DEBUG, headers={"Accept": "text/html"}, name="disabled/podcast as a browser"),
+    # PHP binds the podcast before `podcasts.enabled` runs.
+    Case("/api/podcasts/00000000-0000-0000-0000-000000000000", env=OFF_NO_DEBUG, name="disabled/unknown podcast"),
+    Case(f"{PODCAST}/subscriptions", method="DELETE", env={**OFF_NO_DEBUG, "QUEUE_CONNECTION": "sync"},
+         rows=PODCAST_ROWS, name="disabled/unsubscribe"),
     Case("/api/radio/stations", env={**OFF, **NO_DEBUG}, name="disabled/stations",
          ignore_headers=RUST_FRAMEWORK_HEADERS),
     Case("/api/radio/stations", env={**OFF, **NO_DEBUG}, name="disabled/stations as a browser",

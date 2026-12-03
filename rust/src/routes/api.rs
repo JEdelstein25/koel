@@ -8,9 +8,9 @@ use crate::http::handlers::{
     ai_settings, albums, artist_events, artists, auth, broadcasting, demo, email_change, embed,
     encyclopedia_information, equalizer_presets, favorites, genres, hidden_songs, initial_data, interactions,
     invitations, lastfm, library_statistics, licenses, listenbrainz, listening_statistics, media_browser,
-    object_storage, passkeys, playlist_collaboration, playlist_folders, playlist_songs, playlists, profile, queue,
-    radio_stations, ratings, scrobble, settings, song_urls, song_waveform, songs, subsonic_api_key, themes, two_factor,
-    users, youtube,
+    object_storage, passkeys, playlist_collaboration, playlist_folders, playlist_songs, playlists, podcasts, profile,
+    queue, radio_stations, ratings, scrobble, settings, song_urls, song_waveform, songs, subsonic_api_key, themes,
+    two_factor, users, youtube,
 };
 use crate::http::middleware::{disabled_in_demo, embeds_enabled, embeds_throttle, requires_plus, strict_throttle};
 use crate::http::proxy::php_unless_song_uuid;
@@ -201,6 +201,16 @@ pub fn routes(route: &mut Router, config: &Config) {
         route.put("/radio/stations/{station}", radio_stations::update);
         route.patch("/radio/stations/{station}", radio_stations::update);
         route.delete("/radio/stations/{station}", radio_stations::destroy);
+
+        // `podcasts.enabled` runs in the handlers, after the podcast's binding, as PHP's middleware
+        // order does; their other methods go to PHP (`app::http::proxy`).
+        route.get("/podcasts", podcasts::index);
+        route
+            .post("/podcasts", podcasts::store)
+            .middleware(disabled_in_demo(403, true));
+        route.get("/podcasts/{podcast}", podcasts::show);
+        route.get("/podcasts/{podcast}/episodes", podcasts::episodes);
+        route.delete("/podcasts/{podcast}/subscriptions", podcasts::unsubscribe);
     });
 
     // Public, as in PHP; its other methods go to PHP (`app::http::proxy`). PHP's middleware priority

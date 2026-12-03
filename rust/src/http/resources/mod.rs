@@ -21,6 +21,7 @@ mod artist;
 pub mod embed;
 mod library;
 mod playlist;
+mod podcast;
 mod radio_station;
 mod song;
 mod theme;
@@ -35,6 +36,7 @@ pub use album::{album, load_album_relations};
 pub use artist::artist;
 pub use library::{excerpt_search, folder, genre, library_statistic};
 pub use playlist::{embedded_playlist, playlist};
+pub use podcast::podcast;
 pub use radio_station::radio_station;
 pub use song::{Collaboration, collaborative_song, load_song_relations, song, song_file};
 pub use theme::theme;
@@ -42,7 +44,7 @@ pub use user::{user, user_prospect};
 
 use crate::config::integrations::MusicBrainz;
 use crate::enums::Edition;
-use crate::models::{Album, Artist, Permission, Song, User};
+use crate::models::{Album, Artist, Permission, Podcast, Song, User};
 use crate::queries::InUserContext;
 use crate::repositories::pagination::{CursorPage, Page};
 use crate::services::queue_service::QueueStateView;
@@ -210,7 +212,7 @@ macro_rules! bare_row {
     )*};
 }
 
-bare_row!(Song, Album, Artist);
+bare_row!(Song, Album, Artist, Podcast);
 
 /// A JSON object built in key order, leaving out the keys PHP's `when` and `unless` drop.
 #[derive(Default)]

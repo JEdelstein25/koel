@@ -23,7 +23,7 @@ use crate::repositories::songs::{self, SongRow};
 use crate::repositories::{albums, artists};
 use crate::services::song_service::{self, SongUpdateData};
 
-fn collection(rows: &[SongRow], context: &ResourceContext) -> Response {
+pub(super) fn collection(rows: &[SongRow], context: &ResourceContext) -> Response {
     let items: Vec<Value> = rows.iter().map(|row| resources::song(row, context)).collect();
     php_json(&Value::Array(items))
 }

@@ -74,6 +74,16 @@ impl std::error::Error for PodcastError {}
 /// the iTunes lookup's own error, and [`PodcastError::FailedToParseFeed`] for anything else that
 /// fails with a new feed.
 pub async fn add_podcast(url: &str, user: &User) -> laravel::Result<Podcast> {
+    Ok(add_podcast_created(url, user).await?.0)
+}
+
+/// [`add_podcast`], and whether the podcast is new (PHP's `wasRecentlyCreated`, which makes the
+/// API answer `201`).
+///
+/// # Errors
+///
+/// As [`add_podcast`].
+pub async fn add_podcast_created(url: &str, user: &User) -> laravel::Result<(Podcast, bool)> {
     let url = resolve_feed_url(url).await?;
 
     if let Some(podcast) = podcasts::find_one_by_url(&url).await? {
@@ -85,9 +95,11 @@ pub async fn add_podcast(url: &str, user: &User) -> laravel::Result<Podcast> {
 
         subscribe_user_to_podcast(user, &podcast).await?;
 
-        return Podcast::find(podcast.id)
+        let podcast = Podcast::find(podcast.id)
             .await?
-            .ok_or_else(|| laravel::Error::msg("the podcast is gone"));
+            .ok_or_else(|| laravel::Error::msg("the podcast is gone"))?;
+
+        return Ok((podcast, false));
     }
 
     let created = async {
@@ -120,7 +132,7 @@ pub async fn add_podcast(url: &str, user: &User) -> laravel::Result<Podcast> {
     };
 
     match created.await {
-        Ok(podcast) => Ok(podcast),
+        Ok(podcast) => Ok((podcast, true)),
         Err(error) if error.downcast_ref::<PodcastError>().is_some() => Err(error),
         Err(error) => {
             let reason = error.to_string();

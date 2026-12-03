@@ -80,3 +80,49 @@ static URL: LazyLock<Regex> = LazyLock::new(|| {
 pub fn is_url(value: &str) -> bool {
     URL.is_match(value)
 }
+
+/// `url` as a validation rule: text that [`is_url`] accepts. A missing field passes, as with any
+/// rule that isn't implicit.
+pub struct IsUrl;
+
+impl laravel::validation::ValidationRule for IsUrl {
+    async fn validate(&self, field: &laravel::validation::Field<'_>) -> Result<(), laravel::validation::RuleError> {
+        match field.value {
+            Some(laravel::validation::InputValue::String(text)) if is_url(text) => Ok(()),
+            _ => Err(field.reject(laravel::validation::Message::new("The :attribute format is invalid."))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_url;
+
+    #[test]
+    fn accepts_what_laravel_accepts() {
+        // Results of PHP's `Str::isUrl` for each.
+        for (url, expected) in [
+            ("http://11.0.0.1:8401/parity.xml", true),
+            ("HTTP://Example.COM/feed?x=[1]#top", true),
+            ("ftp://example.com/feed.xml", true),
+            ("https://user:pa%20ss@例え.テスト/パス", true),
+            ("http://[::1]:8080/", true),
+            ("http://[2001:db8::7334]/", true),
+            ("http://localhost", true),
+            ("http://example.com.", true),
+            ("http://xn--bcher-kva.example/", true),
+            ("not a url", false),
+            ("http://", false),
+            ("http://exa mple.com", false),
+            ("gopherx://example.com", false),
+            ("http://example.com/a b", false),
+            ("http://[::g]/", false),
+            ("example.com/feed", false),
+            ("http://a.b-c", false),
+            ("http://1.2.3.999/", true),
+            ("http://-x-.com", true),
+        ] {
+            assert_eq!(is_url(url), expected, "{url}");
+        }
+    }
+}

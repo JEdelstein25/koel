@@ -1,6 +1,6 @@
 //! Port of `App\Rules\SafeUrl`.
 
-use laravel::validation::{Field, RuleError, ValidationRule};
+use laravel::validation::{Field, InputValue, RuleError, ValidationRule};
 use url::{ParseError as UrlParseError, Url};
 
 use crate::services::safe_http::{SafeHttp, SafeHttpError};
@@ -53,6 +53,10 @@ async fn check(value: &str) -> laravel::Result<Option<Failure>> {
 
 impl ValidationRule for SafeUrl {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        // `(string) $value` of an array warns, which `Uri::of`'s catch turns into this.
+        if matches!(field.value, Some(InputValue::Array(_) | InputValue::Object(_))) {
+            return Err(field.reject("The :attribute is not a valid URL."));
+        }
         let value = field.value.and_then(|value| value.as_str()).unwrap_or_default();
 
         match check(value).await? {

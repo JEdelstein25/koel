@@ -28,8 +28,10 @@ CASES = [
     # Rust serves GET api/songs/{song} (#214); its 404 runs as in production, without PHP's debug trace.
     Case("/api/songs/00000000-0000-0000-0000-000000000000", name="unknown model 404",
          env={"APP_DEBUG": "false"}, ignore_headers=RUST_FRAMEWORK_HEADERS),
-    # Rust serves GET api/data (#225), so the gzip probe asks a route PHP still serves.
-    Case("/api/podcasts", name="gzip response", headers={"Accept-Encoding": "gzip"}),
+    # Rust serves GET api/data (#225), api/podcasts (#92) and api/radio/stations (#96), so the gzip probe asks a
+    # route PHP still serves.
+    Case("/api/radio/stations/{{radio.admin_public}}/now-playing", name="gzip response",
+         headers={"Accept-Encoding": "gzip"}),
     Case("/sanctum/csrf-cookie", auth=None, name="set-cookie"),
     # Rust serves it (#184).
     Case("/auth/google/redirect", auth=None, name="redirect", location="path", scrub=[r"state=\w+"],
@@ -151,6 +153,9 @@ OVERRIDES: dict[str, dict] = {
     **{f"POST api/email-change/confirm/{{user}}/{auth}": {"env": {"APP_DEBUG": "false"}} for auth in ["admin", "guest"]},
     # Rust serves it (#178); PHP's debug mode adds the trace to the unknown passkey's 404.
     "DELETE api/me/passkeys/{passkey}/admin": {"env": {"APP_DEBUG": "false"}},
+    # Rust serves it (#92); unsubscribing the last subscriber is PHP's 404, whose trace debug mode adds, when the
+    # deletion runs inline on both sides, as on the legacy app's sync queue.
+    "DELETE api/podcasts/{podcast}/subscriptions/admin": {"env": {"APP_DEBUG": "false", "QUEUE_CONNECTION": "sync"}},
     # Rust answers them (#36, #40): Laravel's errors.401 page, into which Laravel Boost (a PHP dev dependency)
     # injects its browser logger on PHP's side.
     **{f"GET {route}/guest": {"scrub": [r'(?s)\s*(<script id="browser-logger-active">.*?</script>\s*)?</head>']}
@@ -173,6 +178,9 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               "GET api/artists/{artist}/events",
               # #134: album and artist information.
               "GET api/albums/{album}/information", "GET api/artists/{artist}/information",
+              # #92: podcasts.
+              "GET api/podcasts", "POST api/podcasts", "GET api/podcasts/{podcast}",
+              "GET api/podcasts/{podcast}/episodes", "DELETE api/podcasts/{podcast}/subscriptions",
               "GET api/genres", "GET api/genres/{genre}", "GET api/genres/{genre?}/songs",
               "GET api/genres/{genre?}/songs/queue",
               "PUT api/songs/{song}/rating", "PUT api/albums/{album}/rating", "PUT api/artists/{artist}/rating",
