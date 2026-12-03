@@ -1,0 +1,16 @@
+{
+    "additionalProperties": false,
+    "properties": {
+        "period": {
+            "description": "The period to look at: the last week, month, year, or all time. Default \"month\".",
+            "enum": [
+                "week",
+                "month",
+                "year",
+                "all"
+            ],
+            "type": "string"
+        }
+    },
+    "type": "object"
+}

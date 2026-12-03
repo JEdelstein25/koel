@@ -1,0 +1,22 @@
+{
+    "additionalProperties": false,
+    "properties": {
+        "song_title": {
+            "description": "The title of the song to find similar songs for. If not provided, the currently playing song is used.",
+            "type": "string"
+        },
+        "preview": {
+            "description": "If true, list the songs without playing them. Use this when the user asks to discover or see similar songs. Default false.",
+            "type": "boolean"
+        },
+        "limit": {
+            "description": "Maximum number of similar songs to return. Default 20 for preview, 50 for playback",
+            "type": "integer"
+        },
+        "queue": {
+            "description": "If true, add the songs to the end of the current queue instead of playing them immediately. Default false (play immediately).",
+            "type": "boolean"
+        }
+    },
+    "type": "object"
+}

@@ -1,0 +1,18 @@
+{
+    "additionalProperties": false,
+    "properties": {
+        "current_name": {
+            "description": "The current name (or partial name) of the artist to update",
+            "type": "string"
+        },
+        "new_name": {
+            "description": "The new name for the artist",
+            "type": "string"
+        }
+    },
+    "type": "object",
+    "required": [
+        "current_name",
+        "new_name"
+    ]
+}

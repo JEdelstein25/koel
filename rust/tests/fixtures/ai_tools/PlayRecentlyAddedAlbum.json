@@ -1,0 +1,10 @@
+{
+    "additionalProperties": false,
+    "properties": {
+        "queue": {
+            "description": "If true, add the songs to the end of the current queue instead of playing them immediately. Default false (play immediately).",
+            "type": "boolean"
+        }
+    },
+    "type": "object"
+}

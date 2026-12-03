@@ -1,0 +1,30 @@
+{
+    "additionalProperties": false,
+    "properties": {
+        "type": {
+            "description": "What to list",
+            "enum": [
+                "songs",
+                "albums",
+                "artists"
+            ],
+            "type": "string"
+        },
+        "query": {
+            "description": "Search keywords, such as an artist name, album name or song title",
+            "type": "string"
+        },
+        "from_year": {
+            "description": "Albums only: the first release year to include",
+            "type": "integer"
+        },
+        "to_year": {
+            "description": "Albums only: the last release year to include",
+            "type": "integer"
+        }
+    },
+    "type": "object",
+    "required": [
+        "type"
+    ]
+}

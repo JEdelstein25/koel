@@ -1,0 +1,10 @@
+{
+    "additionalProperties": false,
+    "properties": {
+        "query": {
+            "description": "Search keywords to find a specific song by title. Only provide this when the user explicitly names a different song. Omit this parameter to use the currently playing song.",
+            "type": "string"
+        }
+    },
+    "type": "object"
+}

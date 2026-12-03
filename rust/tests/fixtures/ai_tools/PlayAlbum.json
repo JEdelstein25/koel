@@ -1,0 +1,17 @@
+{
+    "additionalProperties": false,
+    "properties": {
+        "name": {
+            "description": "The album name (or partial name) to search for",
+            "type": "string"
+        },
+        "queue": {
+            "description": "If true, add the songs to the end of the current queue instead of playing them immediately. Default false (play immediately).",
+            "type": "boolean"
+        }
+    },
+    "type": "object",
+    "required": [
+        "name"
+    ]
+}

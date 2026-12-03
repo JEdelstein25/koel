@@ -6,7 +6,7 @@ use super::Tool;
 
 /// The tool's arguments schema as laravel/ai's `ObjectSchema::toSchema()` gives it, or
 /// `Value::Null` when the tool has none (`filled($schema)` is false).
-pub(super) fn object_schema(tool: &dyn Tool) -> Value {
+pub fn object_schema(tool: &dyn Tool) -> Value {
     let schema = tool.schema();
 
     if is_empty(&schema) {

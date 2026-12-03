@@ -1,0 +1,13 @@
+{
+    "additionalProperties": false,
+    "properties": {
+        "name": {
+            "description": "The album name to look up",
+            "type": "string"
+        }
+    },
+    "type": "object",
+    "required": [
+        "name"
+    ]
+}

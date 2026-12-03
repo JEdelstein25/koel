@@ -1,0 +1,21 @@
+{
+    "additionalProperties": false,
+    "properties": {
+        "genre": {
+            "description": "The genre name (e.g. rock, jazz, pop, classical)",
+            "type": "string"
+        },
+        "limit": {
+            "description": "Maximum number of songs to return. Default 50",
+            "type": "integer"
+        },
+        "queue": {
+            "description": "If true, add the songs to the end of the current queue instead of playing them immediately. Default false (play immediately).",
+            "type": "boolean"
+        }
+    },
+    "type": "object",
+    "required": [
+        "genre"
+    ]
+}

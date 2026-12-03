@@ -1,0 +1,14 @@
+{
+    "additionalProperties": false,
+    "properties": {
+        "limit": {
+            "description": "Number of recently added songs to play. Default 50",
+            "type": "integer"
+        },
+        "queue": {
+            "description": "If true, add the songs to the end of the current queue instead of playing them immediately. Default false (play immediately).",
+            "type": "boolean"
+        }
+    },
+    "type": "object"
+}

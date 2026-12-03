@@ -21,11 +21,17 @@
 
 pub mod anthropic;
 pub mod chat_completions;
+pub mod context;
 pub mod conversations;
 pub mod fake;
 pub mod gemini;
-mod php;
+pub mod interval;
+pub mod php;
 pub mod responses;
+pub mod result;
+pub mod serializers;
+pub mod services;
+pub mod tools;
 
 use std::fmt;
 use std::sync::Arc;

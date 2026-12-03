@@ -1,0 +1,17 @@
+{
+    "additionalProperties": false,
+    "properties": {
+        "lyrics": {
+            "description": "The lyrics or phrase the user remembers. Can be partial or approximate.",
+            "type": "string"
+        },
+        "queue": {
+            "description": "If true, add the songs to the end of the current queue instead of playing them immediately. Default false (play immediately).",
+            "type": "boolean"
+        }
+    },
+    "type": "object",
+    "required": [
+        "lyrics"
+    ]
+}

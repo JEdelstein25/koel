@@ -1,0 +1,17 @@
+{
+    "additionalProperties": false,
+    "properties": {
+        "lyrics": {
+            "description": "The lyrics text to save.",
+            "type": "string"
+        },
+        "query": {
+            "description": "Search keywords to find the song. If omitted, the currently playing song will be used.",
+            "type": "string"
+        }
+    },
+    "type": "object",
+    "required": [
+        "lyrics"
+    ]
+}

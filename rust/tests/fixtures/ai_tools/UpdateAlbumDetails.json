@@ -1,0 +1,21 @@
+{
+    "additionalProperties": false,
+    "properties": {
+        "query": {
+            "description": "The current name (or partial name) of the album to update",
+            "type": "string"
+        },
+        "name": {
+            "description": "The new name for the album. Omit to keep the current name.",
+            "type": "string"
+        },
+        "year": {
+            "description": "The release year of the album. Omit to keep the current value.",
+            "type": "integer"
+        }
+    },
+    "type": "object",
+    "required": [
+        "query"
+    ]
+}
