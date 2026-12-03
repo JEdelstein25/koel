@@ -1,40 +1,36 @@
 //! PHP's `audio.auth` (`app::http::auth::AudioRequest`) on `song.play`, `radio.stream` and
 //! `songs.download`: tests/Feature/SignedAudioUrlTest.php's signature cases and the token cases of
-//! tests/Feature/SongPlayTest.php, on the real `song.play` (#36) and `songs.download` (#40) and a
-//! stand-in route for `radio.stream` until it moves to Rust. Under Plus, `song.play` plays a private song only for its owner, so a
-//! `200` shows the guard found the right user.
+//! tests/Feature/SongPlayTest.php, on the real `song.play` (#36) and `songs.download` (#40); the
+//! radio cases hit the real `radio.stream` (#97), whose stream details radio_stream.rs covers.
 
 use std::sync::Arc;
 
 use app::enums::Edition;
-use app::http::auth::AudioRequest;
 use app::models::{RadioStation, Song, User};
 use app::services::license::LicenseStatus;
+use app::services::network::{Lookup, Network, Resolver};
 use app::services::streamer::audio_url_signer;
 use app::services::token_manager;
-use laravel::auth::{Authenticate, Authenticated};
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-
-fn test_routes(route: &mut Router) {
-    let acting_as = async |user: Authenticated<User>| Json(json!({ "id": user.id }));
-
-    route.middleware(Authenticate::via::<AudioRequest>()).group(|route| {
-        route.get("/radio/stream/{station}", acting_as);
-    });
-}
 
 fn testing() -> Application {
     app::testing::configure()
         .with_env("APP_URL", "http://localhost")
         // No PHP: a request `song.play` hands to PHP (a transcode) gets the front door's `502`.
         .with_env("KOEL_LEGACY_URL", "http://127.0.0.1:9")
-        .with_routing(|routing, _| {
-            routing.web(test_routes);
-        })
         .create()
+}
+
+/// Resolves nothing, so `radio.stream`'s connection to the station's URL gives up at once.
+struct NoNetwork;
+
+impl Resolver for NoNetwork {
+    fn lookup<'a>(&'a self, _host: &'a str) -> Lookup<'a> {
+        Box::pin(async { Ok(vec![]) })
+    }
 }
 
 /// The path and query of a URL the signer made under `http://localhost`.
@@ -44,10 +40,6 @@ fn relative(url: &str) -> &str {
 
 async fn get(app: &Application, url: &str) -> TestResponse {
     app.get(relative(url)).await
-}
-
-fn assert_acts_as(response: TestResponse, user: &User) {
-    response.assert_ok().assert_json(json!({ "id": user.id }));
 }
 
 /// A private song of `user`'s, which only `user` may play, with Plus.
@@ -95,12 +87,15 @@ async fn play_with_signed_url(app: Application) -> laravel::Result<()> {
 
 #[laravel::test(app = testing)]
 async fn stream_radio_and_download_with_signed_urls(app: Application) -> laravel::Result<()> {
+    app.swap(Network::with_resolver(NoNetwork));
     let user = User::factory().create().await?;
     let song = private_song_of(&app, &user).await?;
     let station = create!(RadioStation::factory() { user: &user }).await?;
 
     assert_downloads(get(&app, &audio_url_signer::sign_song_download_url(&song, &user)).await);
-    assert_acts_as(get(&app, &audio_url_signer::sign_radio_stream_url(&station, &user)).await, &user);
+    // The guard found the owner: the real `radio.stream` runs and its unreachable station's URL
+    // answers the empty streamed response.
+    get(&app, &audio_url_signer::sign_radio_stream_url(&station, &user)).await.assert_ok();
     Ok(())
 }
 

@@ -30,10 +30,10 @@ CASES = [
     # Rust serves GET api/songs/{song} (#214); its 404 runs as in production, without PHP's debug trace.
     Case("/api/songs/00000000-0000-0000-0000-000000000000", name="unknown model 404",
          env={"APP_DEBUG": "false"}, ignore_headers=RUST_FRAMEWORK_HEADERS),
-    # Rust serves GET api/data (#225), api/podcasts (#92) and api/radio/stations (#96), so the gzip probe asks a
-    # route PHP still serves.
+    # Rust serves GET api/data (#225), api/podcasts (#92), api/radio/stations (#96) and, since #97, the radio
+    # now-playing route, so the gzip probe asks Rust for JSON with PHP's Accept-Encoding header.
     Case("/api/radio/stations/{{radio.admin_public}}/now-playing", name="gzip response",
-         headers={"Accept-Encoding": "gzip"}),
+         headers={"Accept-Encoding": "gzip"}, ignore_headers=RUST_FRAMEWORK_HEADERS),
     Case("/sanctum/csrf-cookie", auth=None, name="set-cookie"),
     # Rust serves it (#184).
     Case("/auth/google/redirect", auth=None, name="redirect", location="path", scrub=[r"state=\w+"],
@@ -164,7 +164,8 @@ OVERRIDES: dict[str, dict] = {
     # Rust answers them (#36, #40): Laravel's errors.401 page, into which Laravel Boost (a PHP dev dependency)
     # injects its browser logger on PHP's side.
     **{f"GET {route}/guest": {"scrub": [r'(?s)\s*(<script id="browser-logger-active">.*?</script>\s*)?</head>']}
-       for route in ["play/{songId}/{transcode?}/{bitRate?}", "download/songs"]},
+       for route in ["play/{songId}/{transcode?}/{bitRate?}", "download/songs",
+                     "radio/stream/{radioStation}"]},
 }
 # Routes Rust serves aren't passed through, so --strict leaves out the headers only the frameworks differ in.
 for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key", "DELETE api/lastfm/disconnect",
@@ -281,11 +282,25 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               # #96: radio stations.
               "GET api/radio/stations", "POST api/radio/stations", "PUT api/radio/stations/{station}",
               "DELETE api/radio/stations/{station}",
+              # #97: now playing, the stream URL and the ICY proxy.
+              "GET api/radio/stations/{radioStation}/now-playing", "GET api/radio/stations/{radioStation}/stream-url",
+              "GET radio/stream/{radioStation}",
               # #115: uploads.
               "POST api/upload",
               # #117: presigned uploads.
-              "POST api/upload/presign", "POST api/upload/complete"]:
+              "POST api/upload/presign", "POST api/upload/complete",
+              # #115: duplicate uploads.
+              "GET api/duplicate-uploads", "POST api/duplicate-uploads", "DELETE api/duplicate-uploads",
+              "POST api/duplicate-uploads/{duplicateUpload}", "DELETE api/duplicate-uploads/{duplicateUpload}"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
+for route, options in [
+    # #115: a POST creates a duplicate upload, whose id and created_at the sides generate separately.
+    ("POST api/duplicate-uploads", {"ignore": ["**.song.id", "**.song.created_at"]}),
+    # #115: PHP's debug-mode 404 of an unknown duplicate carries the exception trace.
+    ("POST api/duplicate-uploads/{duplicateUpload}", {"env": {"APP_DEBUG": "false"}}),
+    ("DELETE api/duplicate-uploads/{duplicateUpload}", {"env": {"APP_DEBUG": "false"}}),
+]:
+    OVERRIDES.setdefault(route, {}).update(options)
 for route in ["GET /", "GET remote"]:
     OVERRIDES[route]["scrub"] = [BOOST_HEAD]
 

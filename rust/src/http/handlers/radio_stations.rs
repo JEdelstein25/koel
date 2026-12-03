@@ -27,6 +27,8 @@ use crate::repositories::radio_stations;
 use crate::rules::{Boolean, HasAudioContentType, SafeUrl, is_image_data, is_url};
 use crate::services::license;
 use crate::services::radio_service::{self as service, RadioStationCreateData, RadioStationUpdateData};
+use crate::services::radio_stream;
+use crate::services::streamer::audio_url_signer;
 
 /// The fields of `RadioStationStoreRequest` and `RadioStationUpdateRequest`.
 #[laravel::input]
@@ -146,8 +148,51 @@ pub async fn destroy(
     Ok(NoContent.into_response())
 }
 
+/// `GET api/radio/stations/{station}/now-playing`: the last title the stream proxy parsed for the
+/// station, and when it did, or nulls.
+pub async fn now_playing(
+    Authenticated(user): Authenticated<User>,
+    Params(id): Params<String>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let Some(station) = RadioStation::find(UlidKey::new(id.clone())).await? else {
+        return route_model_not_found(&request, "RadioStation", &id);
+    };
+    if let Some(disabled) = refuse_unless_radio_enabled(&request)? {
+        return Ok(disabled);
+    }
+    user.authorize(RadioStationPolicy::access, &station).await?;
+
+    let cached = radio_stream::metadata::get_cached(&station).await?;
+
+    Ok(crate::http::php_json(&serde_json::json!({
+        "stream_title": cached.stream_title,
+        "updated_at": cached.updated_at,
+    })))
+}
+
+/// `GET api/radio/stations/{station}/stream-url`: the signed `radio.stream` URL under
+/// [`static_url`], valid for half an hour, as PHP's `AudioUrlSigner::signRadioStreamUrl` signs it.
+pub async fn stream_url(
+    Authenticated(user): Authenticated<User>,
+    Params(id): Params<String>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let Some(station) = RadioStation::find(UlidKey::new(id.clone())).await? else {
+        return route_model_not_found(&request, "RadioStation", &id);
+    };
+    if let Some(disabled) = refuse_unless_radio_enabled(&request)? {
+        return Ok(disabled);
+    }
+    user.authorize(RadioStationPolicy::access, &station).await?;
+
+    Ok(crate::http::php_json(&serde_json::json!({
+        "url": audio_url_signer::sign_radio_stream_url(&station, &user),
+    })))
+}
+
 /// `radio.enabled` (`EnsureRadioEnabled`): a 404 without a message, koel's 404 page for a browser.
-fn refuse_unless_radio_enabled(request: &Request) -> laravel::Result<Option<Response>> {
+pub(crate) fn refuse_unless_radio_enabled(request: &Request) -> laravel::Result<Option<Response>> {
     if laravel::config().section::<Koel>().radio_enabled {
         return Ok(None);
     }

@@ -229,6 +229,8 @@ pub fn routes(route: &mut Router, config: &Config) {
         route.put("/radio/stations/{station}", radio_stations::update);
         route.patch("/radio/stations/{station}", radio_stations::update);
         route.delete("/radio/stations/{station}", radio_stations::destroy);
+        route.get("/radio/stations/{station}/now-playing", radio_stations::now_playing);
+        route.get("/radio/stations/{station}/stream-url", radio_stations::stream_url);
 
         // `podcasts.enabled` runs in the handlers, after the podcast's binding, as PHP's middleware
         // order does; their other methods go to PHP (`app::http::proxy`).

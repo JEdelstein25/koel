@@ -38,6 +38,7 @@ pub mod public_storage_linker;
 pub mod pwa_manifest_service;
 pub mod queue_service;
 pub mod radio_service;
+pub mod radio_stream;
 pub mod rating_service;
 pub mod rich_text_sanitizer;
 pub mod safe_http;

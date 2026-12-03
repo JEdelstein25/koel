@@ -93,6 +93,7 @@ pub struct SafeHttp {
     network: Arc<Network>,
     headers: Vec<(String, String)>,
     timeout: Option<Duration>,
+    connect_timeout: Option<Duration>,
 }
 
 #[singleton]
@@ -106,6 +107,7 @@ impl SafeHttp {
             network,
             headers: Vec::new(),
             timeout: None,
+            connect_timeout: None,
         }
     }
 
@@ -124,6 +126,15 @@ impl SafeHttp {
     pub fn timeout(&self, timeout: Duration) -> Self {
         Self {
             timeout: Some(timeout),
+            ..self.clone()
+        }
+    }
+
+    /// A copy whose connections each wait this long to establish.
+    #[must_use]
+    pub fn connect_timeout(&self, timeout: Duration) -> Self {
+        Self {
+            connect_timeout: Some(timeout),
             ..self.clone()
         }
     }
@@ -208,7 +219,7 @@ impl SafeHttp {
     }
 
     /// A request to `url` that may only connect to the public addresses its host resolves to now.
-    async fn pinned(&self, method: Method, url: &str) -> Result<PendingRequest, SafeHttpError> {
+    pub(crate) async fn pinned(&self, method: Method, url: &str) -> Result<PendingRequest, SafeHttpError> {
         let unsafe_url = || SafeHttpError::UnsafeUrl { url: url.to_owned() };
         let host = checked_host(url).ok_or_else(unsafe_url)?;
         let ips = self.network.resolve_to_public_ips(&host).await;
@@ -221,16 +232,21 @@ impl SafeHttp {
         let domain = unwrap_ipv6_literal(&host).parse::<IpAddr>().is_err().then_some(host);
         let addresses: Vec<SocketAddr> = ips.into_iter().map(|ip| SocketAddr::new(ip, 0)).collect();
         let mut request = client::request(method, url).headers(self.headers.clone());
+        let connect_timeout = self.connect_timeout;
 
         if let Some(timeout) = self.timeout {
             request = request.timeout(timeout);
         }
 
         Ok(request.configure_transport(move |transport| {
-            let transport = transport
+            let mut transport = transport
                 .redirect(Policy::none())
                 .no_proxy()
                 .dns_resolver(Arc::new(NoLookups));
+
+            if let Some(timeout) = connect_timeout {
+                transport = transport.connect_timeout(timeout);
+            }
 
             match &domain {
                 Some(domain) => transport.resolve_to_addrs(domain, &addresses),
@@ -268,7 +284,7 @@ impl Hop for StreamedResponse {
 
 /// The transport's resolver for every host that isn't pinned, so nothing can reach DNS behind
 /// the check.
-struct NoLookups;
+pub(crate) struct NoLookups;
 
 impl Resolve for NoLookups {
     fn resolve(&self, name: Name) -> Resolving {

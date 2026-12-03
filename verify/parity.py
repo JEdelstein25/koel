@@ -62,8 +62,9 @@ VOLATILE_HEADERS = {"date", "host", "x-request-id", "set-cookie", "connection", 
 # Headers compared in the default modes.
 # Headers only the frameworks differ in, which --strict leaves out on routes Rust serves (their cases' ignore_headers):
 # Rust sends Content-Length and CORS's Vary, PHP's dev server X-Powered-By, and PHP's web group its session and XSRF
-# cookies, which Rust's web routes don't set (rust/src/routes/web.rs). Bodies stay byte-exact.
-RUST_FRAMEWORK_HEADERS = ["content-length", "vary", "x-powered-by", "set-cookie"]
+# cookies, which Rust's web routes don't set (rust/src/routes/web.rs). A streamed body (Rust's radio proxy, #97) goes out
+# chunked on Rust's HTTP/1.1 where PHP's dev server answers HTTP/1.0, close-delimited. Bodies stay byte-exact.
+RUST_FRAMEWORK_HEADERS = ["content-length", "transfer-encoding", "vary", "x-powered-by", "set-cookie"]
 CORE_HEADERS = ["content-type", "location", "content-disposition", "content-range", "accept-ranges",
                 "content-encoding", "www-authenticate", "allow", "cache-control"]
 BYTE_HEADERS = CORE_HEADERS + ["content-length", "etag", "last-modified"]

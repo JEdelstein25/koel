@@ -7,7 +7,7 @@ use laravel::session::StartSession;
 use crate::config::integrations::ITunes;
 use crate::config::koel::Koel;
 use crate::http::auth::{ApiTokenOrQuery, AudioRequest};
-use crate::http::handlers::{app_shell, demo, download, dropbox, embed, itunes, lastfm, play, sso};
+use crate::http::handlers::{app_shell, demo, download, dropbox, embed, itunes, lastfm, play, radio_stream, sso};
 use crate::http::middleware::{add_request_context, embeds_throttle, requires_demo, requires_plus, strict_throttle};
 use crate::http::proxy::php_if_encoded_slash;
 
@@ -69,6 +69,9 @@ pub fn routes(route: &mut Router, config: &Config) {
         // `audio.auth`, without the session.
         route
             .get("/play/{song_id}/{transcode?}/{bit_rate?}", play::show)
+            .middleware(Authenticate::via::<AudioRequest>());
+        route
+            .get("/radio/stream/{radio_station}", radio_stream::stream)
             .middleware(Authenticate::via::<AudioRequest>());
         // `signed` and `embeds.enabled` are checked in the handler, after the bindings, as PHP's
         // middleware priority orders them.

@@ -40,6 +40,7 @@ pub mod podcasts;
 pub mod profile;
 pub mod queue;
 pub mod radio_stations;
+pub mod radio_stream;
 pub mod ratings;
 pub mod scrobble;
 pub mod search;

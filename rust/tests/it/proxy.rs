@@ -138,7 +138,6 @@ async fn php_keeps_its_paths_and_methods_beside_the_song_routes() {
 async fn clean_urls_leave_php_endpoints_and_files_on_the_proxy() {
     for (method, path) in [
         ("GET", "/api/not-a-thing"),
-        ("GET", "/radio/stream/1"),
         ("GET", "/broadcasting/auth"),
         ("GET", "/sanctum/csrf-cookie"),
         ("GET", "/log-viewer"),
