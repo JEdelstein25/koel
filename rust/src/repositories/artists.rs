@@ -1,6 +1,8 @@
 //! `ArtistRepository`. The listing functions return artists with the viewer's context.
 
-use laravel::db::{self, Builder, col};
+use std::collections::BTreeMap;
+
+use laravel::db::{self, AnyRow, Builder, FromRow, col};
 use laravel::stream::BoxStream;
 
 use super::SEARCH_CANDIDATE_LIMIT;
@@ -200,6 +202,39 @@ pub async fn get_ordered(
         .limit(limit)
         .get()
         .await
+}
+
+/// `loadCount('albums')`: how many albums each artist owns — their `albums` relation, whatever
+/// the viewer may see — by artist id. Artists without albums are left out.
+pub async fn count_own_albums(artist_ids: &[impl AsRef<str>]) -> laravel::Result<BTreeMap<String, i64>> {
+    let ids: Vec<String> = artist_ids.iter().map(|id| id.as_ref().to_owned()).collect();
+    if ids.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+
+    let rows: Vec<AlbumCount> = db::table("albums")
+        .filter(col("albums.artist_id").is_in(ids))
+        .group_by(["albums.artist_id"])
+        .select(["albums.artist_id"])
+        .add_select([db::raw!("COUNT(*)").alias("album_count")])
+        .get()
+        .await?;
+
+    Ok(rows.into_iter().map(|row| (row.artist_id, row.album_count)).collect())
+}
+
+struct AlbumCount {
+    artist_id: String,
+    album_count: i64,
+}
+
+impl FromRow for AlbumCount {
+    fn from_row(row: &AnyRow) -> laravel::Result<Self> {
+        Ok(Self {
+            artist_id: row.try_get("artist_id")?,
+            album_count: row.try_get("album_count")?,
+        })
+    }
 }
 
 /// Up to `limit` of the standard artists the viewer may see matching `keywords`, in the search engine's order.

@@ -13,7 +13,7 @@ use crate::config::koel::Koel;
 use crate::helpers::{php, php_date, resource_path};
 use crate::http::subsonic::{Input, SubsonicError, SubsonicRequest, resources, response};
 use crate::media::image::ImageStorage;
-use crate::models::{Album, Playlist, Podcast, Role, Song, User, UuidKey};
+use crate::models::{Album, Artist, Playlist, Podcast, Role, Song, User, UuidKey};
 use crate::policies::{PlaylistPolicy, SongPolicy, UserPolicy};
 use crate::queries::{InUserContext, Viewer};
 use crate::repositories::{albums, artists, genres, podcasts, songs, users};
@@ -417,6 +417,199 @@ pub async fn get_genres(request: &SubsonicRequest, user: &User) -> laravel::Resu
         &request.format(),
         json!({ "genres": { "genre": genres } }),
     ))
+}
+
+/// `Search2Controller`: the search through [`SubsonicSearchService`], whose albums render as
+/// directory children (`AlbumChildResource`).
+pub async fn search2(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let results = search(request, user).await?;
+
+    Ok(response::ok(
+        &request.format(),
+        json!({
+            "searchResult2": {
+                "artist": results.artists.iter().map(|row| Value::Object(resources::artist(row))).collect::<Vec<_>>(),
+                "album": results.albums.iter().map(|row| Value::Object(resources::album_child(&row.model))).collect::<Vec<_>>(),
+                "song": results.songs.iter().map(|row| Value::Object(resources::song(row))).collect::<Vec<_>>(),
+            }
+        }),
+    ))
+}
+
+/// `Search3Controller`: the same search, whose albums render as `AlbumID3` with the song count
+/// and length over every owner's songs.
+pub async fn search3(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let results = search(request, user).await?;
+    let albums = albums_with_artists(results.albums).await?;
+    let ids: Vec<String> = albums.iter().map(|row| row.model.id.to_string()).collect();
+    let totals = albums::get_song_counts_and_lengths(&ids).await?;
+
+    Ok(response::ok(
+        &request.format(),
+        json!({
+            "searchResult3": {
+                "artist": results.artists.iter().map(|row| Value::Object(resources::artist(row))).collect::<Vec<_>>(),
+                "album": albums
+                    .iter()
+                    .map(|row| {
+                        let (count, length) = totals
+                            .get(row.model.id.as_str())
+                            .copied()
+                            .unwrap_or_default();
+                        Value::Object(resources::album(row, count, length))
+                    })
+                    .collect::<Vec<_>>(),
+                "song": results.songs.iter().map(|row| Value::Object(resources::song(row))).collect::<Vec<_>>(),
+            }
+        }),
+    ))
+}
+
+/// `SubsonicSearchService`: a blank query (`''`, `""`, or absent) enumerates the library — artists
+/// and albums by name, songs by id, which clients like Symfonium rely on to sync — and any other
+/// query runs the search engine, whose first `offset + count` matches answer the page after
+/// skipping `offset`.
+async fn search(request: &SubsonicRequest, user: &User) -> laravel::Result<SearchResults> {
+    validate_search_request(request)?;
+    let viewer = viewer(user).await?;
+    let query = match request.input("query") {
+        Some(Input::Text(text)) => text.clone(),
+        _ => String::new(),
+    };
+    let counts = SearchCounts::of(request);
+
+    let browse_all = matches!(query.trim(), "" | "\"\"" | "''");
+    let artists = if browse_all {
+        artists::get_ordered(
+            "artists.name",
+            "asc",
+            counts.artist_count,
+            counts.artist_offset,
+            &viewer,
+        )
+        .await?
+    } else {
+        artists::search(&query, (counts.artist_offset + counts.artist_count) as usize, &viewer)
+            .await?
+            .into_iter()
+            .skip(counts.artist_offset as usize)
+            .collect::<Vec<_>>()
+    };
+    // The controller's `loadCount('albums')`: every album of the artist's own, however many the
+    // viewer may see — not `getArtists`' count, which includes appearances and is access-scoped.
+    let artist_ids: Vec<String> = artists.iter().map(|row| row.model.id.to_string()).collect();
+    let own_albums = artists::count_own_albums(&artist_ids).await?;
+    let artists = artists
+        .into_iter()
+        .map(|mut row| {
+            row.albums_count = own_albums.get(row.model.id.as_str()).copied().unwrap_or(0);
+            row
+        })
+        .collect();
+
+    let albums = if browse_all {
+        albums::get_ordered("albums.name", "asc", counts.album_count, counts.album_offset, &viewer).await?
+    } else {
+        albums::search(&query, (counts.album_offset + counts.album_count) as usize, &viewer)
+            .await?
+            .into_iter()
+            .skip(counts.album_offset as usize)
+            .collect::<Vec<_>>()
+    };
+
+    let songs = if browse_all {
+        songs::get_ordered_by_id(counts.song_count, counts.song_offset, &viewer).await?
+    } else {
+        songs::search(&query, counts.song_offset + counts.song_count, &viewer)
+            .await?
+            .into_iter()
+            .skip(counts.song_offset as usize)
+            .collect::<Vec<_>>()
+    };
+
+    Ok(SearchResults { artists, albums, songs })
+}
+
+/// One search's artists, albums and songs.
+struct SearchResults {
+    artists: Vec<InUserContext<Artist>>,
+    albums: Vec<InUserContext<Album>>,
+    songs: Vec<songs::SongRow>,
+}
+
+/// `Search3Request`'s counts and offsets as its controller reads them with `integer()`, which
+/// validation has already made whole numbers of at least 0 (at most 500 for a count).
+struct SearchCounts {
+    artist_count: u64,
+    artist_offset: u64,
+    album_count: u64,
+    album_offset: u64,
+    song_count: u64,
+    song_offset: u64,
+}
+
+impl SearchCounts {
+    fn of(request: &SubsonicRequest) -> Self {
+        Self {
+            artist_count: count(request, "artistCount", 20),
+            artist_offset: count(request, "artistOffset", 0),
+            album_count: count(request, "albumCount", 20),
+            album_offset: count(request, "albumOffset", 0),
+            song_count: count(request, "songCount", 20),
+            song_offset: count(request, "songOffset", 0),
+        }
+    }
+}
+
+/// `$request->integer($name, $default)`.
+fn count(request: &SubsonicRequest, name: &str, default: u64) -> u64 {
+    let number = match request.input(name) {
+        Some(Input::Text(text)) => php::intval(text),
+        #[allow(clippy::cast_possible_truncation, reason = "PHP's (int) of a float")]
+        Some(Input::Number(number)) => number
+            .as_i64()
+            .unwrap_or_else(|| number.as_f64().unwrap_or_default() as i64),
+        _ => return default,
+    };
+
+    u64::try_from(number).unwrap_or_default()
+}
+
+/// `Search3Request`'s rules, which `Search2Request` inherits: `query` is nullable text, and the
+/// counts and offsets are numbers — whole ones within an integer's range, a count at most 500,
+/// everything at least 0. A parameter that is absent passes; one that is present but empty or
+/// non-numeric fails, as does a query that isn't text.
+fn validate_search_request(request: &SubsonicRequest) -> laravel::Result<()> {
+    let number = |name: &str, count: bool| match request.input(name) {
+        None => true,
+        Some(Input::Text(text)) => {
+            is_numeric(text)
+                && is_int_text(text)
+                && text
+                    .trim()
+                    .parse::<f64>()
+                    .is_ok_and(|value| value >= 0.0 && (!count || value <= 500.0))
+        }
+        Some(Input::Number(number)) => {
+            let value = number.as_f64().unwrap_or_default();
+            value.fract() == 0.0 && value >= 0.0 && (!count || value <= 500.0) && value < 9.223_372_036_854_776e18
+        }
+        Some(_) => false,
+    };
+    let query = matches!(request.input("query"), None | Some(Input::Null) | Some(Input::Text(_)));
+
+    if query
+        && number("artistCount", true)
+        && number("artistOffset", false)
+        && number("albumCount", true)
+        && number("albumOffset", false)
+        && number("songCount", true)
+        && number("songOffset", false)
+    {
+        Ok(())
+    } else {
+        Err(SubsonicError::required_parameter_missing(None).into())
+    }
 }
 
 async fn viewer(user: &User) -> laravel::Result<Viewer> {

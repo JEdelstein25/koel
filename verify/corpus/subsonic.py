@@ -7,8 +7,13 @@ koel does not route are under `unrouted/`, and cross-cutting protocol cases unde
 """
 
 import dataclasses
+import json
+import re
+import xml.etree.ElementTree as ET
+from typing import Any
 
-from parity import BYTE_HEADERS, CORE_HEADERS, RUST_FRAMEWORK_HEADERS, fill, same_length, subsonic
+from parity import BYTE_HEADERS, CORE_HEADERS, RUST_FRAMEWORK_HEADERS, Case, Response, fill, same_length, subsonic
+from corpus.library import fold
 from fixture_servers import FEEDS
 from corpus.playback import ON_S3, S3_ENV, SFTP_ENV, SFTP_PLAIN, same_query_names
 
@@ -16,6 +21,102 @@ from corpus.playback import ON_S3, S3_ENV, SFTP_ENV, SFTP_PLAIN, same_query_name
 def formats(endpoint, params=None, fs=("json", None), **kwargs):
     """The same request in several formats: json, xml (None) and jsonp."""
     return [subsonic(endpoint, params, f=f, **kwargs) for f in fs]
+
+
+SEARCH_KINDS = ("artist", "album", "song")
+# Songs of others the requester must not get, however the engines rank: other users' private songs
+# and, with Plus, carol's song from another organization. Subsonic song items carry no
+# is_public/owner_id, so the check goes by the seed's ids.
+PRIVATE_SONGS_OF_OTHERS = {"admin": ["alice_private", "bob_private"], "alice": ["bob_private"],
+                           "bob": ["alice_private"]}
+
+
+def search_results_of(res: Response) -> dict[str, list[dict[str, Any]]]:
+    """The searchResult payload of a search2/search3 body, read out of json, XML or jsonp."""
+    body = res.decoded_body().decode("utf-8", "replace").strip()
+    if body.startswith("<"):
+        root = ET.fromstring(body)
+        for element in root:
+            return {child.tag: [item.attrib for item in child] for child in element}
+        return {}
+    if body.startswith("/**/"):
+        body = re.fullmatch(r"/\*\*/\S+\((.*)\);\s*", body, re.S).group(1)
+    data = json.loads(body)["subsonic-response"]
+    return next((value for key, value in data.items() if key.startswith("searchResult")), {})
+
+
+def whole_word_match(item: dict[str, Any], query: str) -> bool:
+    """The item's title or name (an album's, an artist's, or a song's with its artist) has the query
+    as a whole word, except through Unknown and Various Artists, which both engines leave out."""
+    pattern = re.compile(r"(?<!\w)" + re.escape(query.casefold()) + r"(?!\w)")
+    for field in ("title", "name", "artist"):
+        value = item.get(field)
+        if isinstance(value, str) and value not in ("Unknown Artist", "Various Artists") \
+                and pattern.search(value.casefold()):
+            return True
+    return False
+
+
+def mentions_query(item: dict[str, Any], query: str) -> bool:
+    """The item mentions any word of the query, accents aside (MariaDB's collation matches loosely)."""
+    text = fold(" ".join(v for v in item.values() if isinstance(v, str)))
+    return any(fold(word) in text for word in query.split())
+
+
+def search_case(endpoint: str, params: dict[str, Any], f: str | None = "json", name: str = "",
+                **kwargs: Any) -> Case:
+    """A search2/search3 case whose query reaches the search engine: compared by #226's rule
+    instead of the body, since the engines rank (and match accents) differently. Every whole-word
+    match of side A's must be in side B, B's extras must mention the query and obey the access
+    rules, and when A fills a count B must fill it too."""
+    query = str(params.get("query") or "")
+    lists = {kind: params.get(f"{kind}Count", 20) for kind in SEARCH_KINDS}
+
+    def check(a: Response, b: Response) -> list[str]:
+        problems: list[str] = []
+        results_a, results_b = search_results_of(a), search_results_of(b)
+        for kind, cap in lists.items():
+            items_a, items_b = results_a.get(kind) or [], results_b.get(kind) or []
+            by_id_b = {item["id"]: item for item in items_b}
+            if len(items_a) >= cap:
+                # A hit the limit, so which matches it kept depends on its ranking: B must fill it too.
+                if len(items_b) != len(items_a):
+                    problems.append(f"{kind}: A returned the limit of {cap}, B returned {len(items_b)}")
+            else:
+                for item in items_a:
+                    if whole_word_match(item, query) and item["id"] not in by_id_b:
+                        problems.append(f"{kind}: B is missing {item['id']} ({item.get('title') or item.get('name')})"
+                                        f", a whole-word match for {query!r}")
+            ids_a = {item["id"] for item in items_a}
+            for item in items_b:
+                if item["id"] not in ids_a and not mentions_query(item, query):
+                    problems.append(f"{kind}: B returned {item['id']} ({item.get('title') or item.get('name')})"
+                                    f", which does not contain {query!r}")
+            for item in items_a:
+                other = by_id_b.get(item["id"])
+                if other is not None:
+                    diffs = sorted(key for key in set(item) | set(other) if item.get(key) != other.get(key))
+                    if diffs:
+                        problems.append(f"{kind}: {item['id']} differs in {', '.join(diffs)}")
+
+        manifest = b.manifest
+        if manifest.get("license") == "plus" and b.auth:
+            forbidden = {manifest[f"song.{key}"] for key in PRIVATE_SONGS_OF_OTHERS.get(b.auth, [])}
+            if b.auth != "carol":
+                forbidden.add(manifest["song.carol"])
+            for item in results_b.get("song") or []:
+                if item["id"] in forbidden:
+                    problems.append(f"song: B returned {item['id']}, a song of another user or organization")
+        return problems
+
+    return subsonic(endpoint, params, f=f, compare="status", check=check, name=name, **kwargs)
+
+
+def search_formats(endpoint: str, params: dict[str, Any], fs: tuple[str | None, ...] = ("json", None, "jsonp"),
+                   name: str = "", **kwargs: Any) -> list[Case]:
+    """A search case in every format; a given name gains the format, as subsonic() names them."""
+    return [search_case(endpoint, params, f=f, name=f"{name}/{f or 'xml'}" if name else "", **kwargs)
+            for f in fs]
 
 
 def write(endpoint, params, rows, name, **kwargs):
@@ -406,15 +507,30 @@ CASES = [
     subsonic("getRandomSongs", {"size": 0}, name="getRandomSongs/size zero"),
 
     # ----------------------------------------------------------------------------------- search
-    *formats("search3", {"query": "Sigur"}),
-    subsonic("search3", {"query": "坂本"}, name="search3/non-ascii"),
-    subsonic("search3", {"query": ""}, name="search3/empty query"),
-    subsonic("search3", {"query": "Alice", "artistCount": 0, "albumCount": 1, "songCount": 1, "songOffset": 1},
-             name="search3/counts and offsets"),
-    subsonic("search3", {"query": "Bob"}, user="alice", name="search3/as alice"),
+    # A non-blank query's results depend on the search engine (PHP's TNTSearch against Rust's
+    # database engine, #226): those cases compare by #226's rule instead of the body, in every
+    # format. A blank query ('', "", '', or absent) enumerates the library without the engine,
+    # so it compares exactly, as do the validation errors.
+    *search_formats("search3", {"query": "Sigur"}),
+    search_case("search3", {"query": "坂本"}, name="search3/non-ascii"),
+    *search_formats("search3", {"query": ""}, name="search3/blank query"),
+    search_case("search3", {"query": "Alice", "artistCount": 0, "albumCount": 1, "songCount": 1, "songOffset": 1},
+                name="search3/counts and offsets"),
+    search_case("search3", {"query": "Bob"}, user="alice", name="search3/as alice"),
     subsonic("search3", {"query": "Sigur", "songCount": 501}, name="search3/count too large"),
-    *formats("search2", {"query": "Motör"}),
-    subsonic("search2", {"query": ""}, name="search2/empty query"),
+    subsonic("search2", {"query": "Sigur", "songCount": 501}, name="search2/count too large"),
+    *search_formats("search2", {"query": "Motör"}),
+    *search_formats("search2", {"query": ""}, name="search2/blank query"),
+    subsonic("search3", {"query": "Sigur", "artistOffset": -1}, name="search3/negative artist offset"),
+    subsonic("search3", {"query": "Sigur", "albumOffset": -1}, name="search3/negative album offset"),
+    subsonic("search3", {"query": "Sigur", "songOffset": -1}, name="search3/negative song offset"),
+    subsonic("search3", {"query": "Sigur", "songCount": "abc"}, name="search3/count not a number"),
+    subsonic("search3", {"query": "Sigur", "songCount": ""}, name="search3/count empty"),
+    subsonic("search3", {"query": "Sigur", "songCount": "1.5"}, name="search3/count not an integer"),
+    subsonic("search3", {"query": "Sigur", "songOffset": 500}, name="search3/offset past the library"),
+    Case(path="/rest/search3.view", method="POST", auth=None, name="search3/count too large as a number",
+         query={"v": "1.16.1", "c": "parity", "f": "json", "apiKey": "{{subsonic.admin}}"},
+         json={"query": "Sigur", "songCount": 501}, ignore_headers=RUST_FRAMEWORK_HEADERS),
 
     # ----------------------------------------------------------------------------------- starred
     *formats("getStarred"),

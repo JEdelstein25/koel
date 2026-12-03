@@ -134,6 +134,8 @@ async fn serve(
         "getAlbum" => handlers::get_album(request, user).await,
         "getSong" => handlers::get_song(request, user).await,
         "getGenres" => handlers::get_genres(request, user).await,
+        "search2" => handlers::search2(request, user).await,
+        "search3" => handlers::search3(request, user).await,
         "getUser" => handlers::get_user(request, user).await,
         "getAvatar" => handlers::get_avatar(request, user).await,
         "stream" => handlers::stream(request, user, http()).await,
