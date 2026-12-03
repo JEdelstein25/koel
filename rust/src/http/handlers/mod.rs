@@ -36,6 +36,7 @@ pub mod playlist_songs;
 pub mod playlists;
 pub mod profile;
 pub mod queue;
+pub mod radio_stations;
 pub mod ratings;
 pub mod scrobble;
 pub mod settings;

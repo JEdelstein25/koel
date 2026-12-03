@@ -310,6 +310,17 @@ pub async fn disabled_in_demo(
     Ok(next.run(request).await)
 }
 
+/// [`disabled_in_demo`]'s check, for a handler whose route binds a model: PHP's `SubstituteBindings`
+/// runs before `HandleDemoMode`, so an unknown model answers its 404 first. Call it after the
+/// binding.
+pub async fn refuse_in_demo(request: &Request, code: u16, admin_override: bool) -> laravel::Result<()> {
+    if laravel::config().section::<Koel>().demo {
+        demo_constraint(request, code, admin_override).await?;
+    }
+
+    Ok(())
+}
+
 /// PHP's `#[RequiresDemo($code, $allowAdminOverride)]`: the reverse of [`disabled_in_demo`], for
 /// routes that exist only in demo mode.
 #[middleware]

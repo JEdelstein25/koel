@@ -16,7 +16,7 @@ example.com are checked with a DNS lookup, never fetched.
 import urllib.parse
 
 from fixture_servers import FEEDS, ITUNES_FAILING_ID, RADIO
-from parity import BYTE_HEADERS, Case
+from parity import BYTE_HEADERS, RUST_FRAMEWORK_HEADERS, Case
 
 # Tables the section writes -> columns compared only as null or set (created_at and updated_at always are).
 PODCAST_ROWS = {
@@ -58,7 +58,9 @@ def subscribe(url: str, name: str, **kwargs) -> Case:
 
 
 def station_write(path: str, method: str = "POST", *, name: str, ignore: list[str] | None = None, **kwargs) -> Case:
-    return Case(path, method=method, name=name, rows=RADIO_ROWS, ignore=TIMES + (ignore or []), **kwargs)
+    # Rust serves the station routes (#96), so --strict leaves out the headers only the frameworks differ in.
+    return Case(path, method=method, name=name, rows=RADIO_ROWS, ignore=TIMES + (ignore or []),
+                ignore_headers=RUST_FRAMEWORK_HEADERS, **kwargs)
 
 
 def signed_path(res) -> str:
@@ -176,10 +178,11 @@ CASES = [
          sql=[f"UPDATE songs SET path = '{FEEDS}/missing-episode' WHERE id = '{{{{episode.2}}}}'"]),
 
     # Radio stations: listing
-    Case("/api/radio/stations", name="stations"),
-    Case("/api/radio/stations", auth="alice", name="stations as alice"),
-    Case("/api/radio/stations", auth="carol", name="stations as another organization"),
-    Case("/api/radio/stations", auth=None, name="stations as a guest"),
+    Case("/api/radio/stations", name="stations", ignore_headers=RUST_FRAMEWORK_HEADERS),
+    Case("/api/radio/stations", auth="alice", name="stations as alice", ignore_headers=RUST_FRAMEWORK_HEADERS),
+    Case("/api/radio/stations", auth="carol", name="stations as another organization",
+         ignore_headers=RUST_FRAMEWORK_HEADERS),
+    Case("/api/radio/stations", auth=None, name="stations as a guest", ignore_headers=RUST_FRAMEWORK_HEADERS),
     # GET /api/radio/stations/{station} is registered by apiResource but the controller has no show action, so PHP
     # answers 500 (its debug page has a trace, so only the status is compared). #96 decides what Rust does there.
     Case(STATION, compare="status", name="station show (500 in PHP)", env=NO_DEBUG),
@@ -216,7 +219,7 @@ CASES = [
     station_write("/api/radio/stations", json={"name": "Public?", "url": f"{RADIO}/new"},
                   name="station create without is_public (500 in PHP)", env=NO_DEBUG),
     station_write("/api/radio/stations", json={"name": "Guest FM", "url": f"{RADIO}/new", "is_public": False},
-                  auth="gina",
+                  auth="gina", env=NO_DEBUG,
                   name="station create as a guest role", ignore=NEW_STATION),
     station_write("/api/radio/stations", json={"name": "x", "url": f"{RADIO}/new"}, auth=None,
                   name="station create as a guest"),
@@ -233,12 +236,91 @@ CASES = [
     station_write(PRIVATE_STATION, method="PUT", json={"name": "Taken", "url": f"{RADIO}/alice"},
                   name="station update someone else's"),
     station_write(STATION, method="PUT", json={"name": "Taken", "url": f"{RADIO}/stream"}, auth="alice",
-                  name="station update as alice"),
+                  name="station update as alice", env=NO_DEBUG),
     station_write(STATION, method="DELETE", name="station delete"),
     station_write(PRIVATE_STATION, method="DELETE", auth="alice", name="station delete own as alice"),
     station_write(PRIVATE_STATION, method="DELETE", name="station delete someone else's"),
     station_write(STATION, method="DELETE", auth=None, name="station delete as a guest"),
-    station_write("/api/radio/stations/01ARZ3NDEKTSV4RRFFQ69G5FAV", method="DELETE", name="station delete unknown"),
+    station_write("/api/radio/stations/01ARZ3NDEKTSV4RRFFQ69G5FAV", method="DELETE", name="station delete unknown",
+                  env=NO_DEBUG),
+    # Rust serves these routes (#96): odd inputs answer as PHP's form requests, DTOs and bindings do. Error cases
+    # run without PHP's debug trace.
+    station_write("/api/radio/stations", form={"name": "Form FM", "url": f"{RADIO}/form", "is_public": "1"},
+                  name="station create form body", ignore=NEW_STATION),
+    station_write("/api/radio/stations", json={"name": "Zero FM", "url": f"{RADIO}/zero", "is_public": 0,
+                                               "logo": None, "homepage_url": "ftp://example.com/radio"},
+                  name="station create odd/is_public 0 and an ftp homepage", ignore=NEW_STATION),
+    station_write("/api/radio/stations", json={"name": "One FM", "url": f"{RADIO}/one", "is_public": "1",
+                                               "description": None},
+                  name="station create odd/is_public as text", ignore=NEW_STATION),
+    station_write("/api/radio/stations", json={"name": "True FM", "url": f"{RADIO}/true", "is_public": "true"},
+                  name="station create odd/is_public true as text"),
+    station_write("/api/radio/stations", json={"name": "Null FM", "url": f"{RADIO}/null", "is_public": None},
+                  name="station create odd/is_public null (500 in PHP)", env=NO_DEBUG),
+    station_write("/api/radio/stations", json={"name": 42, "url": f"{RADIO}/n", "is_public": [1],
+                                               "description": ["x"], "homepage_url": 7},
+                  name="station create odd/wrong types"),
+    station_write("/api/radio/stations", json={"name": ["a"], "url": [f"{RADIO}/n"], "is_public": True},
+                  name="station create odd/lists"),
+    station_write("/api/radio/stations", json={"name": "   ", "url": "   ", "is_public": True},
+                  name="station create odd/blank"),
+    station_write("/api/radio/stations", json={"name": "Ftp FM", "url": "ftp://11.0.0.1/stream", "is_public": True},
+                  name="station create odd/ftp url"),
+    station_write("/api/radio/stations", json={"name": "Nope FM", "url": "11.0.0.1:8402/stream", "is_public": True},
+                  name="station create odd/url without a scheme"),
+    station_write("/api/radio/stations", json={"name": "Case FM", "url": f"{RADIO.upper()}/STREAM",
+                                               "is_public": True},
+                  name="station create odd/url in another case", ignore=NEW_STATION),
+    station_write("/api/radio/stations", json={"name": "Num FM", "url": f"{RADIO}/num", "logo": 12345678,
+                                               "is_public": True},
+                  name="station create odd/logo as a number", ignore=NEW_STATION, env=NO_DEBUG),
+    station_write("/api/radio/stations", json={"name": "Bob FM", "url": f"{RADIO}/bob", "is_public": True},
+                  auth="bob", name="station create as a manager", ignore=NEW_STATION),
+    station_write(STATION, method="PUT", json={"name": "Kept FM", "url": f"{RADIO}/stream"},
+                  name="station update odd/without is_public or description"),
+    station_write(STATION, method="PUT", json={"name": "Null FM", "url": f"{RADIO}/stream", "is_public": None},
+                  name="station update odd/is_public null"),
+    station_write(STATION, method="PUT", json={"name": "Logo FM", "url": f"{RADIO}/stream", "logo": None},
+                  name="station update odd/null logo removes it"),
+    station_write(STATION, method="PUT", json={"name": "Logo FM", "url": f"{RADIO}/stream", "logo": ""},
+                  name="station update odd/empty logo removes it"),
+    station_write(STATION, method="PUT", json={"name": "Logo FM", "url": f"{RADIO}/stream", "logo": 12345678},
+                  name="station update odd/logo as a number"),
+    station_write(STATION, method="PUT", json={"name": "Taken", "url": f"{RADIO}/alice"},
+                  auth="alice", name="station update odd/url of another user's station as alice", env=NO_DEBUG),
+    station_write(PRIVATE_STATION, method="PUT", json={"name": "Mine", "url": f"{RADIO}/alice", "is_public": "0"},
+                  auth="alice", name="station update own as alice", ignore=["logo"]),
+    station_write(PRIVATE_STATION, method="PUT", json={"name": "Taken", "url": f"{RADIO}/stream"},
+                  auth="bob", name="station update as a manager"),
+    station_write(STATION, method="PUT", json={"name": "Taken", "url": f"{RADIO}/stream"}, auth="carol",
+                  name="station update as another organization's admin", env=NO_DEBUG),
+    station_write(STATION, method="PUT", json={"name": "x", "url": f"{RADIO}/stream"}, auth=None,
+                  name="station update as a guest"),
+    station_write("/api/radio/stations/01ARZ3NDEKTSV4RRFFQ69G5FAV", method="PATCH", json={"name": "x"},
+                  name="station update unknown", env=NO_DEBUG),
+    station_write("/api/radio/stations/{{radio.admin_public}}x", method="PUT", json={"name": "x"},
+                  name="station update odd/id with a suffix", env=NO_DEBUG),
+    station_write(STATION, method="DELETE", auth="carol", name="station delete as another organization's admin",
+                  env=NO_DEBUG),
+    station_write(STATION, method="DELETE", auth="bob", name="station delete as a manager"),
+    # Demo mode refuses the writes (403) except to admins, after the station's binding (404).
+    station_write("/api/radio/stations", json={"name": "Demo FM", "url": f"{RADIO}/demo", "is_public": True},
+                  auth="alice", name="station demo/create as alice", env={**NO_DEBUG, "KOEL_DEMO": "true"}),
+    station_write("/api/radio/stations", json={"name": "Demo FM", "url": f"{RADIO}/demo", "is_public": True},
+                  name="station demo/create as admin", env={**NO_DEBUG, "KOEL_DEMO": "true"}, ignore=NEW_STATION),
+    station_write(PRIVATE_STATION, method="PUT", json={"name": "x"}, auth="alice",
+                  name="station demo/update as alice", env={**NO_DEBUG, "KOEL_DEMO": "true"}),
+    station_write(PRIVATE_STATION, method="DELETE", auth="alice", name="station demo/delete as alice",
+                  env={**NO_DEBUG, "KOEL_DEMO": "true"}),
+    station_write("/api/radio/stations/01ARZ3NDEKTSV4RRFFQ69G5FAV", method="DELETE", auth="alice",
+                  name="station demo/delete unknown", env={**NO_DEBUG, "KOEL_DEMO": "true"}),
+    station_write(STATION, method="DELETE", name="station demo/delete as admin", env={**NO_DEBUG, "KOEL_DEMO": "true"}),
+    # The methods PHP keeps on these paths.
+    Case("/api/radio/stations", method="PUT", json={}, name="station other methods/put on the list", env=NO_DEBUG),
+    Case("/api/radio/stations", method="DELETE", name="station other methods/delete the list", env=NO_DEBUG),
+    Case(STATION, method="POST", json={}, name="station other methods/post on a station", env=NO_DEBUG),
+    Case("/api/radio/stations", method="OPTIONS", auth=None, name="station other methods/preflight",
+         headers={"Origin": "http://example.com", "Access-Control-Request-Method": "POST"}),
 
     # Now playing, stream URLs and the stream itself
     Case(f"{STATION}/now-playing", name="now playing before streaming"),
@@ -269,7 +351,16 @@ CASES = [
     Case(f"{PODCAST}/episodes", env=OFF, name="disabled/episodes"),
     Case("/api/podcasts", method="POST", json={"url": f"{FEEDS}/podcast.xml"}, env=OFF, rows=PODCAST_ROWS,
          name="disabled/subscribe"),
-    Case("/api/radio/stations", env=OFF, name="disabled/stations"),
+    Case("/api/radio/stations", env={**OFF, **NO_DEBUG}, name="disabled/stations",
+         ignore_headers=RUST_FRAMEWORK_HEADERS),
+    Case("/api/radio/stations", env={**OFF, **NO_DEBUG}, name="disabled/stations as a browser",
+         headers={"Accept": "text/html"}, scrub=BOOST, ignore_headers=RUST_FRAMEWORK_HEADERS),
+    station_write("/api/radio/stations", json={"name": "Off FM", "url": f"{RADIO}/off", "is_public": True},
+                  env={**OFF, **NO_DEBUG}, name="disabled/stations create"),
+    station_write(STATION, method="PUT", json={"name": "Off FM", "url": f"{RADIO}/stream"},
+                  env={**OFF, **NO_DEBUG}, name="disabled/stations update"),
+    station_write("/api/radio/stations/01ARZ3NDEKTSV4RRFFQ69G5FAV", method="DELETE",
+                  env={**OFF, **NO_DEBUG}, name="disabled/stations delete unknown"),
     Case(f"{STATION}/now-playing", env=OFF, name="disabled/now playing"),
     Case("/radio/stream/{{radio.admin_public}}", query=AUDIO, env=OFF, compare="status", name="disabled/stream"),
 ]

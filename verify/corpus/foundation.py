@@ -260,7 +260,10 @@ for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key",
               # #195: the pages that boot the Vue app and their manifests.
               "GET /", "GET remote", "GET manifest.json", "GET manifest-remote.json",
               # #196: demo mode's own routes.
-              "GET demo/new-session", "GET api/demo/credits"]:
+              "GET demo/new-session", "GET api/demo/credits",
+              # #96: radio stations.
+              "GET api/radio/stations", "POST api/radio/stations", "PUT api/radio/stations/{station}",
+              "DELETE api/radio/stations/{station}"]:
     OVERRIDES.setdefault(route, {})["ignore_headers"] = RUST_FRAMEWORK_HEADERS
 for route in ["GET /", "GET remote"]:
     OVERRIDES[route]["scrub"] = [BOOST_HEAD]

@@ -133,6 +133,18 @@ impl Written for PlaylistFolder {
 
 impl Written for RadioStation {
     const AUDITED: bool = true;
+    // `$user->radioStations()->create([...])` in `RadioService::createRadioStation`'s order, then
+    // `user_id` and the ULID.
+    const CREATED_ORDER: &'static [&'static str] = &[
+        "url",
+        "name",
+        "logo",
+        "description",
+        "is_public",
+        "homepage_url",
+        "user_id",
+        "id",
+    ];
     const IMAGES: &'static [ModelImage] = &[ModelImage {
         column: "logo",
         has_thumbnail: false,
