@@ -41,6 +41,7 @@ pub mod queue;
 pub mod radio_stations;
 pub mod ratings;
 pub mod scrobble;
+pub mod search;
 pub mod settings;
 pub mod song_urls;
 pub mod song_waveform;

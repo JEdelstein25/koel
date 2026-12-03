@@ -9,8 +9,8 @@ use crate::http::handlers::{
     encyclopedia_information, equalizer_presets, favorites, genres, hidden_songs, initial_data, interactions,
     invitations, lastfm, library_statistics, licenses, listenbrainz, listening_statistics, media_browser,
     object_storage, overview, passkeys, playlist_collaboration, playlist_folders, playlist_songs, playlists, podcasts,
-    profile, queue, radio_stations, ratings, scrobble, settings, song_urls, song_waveform, songs, subsonic_api_key,
-    themes, two_factor, upload, users, youtube,
+    profile, queue, radio_stations, ratings, scrobble, search, settings, song_urls, song_waveform, songs,
+    subsonic_api_key, themes, two_factor, upload, users, youtube,
 };
 use crate::http::middleware::{disabled_in_demo, embeds_enabled, embeds_throttle, requires_plus, strict_throttle};
 use crate::http::proxy::php_unless_song_uuid;
@@ -122,6 +122,10 @@ pub fn routes(route: &mut Router, config: &Config) {
         route.get("/genres/{genre}", genres::show);
         route.get("/genres/{genre}/songs", genres::songs);
         route.get("/genres/{genre}/songs/queue", genres::queue);
+        route.get("/search", search::excerpt);
+        route.get("/search/songs", search::songs);
+        route.get("/search/albums", search::albums);
+        route.get("/search/artists", search::artists);
         route.get("/songs", songs::index);
         route.put("/songs", songs::update);
         route.delete("/songs", songs::destroy);

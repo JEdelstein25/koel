@@ -42,6 +42,7 @@ pub mod rating_service;
 pub mod rich_text_sanitizer;
 pub mod safe_http;
 pub mod scrobble_service;
+pub mod search_service;
 pub mod security_notice_service;
 pub mod setting_service;
 pub mod simple_lrc_reader;

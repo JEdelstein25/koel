@@ -215,6 +215,10 @@ const SERVED_BY_RUST: &[(&str, &[Method])] = &[
     ("/api/overview", &[Method::GET]),
     ("/api/albums/{album}/songs", &[Method::GET]),
     ("/api/artists/{artist}/songs", &[Method::GET]),
+    ("/api/search", &[Method::GET]),
+    ("/api/search/songs", &[Method::GET]),
+    ("/api/search/albums", &[Method::GET]),
+    ("/api/search/artists", &[Method::GET]),
 ];
 
 const METHODS: [Method; 6] = [
