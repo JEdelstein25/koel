@@ -19,22 +19,17 @@ mod song_previews;
 mod storage;
 mod subsonic_api_key;
 
-use laravel::config::Config;
 use laravel::schedule::{self, Schedule};
 
 use crate::config::koel::Koel;
-use crate::config::queue::Scheduler;
 use crate::jobs::RunCommand;
 
-/// The daily tasks of routes/console.php, when `RUST_SCHEDULER_ENABLED` is on: each queues a
-/// `RunCommand` job, as PHP queues a `RunCommandJob`. A job whose command no section has ported
-/// yet fails as an unknown command, which is one reason the scheduler stays off until cutover.
+/// The daily tasks of routes/console.php: each queues a `RunCommand` job, as PHP queues a
+/// `RunCommandJob`. The guard test in `rust/tests/it/schedule.rs` requires every command here to
+/// be one the binary serves, so a renamed or unported command fails CI instead of failing at 3
+/// a.m., when the job finally runs.
 #[schedule::tasks]
-fn schedule(schedule: &mut Schedule, config: &Config) {
-    if !config.section::<Scheduler>().enabled {
-        return;
-    }
-
+fn schedule(schedule: &mut Schedule) {
     run(schedule, "koel:scan").skip(skip_scan);
     run(schedule, "koel:prune");
     run(schedule, "koel:podcasts:sync").skip(skip_podcast_sync);

@@ -1,7 +1,7 @@
-//! config/queue.php, and whether the Rust scheduler runs.
+//! config/queue.php.
 
 use laravel::config::queue::{ConnectionConfig, DatabaseQueue, FailedJobs, Queue, RedisQueue, SqsQueue};
-use laravel::config::{self, Env, Section};
+use laravel::config::{self, Env};
 
 /// The queue every Rust job joins on each connection. PHP's jobs use `DB_QUEUE`, `REDIS_QUEUE` or
 /// `SQS_QUEUE` (`default`) in the same `jobs` table, Redis server or SQS account, so until the
@@ -29,12 +29,4 @@ fn queue(env: &Env) -> Queue {
     queue.failed = FailedJobs::Discard;
 
     queue
-}
-
-/// Whether `schedule:run` runs koel's daily tasks. It stays off until cutover (#11) so PHP's
-/// cron entry keeps running them and they don't run twice.
-#[derive(Clone, Debug, Section)]
-pub struct Scheduler {
-    #[env("RUST_SCHEDULER_ENABLED", default = false)]
-    pub enabled: bool,
 }
