@@ -7,6 +7,7 @@ use laravel::http::{Method, Redirect, Request, Response, StatusCode, header};
 use laravel::model::ModelList;
 use laravel::prelude::*;
 use laravel::time::tz::Offset;
+use laravel::validation::{Validate, ValidationError};
 use serde_json::{Map, Value, json};
 
 use crate::config::koel::Koel;
@@ -15,15 +16,15 @@ use crate::helpers::{php, php_date, resource_path};
 use crate::http::subsonic::{Input, SubsonicError, SubsonicRequest, resources, response};
 use crate::jobs::Scrobble;
 use crate::media::image::ImageStorage;
-use crate::models::{Album, Artist, Playlist, Podcast, Role, Song, User, UuidKey};
-use crate::policies::{PlaylistPolicy, SongPolicy, UserPolicy};
+use crate::models::{Album, Artist, Playlist, Podcast, RadioStation, Role, Song, User, UuidKey};
+use crate::policies::{PlaylistPolicy, RadioStationPolicy, SongPolicy, UserPolicy};
 use crate::queries::{InUserContext, Viewer};
-use crate::repositories::{albums, artists, genres, podcasts, songs, users};
-use crate::rules::{SafeUrl, is_int_text, is_numeric, is_url};
+use crate::repositories::{albums, artists, genres, podcasts, radio_stations, songs, users};
+use crate::rules::{HasAudioContentType, SafeUrl, is_int_text, is_numeric, is_url};
 use crate::services::streamer::{RequestedStreamingConfig, Streamer, local};
 use crate::services::{
     download_service, interaction_service, library_summary_service, license, podcast_service, queue_service,
-    scrobble_service,
+    radio_service, scrobble_service,
 };
 
 /// `PingController`.
@@ -805,6 +806,160 @@ pub async fn delete_podcast_channel(request: &SubsonicRequest, user: &User) -> l
     podcast_service::unsubscribe_user_from_podcast(user, &podcast).await?;
 
     Ok(response::ok(&request.format(), json!({})))
+}
+
+/// app/Http/Responses/Subsonic/Resources/RadioStationResource.php. `homePageUrl` is nullable, so
+/// stripNulls drops it from a station without one.
+fn radio_station_resource(station: &RadioStation) -> serde_json::Value {
+    json!({
+        "id": station.id.as_str(),
+        "name": station.name,
+        "streamUrl": station.url,
+        "homePageUrl": station.homepage_url,
+    })
+}
+
+/// `GetInternetRadioStationsController`: the stations the user may listen to.
+pub async fn get_internet_radio_stations(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let viewer = Viewer::new(user, license::edition().await?).await?;
+    let stations = radio_stations::get_all_for_user(&viewer).await?;
+
+    let list: Vec<serde_json::Value> = stations
+        .iter()
+        .map(|station| radio_station_resource(&station.model))
+        .collect();
+
+    Ok(response::ok(
+        &request.format(),
+        json!({ "internetRadioStations": { "internetRadioStation": list } }),
+    ))
+}
+
+/// `CreateInternetRadioStationController`: the user's new station, private and without a logo or
+/// description, answering ok. The controller authorizes nothing, as PHP's doesn't.
+pub async fn create_internet_radio_station(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let url = stream_url(request).await?;
+    let name = required_string(request, "name")?.to_owned();
+    let homepage_url = homepage_url(request)?;
+
+    radio_service::create_radio_station(
+        radio_service::RadioStationCreateData {
+            url,
+            name,
+            description: String::new(),
+            logo: None,
+            is_public: false,
+            homepage_url: match homepage_url {
+                HomepageUrl::Sent(url) => Some(url),
+                HomepageUrl::Keep => None,
+            },
+        },
+        user,
+    )
+    .await?;
+
+    Ok(response::ok(&request.format(), json!({})))
+}
+
+/// `UpdateInternetRadioStationController`: the station `id` names, which the user may update. The
+/// request's `homepageUrl` replaces the station's only when the request sends one.
+pub async fn update_internet_radio_station(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let id = required_string(request, "id")?.to_owned();
+    let url = stream_url(request).await?;
+    let name = required_string(request, "name")?.to_owned();
+    let homepage_url = homepage_url(request)?;
+
+    let viewer = Viewer::new(user, license::edition().await?).await?;
+    let mut found = radio_stations::find_one_with_user_context(&id, &viewer, true).await?;
+    let station = &mut found.model;
+
+    if !RadioStationPolicy::update(user, station).await? {
+        return Err(laravel::abort(403));
+    }
+
+    let data = radio_service::RadioStationUpdateData {
+        name,
+        url,
+        // `$station->description ?? ''`.
+        description: station.description.clone().unwrap_or_default(),
+        // The station's own logo, which `store_optional_image` keeps: a stored file name is
+        // no image data.
+        logo: station.logo.clone(),
+        is_public: station.is_public,
+        homepage_url: match homepage_url {
+            HomepageUrl::Sent(url) => Some(url),
+            HomepageUrl::Keep => station.homepage_url.clone(),
+        },
+    };
+    radio_service::update_radio_station(station, data).await?;
+
+    Ok(response::ok(&request.format(), json!({})))
+}
+
+/// `DeleteInternetRadioStationController`: the station `id` names, which the user may delete.
+pub async fn delete_internet_radio_station(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let id = required_string(request, "id")?.to_owned();
+
+    let viewer = Viewer::new(user, license::edition().await?).await?;
+    let found = radio_stations::find_one_with_user_context(&id, &viewer, true).await?;
+
+    if !RadioStationPolicy::delete(user, &found.model).await? {
+        return Err(laravel::abort(403));
+    }
+
+    radio_service::delete_radio_station(found.model).await?;
+
+    Ok(response::ok(&request.format(), json!({})))
+}
+
+/// A required string parameter (`IdRequest`, and the form requests' `name`): `required|string`, so
+/// any failure — missing, empty, a list, a number — is code 10.
+fn required_string<'a>(request: &'a SubsonicRequest, name: &str) -> laravel::Result<&'a str> {
+    request
+        .string(name)
+        .ok_or_else(|| SubsonicError::required_parameter_missing(None).into())
+}
+
+/// The form requests' `streamUrl`: `bail|required|url|SafeUrl|HasAudioContentType`. Every failure
+/// is PHP's `ValidationException`, code 10 under `rest/*`.
+async fn stream_url(request: &SubsonicRequest) -> laravel::Result<String> {
+    let url = required_string(request, "streamUrl")?.to_owned();
+
+    if !is_url(&url) || !SafeUrl::passes(&url).await? {
+        return Err(SubsonicError::required_parameter_missing(None).into());
+    }
+
+    let audio = AudioStreamUrl {
+        stream_url: url.clone(),
+    };
+    match audio.validate().await {
+        Ok(()) => Ok(url),
+        Err(ValidationError::Failed(error)) => Err(error),
+        Err(_) => Err(SubsonicError::required_parameter_missing(None).into()),
+    }
+}
+
+/// `HasAudioContentType` on the request's `streamUrl`, which `url` and `SafeUrl` already passed
+/// (`bail`, so it never runs on a rejected URL).
+#[derive(Validate)]
+struct AudioStreamUrl {
+    #[validate(HasAudioContentType)]
+    stream_url: String,
+}
+
+/// The form requests' `homepageUrl`: `nullable|string`. The request sending one replaces the
+/// station's; a missing, null (an empty) one keeps it, as PHP's `??` reads it.
+fn homepage_url(request: &SubsonicRequest) -> laravel::Result<HomepageUrl> {
+    match request.input("homepageUrl") {
+        None | Some(Input::Null) => Ok(HomepageUrl::Keep),
+        Some(Input::Text(url)) => Ok(HomepageUrl::Sent(url.clone())),
+        _ => Err(SubsonicError::required_parameter_missing(None).into()),
+    }
+}
+
+enum HomepageUrl {
+    Sent(String),
+    Keep,
 }
 
 /// `filter_var($value, FILTER_VALIDATE_BOOLEAN)`: `1`, `true`, `on` and `yes` (trimmed, in any

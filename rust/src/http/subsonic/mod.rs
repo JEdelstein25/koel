@@ -149,6 +149,10 @@ async fn serve(
         "scrobble" => handlers::scrobble(request, user).await,
         "getPlayQueue" => handlers::get_play_queue(request, user).await,
         "savePlayQueue" => handlers::save_play_queue(request, user).await,
+        "getInternetRadioStations" => handlers::get_internet_radio_stations(request, user).await,
+        "createInternetRadioStation" => handlers::create_internet_radio_station(request, user).await,
+        "updateInternetRadioStation" => handlers::update_internet_radio_station(request, user).await,
+        "deleteInternetRadioStation" => handlers::delete_internet_radio_station(request, user).await,
         _ => return None,
     })
 }

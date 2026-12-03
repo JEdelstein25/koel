@@ -14,7 +14,7 @@ from typing import Any
 
 from parity import BYTE_HEADERS, CORE_HEADERS, RUST_FRAMEWORK_HEADERS, Case, Response, fill, same_length, subsonic
 from corpus.library import fold
-from fixture_servers import FEEDS
+from fixture_servers import FEEDS, RADIO
 from corpus.playback import ON_S3, S3_ENV, SFTP_ENV, SFTP_PLAIN, same_query_names
 
 
@@ -953,13 +953,23 @@ CASES = [
     subsonic("getInternetRadioStations", user="alice", name="getInternetRadioStations/as alice"),
     write("createInternetRadioStation", {"streamUrl": "http://127.0.0.1:8402/new", "name": "New FM"},
           {"radio_stations": ["id"]}, "private address"),
-    write("createInternetRadioStation", {"streamUrl": "http://127.0.0.1:8402/new"}, {"radio_stations": ["id"]},
+    write("createInternetRadioStation", {"streamUrl": f"{RADIO}/new", "name": "New FM",
+                                         "homepageUrl": RADIO}, {"radio_stations": ["id"]}, "success"),
+    write("createInternetRadioStation", {"streamUrl": f"{RADIO}/new", "name": "New FM"},
+          {"radio_stations": ["id"]}, "success xml", f=None),
+    write("createInternetRadioStation", {"streamUrl": f"{RADIO}/new"}, {"radio_stations": ["id"]},
           "missing name"),
     write("updateInternetRadioStation", {"id": "{{radio.admin_public}}", "streamUrl": "http://127.0.0.1:8402/x",
                                          "name": "Renamed FM"}, {"radio_stations": ["id"]}, "private address"),
+    write("updateInternetRadioStation", {"id": "{{radio.admin_public}}", "streamUrl": f"{RADIO}/renamed",
+                                         "name": "Renamed FM"}, {"radio_stations": ["id"]}, "success"),
+    write("updateInternetRadioStation", {"id": "{{radio.admin_public}}", "streamUrl": f"{RADIO}/renamed",
+                                         "name": "Renamed FM"}, {"radio_stations": ["id"]}, "success xml", f=None),
     write("updateInternetRadioStation", {"id": "{{radio.admin_public}}"}, {"radio_stations": ["id"]},
           "missing fields"),
     write("deleteInternetRadioStation", {"id": "{{radio.admin_public}}"}, {"radio_stations": ["id"]}, "own"),
+    write("deleteInternetRadioStation", {"id": "{{radio.admin_public}}"}, {"radio_stations": ["id"]},
+          "own xml", f=None),
     write("deleteInternetRadioStation", {"id": "{{radio.alice_private}}"}, {"radio_stations": ["id"]},
           "private station of another user"),
     write("deleteInternetRadioStation", {"id": "{{radio.admin_public}}"}, {"radio_stations": ["id"]},
@@ -969,7 +979,7 @@ CASES = [
     # ----------------------------------------------- radio and podcasts disabled (both apps restart with the env)
     *(subsonic(ep, params, env=RADIO_OFF, name=f"{ep}/radio disabled") for ep, params in [
         ("getInternetRadioStations", {}),
-        ("createInternetRadioStation", {"streamUrl": "http://127.0.0.1:8402/new", "name": "New FM"}),
+        ("createInternetRadioStation", {"streamUrl": f"{RADIO}/new", "name": "New FM"}),
         ("updateInternetRadioStation", {"id": "{{radio.admin_public}}"}),
         ("deleteInternetRadioStation", {"id": "{{radio.admin_public}}"}),
     ]),
