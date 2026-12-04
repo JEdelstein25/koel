@@ -31,7 +31,8 @@ down uploads, give it its own queue:
 AUDIO_ANALYSIS_QUEUE=analysis
 ```
 
-Then start your queue workers with `php artisan queue:work --queue=default,analysis`.
+Then start your queue workers with `./koel queue:work --queue=default,analysis`. See
+[Background Processes](../cli-commands#background-processes) for how to run the worker in production.
 
 ## Turning It Off
 

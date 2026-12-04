@@ -43,7 +43,7 @@ interface or the command line.
 From the root of your Koel installation, run:
 
 ```bash
-php artisan koel:license:activate YOUR_LICENSE_KEY
+./koel koel:license:activate YOUR_LICENSE_KEY
 ```
 
 If the key is valid, you'll see a Success message.
@@ -64,7 +64,7 @@ re-creation) or move Koel to another server, **make sure to deactivate the licen
 You can do so via the command line:
 
 ```bash
-php artisan koel:license:deactivate
+./koel koel:license:deactivate
 ```
 
 Reload Koel, and it will revert to the Community edition. You can re-activate it at any time following the steps above.

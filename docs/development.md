@@ -11,42 +11,72 @@ It's highly recommended to take a look at Koel's
 [Code Wiki](https://codewiki.google/github.com/koel/koel) to have a better understanding of the code.
 :::
 
-Koel is built with Laravel and Vue.js, and as such, it requires a PHP environment to run.
-There are multiple ways to set up a PHP development environment, but if you're on macOS,
-the easiest way is probably to use [Laravel Herd](https://herd.laravel.com/).
-You will also need [Node.js](https://nodejs.org/) and [pnpm](https://pnpm.io/) to build the client application.
+Koel's backend is built with [Laravel Rust](https://laravel.com) and its frontend with Vue.js. To work on it, you need:
+
+* A [Rust](https://www.rust-lang.org/) toolchain, 1.99 or newer. Install it with [rustup](https://rustup.rs); the
+  pinned version in `rust/rust-toolchain.toml` is downloaded automatically.
+* [Node.js](https://nodejs.org/) (>= 20) and [pnpm](https://pnpm.io/) for the client application.
+* A database. SQLite is the easiest for development; MySQL/MariaDB and PostgreSQL work too.
+
 For more requirements, refer to the [Requirements section](./guide/getting-started#requirements).
 
-### Running the Local Webserver
+### Setting Up
 
 First, clone the repository and install the dependencies:
 
 ```bash
 git clone https://github.com/koel/koel.git
 cd koel
-composer install
 pnpm install
 ```
 
-You can now start the development server with `composer dev`:
+Then set up the backend in `rust/` — its own Cargo workspace with its own `.env`. Running the install
+wizard once configures the database, generates an app key, and creates a default admin user:
 
 ```bash
-composer dev
+cd rust
+cargo run -- koel:init
 ```
 
-A development version of Koel should now be available at `http://localhost:8000` with full HMR support.
-Every change you make to the client application will be reflected in the browser immediately.
+You can also just copy `.env.example` to `.env` and edit it by hand; see
+[Environment Variables](/environment-variables) for what each value does.
 
-`composer dev` runs `php artisan dev`, which starts the web server, a queue worker, and Vite. On macOS and Linux with Node.js 22.13 or later, each one gets its own tab in the terminal; elsewhere their output is shown together.
+### Running the Development Server
+
+You need two terminals. In the first one, run the backend server, which serves the API, the Subsonic
+API, and the frontend build on one port:
+
+```bash
+cd rust
+cargo run -- serve
+```
+
+If your `.env` configures a queue (anything other than `sync`), run a worker in a second terminal so
+queued jobs are processed:
+
+```bash
+cd rust
+cargo run -- queue:work
+```
+
+To work on the client with hot reload, run Vite+'s development server in another terminal:
+
+```bash
+pnpm exec vp dev
+```
+
+With the Vite dev server running, the backend serves the live-reloading version of the client
+instead of the compiled one. Open the address `serve` prints (by default
+`http://localhost:8000`) in your browser: every change you make to the client application will be
+reflected immediately, and backend changes take effect when you restart `cargo run -- serve`.
 
 ### Testing, Linting, Static Analysis, etc.
 
 ```bash
-# PHP-related code quality tasks
-composer test        # Run the PHP test suite
-composer cs          # Run code style checker
-composer cs:fix      # Run code style fixer
-composer analyze     # Run PHP static analysis
+# Backend (run from rust/)
+cargo test                          # Run the backend test suite
+cargo fmt --check                   # Check formatting
+cargo clippy --all-targets -- -D warnings   # Lint
 
 # Client code quality tasks
 pnpm run build       # Build a production version of the client application
@@ -57,7 +87,7 @@ pnpm run check       # Format + lint + type check
 ## Koel Docs
 
 Of course, you are welcome to contribute to Koel Docs (this documentation) as well!
-Koel’s documentation is built with [VitePress](https://vitepress.dev/) and stored under the `docs` directory in the same repository as Koel.
+Koel's documentation is built with [VitePress](https://vitepress.dev/) and stored under the `docs` directory in the same repository as Koel.
 To start the VitePress instance, use the following command:
 
 ```bash
@@ -71,4 +101,3 @@ pnpm docs:dev
 
 The documentation should now be available at `http://localhost:5173`.
 For more information on how to work with VitePress, check out its [official website](https://vitepress.dev/).
-

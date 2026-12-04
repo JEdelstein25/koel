@@ -53,7 +53,7 @@ FFMPEG_PATH=/usr/bin/ffmpeg
 Run:
 
 ```bash
-php artisan koel:doctor
+./koel koel:doctor
 ```
 
 It tells you whether Koel can find and run FFmpeg.

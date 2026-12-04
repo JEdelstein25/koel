@@ -21,11 +21,11 @@ for details.
 | `STORAGE_DRIVER` | The storage driver for your media files. Valid values: `local`, `sftp`, `s3` (Koel Plus), `dropbox` (Koel Plus), `webdav` (Koel Plus). See [Cloud Storage Support](plus/cloud-storage-support). | `local` |
 | `MEDIA_PATH` | The absolute path to your media directory. Required when using `STORAGE_DRIVER=local`. Can also be changed via the web interface. | _(empty)_ |
 | `ARTIFACTS_PATH` | The absolute path to store Koel artifacts (transcoded files, podcast episodes, temporary downloads, etc.). If empty, uses the system's temporary directory. | _(empty)_ |
-| `LARAVEL_STORAGE_PATH` | Absolute path Koel uses for writable runtime data — album/artist images (under `app/public/images`), logs, search indexes, framework cache, sessions. Set this to keep mutable state outside the application directory (read-only deploys, multi-instance setups, etc.). After setting it, run `php artisan storage:link` (or `composer koel:init`) so `public/storage` symlinks to `LARAVEL_STORAGE_PATH/app/public`. | `<app>/storage` |
+| `LARAVEL_STORAGE_PATH` | Absolute path Koel uses for writable runtime data — album/artist images (under `app/public/images`), logs, search indexes, framework cache, sessions. Set this to keep mutable state outside the application directory (read-only deploys, multi-instance setups, etc.). After setting it, run `./koel koel:init` so `public/storage` symlinks to `LARAVEL_STORAGE_PATH/app/public`. | `<app>/storage` |
 
 :::info Upgrading an older Koel install
 The image storage location moved from `public/img/storage/` to `storage/app/public/images/`
-(or `LARAVEL_STORAGE_PATH/app/public/images/` when set). `php artisan koel:init` handles the
+(or `LARAVEL_STORAGE_PATH/app/public/images/` when set). `./koel koel:init` handles the
 migration automatically on the first run after upgrading — no manual action needed.
 
 If `koel:init` reports `Some legacy images could not be migrated. Keeping public/img/storage
@@ -35,7 +35,7 @@ permissions issue on `storage/`). As a last resort, perform the move manually:
 ```bash
 mkdir -p "${LARAVEL_STORAGE_PATH:-$(pwd)/storage}/app/public/images"
 rsync -a public/img/storage/ "${LARAVEL_STORAGE_PATH:-$(pwd)/storage}/app/public/images/"
-php artisan storage:link
+./koel koel:init
 ```
 
 After confirming images render, the old `public/img/storage/` directory can be removed.
@@ -52,11 +52,11 @@ Required when `STORAGE_DRIVER=s3`. Remember to set your CORS policy to allow acc
 | `AWS_REGION` | The region of your bucket. Set to `auto` for Cloudflare R2. | _(empty)_ |
 | `AWS_ENDPOINT` | The endpoint URL for S3-compatible services. | _(empty)_ |
 | `AWS_BUCKET` | The name of your S3 bucket. | _(empty)_ |
-| `PRESIGNED_UPLOAD_MAX_SIZE` | The largest file in MB that can be uploaded. Files go straight to the bucket without passing through PHP, so PHP's `upload_max_filesize` doesn't apply. | `2048` |
+| `PRESIGNED_UPLOAD_MAX_SIZE` | The largest file in MB that can be uploaded. Files go straight to the bucket without passing through Koel's server, so no server-side upload size limit applies. | `2048` |
 
 ### Dropbox
 
-Required when `STORAGE_DRIVER=dropbox`. Run `php artisan koel:setup-dropbox` to set all Dropbox-related variables.
+Required when `STORAGE_DRIVER=dropbox`. Run `./koel koel:storage:dropbox` to set all Dropbox-related variables.
 
 | Variable | Description | Default |
 |---|---|---|
@@ -100,13 +100,13 @@ Required when `STORAGE_DRIVER=webdav`.
 | `SYNC_LOG_LEVEL` | The verbosity of sync logs (found under `storage/logs/`). Options: `all`, `error`. | `error` |
 | `SCAN_LOG_MAX_FILES` | How many scan logs to keep under `storage/logs/`. A scan with nothing to report writes none. `0` keeps them all. | `30` |
 | `ANALYZE_AUDIO_ON_SCAN` <PlusBadge /> | Whether to analyze each song's loudness and waveform as soon as it's scanned or uploaded. The analysis runs as a queue job if a queue is configured. Requires FFmpeg. See [Volume Normalization & Waveforms](plus/volume-normalization). | `false` |
-| `AUDIO_ANALYSIS_QUEUE` <PlusBadge /> | The queue for the audio analysis jobs. Set it (e.g. to `analysis`) and run your workers with `php artisan queue:work --queue=default,analysis` so that uploads are always handled before the analysis. | _(empty: the default queue)_ |
+| `AUDIO_ANALYSIS_QUEUE` <PlusBadge /> | The queue for the audio analysis jobs. Set it (e.g. to `analysis`) and run your workers with `./koel queue:work --queue=default,analysis` so that uploads are always handled before the analysis. | _(empty: the default queue)_ |
 
 ## Streaming & Transcoding
 
 | Variable | Description | Default |
 |---|---|---|
-| `STREAMING_METHOD` | The streaming method. Options: `php`, `x-sendfile`, `x-accel-redirect`. See [Streaming Music](usage/streaming). Using `x-sendfile` or `x-accel-redirect` is highly recommended for better performance. | `php` |
+| `STREAMING_METHOD` | The streaming method. Options: `php` (Koel streams the file itself — the value is kept from Koel's earlier, PHP-based releases), `x-sendfile`, `x-accel-redirect`. See [Streaming Music](usage/streaming). Using `x-sendfile` or `x-accel-redirect` is highly recommended for better performance. | `php` |
 | `TRANSCODE_FLAC` | Whether to transcode FLAC to AAC on the fly. Set to `false` to stream FLAC as-is. | `true` |
 | `TRANSCODE_ON_SCAN` | Whether to transcode songs that need it as soon as they're scanned or uploaded, instead of on their first play. Songs uploaded to cloud or remote storage are transcoded while the upload is processed; others use a queue job if a queue is configured. | `false` |
 | `PREVIEWS_ON_SCAN` | Whether to create a 30-second, lower-quality preview of each song as soon as it's scanned or uploaded. Embeds in Preview mode <PlusBadge /> play it instead of the full song. To create previews for songs already in your library, run [`koel:create-song-previews`](cli-commands#koel-create-song-previews). | `false` |

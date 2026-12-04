@@ -1,11 +1,11 @@
 ---
-description: Full-text instant search powered by Laravel Scout with support for TNTSearch, Algolia, and Meilisearch.
+description: Instant full-text search over your music collection — songs, albums, and artists, with no extra service to configure.
 ---
 
 # Instant Search
 
-Powered by [Laravel Scout](https://github.com/laravel/scout), Koel provides an instant search feature that performs full-text,
-fuzzy searches against your music collection and returns the most relevant results as you type.
+Koel provides an instant search feature that performs full-text searches against your music collection
+and returns the most relevant results as you type.
 
 <video controls playsinline poster="../assets/videos/search-poster.webp">
   <source src="../assets/videos/search.mp4" type="video/mp4"/>
@@ -14,35 +14,18 @@ fuzzy searches against your music collection and returns the most relevant resul
 
 ## Configuration
 
-Out of the box, Koel uses [TNTSearch](https://github.com/teamtnt/tntsearch), a powerful full-text search engine written entirely in PHP and requires no configuration.
-
-Switching to [Algolia](https://www.algolia.com/) is just a matter of changing the driver value to `algolia` and populating the credentials into `.env`:
-
-```
-SCOUT_DRIVER=algolia
-ALGOLIA_APP_ID=<your-algolia-app-id>
-ALGOLIA_SECRET=<your-algolia-secret>
-```
-
-Similarly, you can use [Meilisearch](https://www.meilisearch.com/):
-
-```
-SCOUT_DRIVER=meilisearch
-MEILISEARCH_HOST=<your-meilisearch-host>
-MEILISEARCH_KEY=<your-meilisearch-key>
-```
+None — search runs against your database, so it works out of the box with any database engine Koel
+supports. There is no separate search service to install or configure.
 
 ## Update the Search Index
 
-If the configuration is done after you have already populated Koel with songs, you'll need to update the search index.
-You can do so by running this command:
+You normally don't need to: Koel keeps the search index up to date automatically whenever you add,
+update, or delete songs, albums, or artists. After importing a library or restoring a database, you
+can backfill the index once with:
 
 ```bash
-php artisan koel:search:import
+./koel koel:search:import
 ```
-
-Afterward and for future changes, the index will be updated automatically whenever you add, update, or delete songs, albums, or artists.
-There's literally nothing you need to do to keep the index up to date.
 
 ## Usage
 

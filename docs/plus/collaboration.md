@@ -25,7 +25,7 @@ When you scan for music with the `koel:scan` command, discovered songs will be m
 You can change this behavior by passing the `--private` option to the command and/or explicitly specify the owner of the songs with the `--owner` option.
 
 ```bash
-php artisan koel:scan --private --owner=2
+./koel koel:scan --private --owner=2
 ```
 
 ### Migrating from Community Edition
