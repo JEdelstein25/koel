@@ -1,33 +1,41 @@
-{
-	# Uncomment the following block when running behind a reverse proxy that
-	# terminates TLS (e.g. nginx, Apache). Adjust the trusted-proxies CIDR if
-	# the proxy lives on a different host.
-	# auto_https off
-	# servers {
-	# 	trusted_proxies static 127.0.0.1/32
-	# }
+# A reverse proxy in front of the Koel server.
+#
+# Koel's server (`./koel serve`) serves the whole application — the web interface,
+# the APIs, media streaming, and uploads — on one port, listening on 127.0.0.1:8000
+# by default (SERVER_HOST and SERVER_PORT in .env). Put Caddy in front of it to
+# terminate TLS (automatic with a real public domain) and add compression.
+#
+# Copy this file to Caddyfile in the same directory, replace koel.example.com with
+# the domain you serve from, and run `caddy run`. Behind another reverse proxy,
+# see the comment at the bottom.
 
-	frankenphp {
-		php_ini display_errors "off"
-		php_ini log_errors "on"
-		php_ini error_reporting "E_ALL & ~E_DEPRECATED & ~E_STRICT"
-		php_ini upload_max_filesize "512M"
-		php_ini post_max_size "512M"
-		php_ini max_execution_time "300"
-		php_ini max_input_time "300"
-	}
-}
+koel.example.com {
+	encode zstd gzip
 
-localhost {
-	root public/
-
-	encode zstd br gzip
-
+	# Koel has no upload limit of its own; this caps uploads at Caddy.
 	request_body {
 		max_size 512MB
 	}
 
-	php_server {
-		try_files {path} index.php
-	}
+	reverse_proxy 127.0.0.1:8000
 }
+
+# Running behind a reverse proxy that terminates TLS (e.g. nginx, Apache)?
+# Turn off Caddy's automatic HTTPS and trust the proxy's address, then bind the
+# site to a local port and point the other proxy at it:
+#
+# {
+# 	auto_https off
+# 	servers {
+# 		trusted_proxies static 127.0.0.1/32
+# 	}
+# }
+#
+# :8001 {
+# 	encode zstd br gzip
+# 	reverse_proxy 127.0.0.1:8000
+# }
+#
+# With STREAMING_METHOD=x-sendfile or x-accel-redirect in Koel's .env, use nginx
+# instead (see nginx.conf.example): those methods need Apache's mod_xsendfile or
+# nginx's X-Accel-Redirect, which Caddy doesn't provide.

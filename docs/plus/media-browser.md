@@ -22,7 +22,7 @@ For the first run, you also need to run the following command to extract the fol
 This may take a while depending on the library size.
 
 ```bash
-php artisan koel:extract-folders
+./koel koel:extract-folders
 ```
 
 This command only needs to be run once, as Koel will automatically update the folder structure when you add new music

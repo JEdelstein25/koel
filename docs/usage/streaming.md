@@ -1,5 +1,5 @@
 ---
-description: Streaming methods (PHP, x-accel-redirect, x-sendfile), transcoding with FFmpeg, cloud storage streaming, and crossfade.
+description: Streaming methods (direct, x-accel-redirect, x-sendfile), transcoding with FFmpeg, cloud storage streaming, and crossfade.
 ---
 
 # Streaming Music
@@ -8,7 +8,8 @@ description: Streaming methods (PHP, x-accel-redirect, x-sendfile), transcoding 
 
 Koel supports three streaming methods which can be configured via the `STREAMING_METHOD` setting in `.env` file:
 
-* `php`: Uses native PHP file reading. This is the default method.
+* `php`: Koel reads and streams the file itself. This is the default method. (The value is kept from
+  Koel's earlier, PHP-based releases.)
 * `x-accel-redirect`: Only applicable if your webserver is nginx. Uses
   nginx's [X-Accel](https://www.nginx.com/resources/wiki/start/topics/examples/x-accel/) module, designed for serving
   larger contents directly to the end user. Refer to [`nginx.conf.example`](https://github.com/koel/koel/blob/master/nginx.conf.example)
@@ -51,7 +52,7 @@ necessary).
 To skip that delay, set `TRANSCODE_ON_SCAN=true` in `.env`: Koel then transcodes songs as soon as they're scanned or
 uploaded. Songs uploaded to cloud or remote storage are transcoded while the upload is processed, from the copy Koel
 already has. Other songs are transcoded by a job, in the background if you've
-[configured a queue](https://laravel.com/docs/queues#running-the-queue-worker); otherwise, Koel transcodes an applicable
+[configured a queue worker](../cli-commands#background-processes); otherwise, Koel transcodes an applicable
 song upon scanning or uploading it, which typically takes a couple of seconds.
 
 ### FLAC Transcoding

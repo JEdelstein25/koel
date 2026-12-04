@@ -1,20 +1,54 @@
+# A reverse proxy in front of the Koel server.
+#
+# Koel's server (`./koel serve`) serves the whole application — the web interface,
+# the APIs, media streaming, and uploads — on one port, listening on 127.0.0.1:8000
+# by default (SERVER_HOST and SERVER_PORT in .env). Put nginx in front of it to
+# terminate TLS and add caching and compression.
+#
+# Set STREAMING_METHOD=x-accel-redirect in Koel's .env to have nginx serve audio
+# files directly from disk: Koel then answers a stream request with the
+# X-Accel-Redirect and X-Media-Root headers below instead of the file itself.
+
+# For WebSocket connections (live updates via Reverb):
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
 server {
   listen          *:80;
   server_name     koel.dev;
-  root            /var/www/koel/public;
-  index           index.php;
 
   gzip            on;
   gzip_types      text/plain text/css application/x-javascript text/xml application/xml application/xml+rss text/javascript application/json;
   gzip_comp_level  9;
 
   send_timeout    3600;
+
+  # Koel has no upload limit of its own; this caps uploads at nginx.
   client_max_body_size  512M;
 
   location / {
-    try_files   $uri $uri/ /index.php?$args;
+    proxy_pass http://127.0.0.1:8000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+
+    # Streaming and large downloads: don't buffer responses, and give slow
+    # clients time to keep reading.
+    proxy_buffering off;
+    proxy_request_buffering off;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
   }
 
+  # Only used with STREAMING_METHOD=x-accel-redirect. Koel answers a stream
+  # request with "X-Accel-Redirect: /media/<path relative to the media path>"
+  # and "X-Media-Root: <the media path>", and nginx serves the file itself:
   location /media/ {
     internal;
 
@@ -22,19 +56,5 @@ server {
 
     #access_log /var/log/nginx/koel.access.log;
     #error_log  /var/log/nginx/koel.error.log;
-  }
-
-  location ~ \.php$ {
-    try_files $uri $uri/ /index.php?$args;
-
-    fastcgi_param     PATH_INFO $fastcgi_path_info;
-    fastcgi_param     PATH_TRANSLATED $document_root$fastcgi_path_info;
-    fastcgi_param     SCRIPT_FILENAME $document_root$fastcgi_script_name;
-
-    fastcgi_pass              127.0.0.1:9000;
-    fastcgi_index             index.php;
-    fastcgi_split_path_info   ^(.+\.php)(/.+)$;
-    fastcgi_intercept_errors  on;
-    include                   fastcgi_params;
   }
 }

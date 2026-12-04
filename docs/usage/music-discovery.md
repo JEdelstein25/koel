@@ -25,8 +25,9 @@ your media files. Refer to [Storage Support](../plus/cloud-storage-support) for 
 
 ## Supported Audio Formats
 
-Koel supports a vast range of audio formats, both lossy and lossless. Under the hood, it uses
-[getID3](https://www.getid3.org/) and as such, it can read metadata from most audio formats supported by the library,
+Koel supports a vast range of audio formats, both lossy and lossless. Under the hood, it reads tags with the
+[lofty](https://crates.io/crates/lofty) library and as such, it can read metadata from most audio formats supported by the
+library,
 including but not limited to MP3, Ogg Vorbis, AAC, FLAC, AIFF, Monkey's Audio, WavPack, etc.
 
 Do note that, to play audio formats that are not
@@ -49,7 +50,7 @@ Songs scanned before Koel supported these numbers show `0` instead. To fix them,
 numbers:
 
 ```bash
-php artisan koel:scan --force --only=track
+./koel koel:scan --force --only=track
 ```
 
 ## Sorting by Title
@@ -64,7 +65,7 @@ Songs scanned before Koel read these tags are sorted without them. To pick them 
 titles:
 
 ```bash
-php artisan koel:scan --force --only=title_sort
+./koel koel:scan --force --only=title_sort
 ```
 
 ## Scan via the Web interface
@@ -84,7 +85,7 @@ files and add them to the database.
 
 ## Scan Using the CLI
 
-You can also scan from the CLI with the artisan `koel:scan` command. This method is faster, without a time or
+You can also scan from the CLI with the `koel:scan` command. This method is faster, without a time or
 library-size limit, and provides useful feedbacks.
 
 :::warning Warning
@@ -96,13 +97,13 @@ with a broken installation.
 With the Docker installation, for example, run the command as the `www-data` user:
 
 ```bash
-docker exec --user www-data <container_name_for_koel> php artisan koel:scan
+docker exec --user www-data <container_name_for_koel> <path-to-koel> koel:scan
 ```
 
 :::
 
 ```bash
-php artisan koel:scan
+./koel koel:scan
 
    INFO  Scanning /var/www/media
 
@@ -120,7 +121,7 @@ Suffix the command with a `-v` flag for more details e.g. scanning errors.
 This command can be added as a cron job, for example to run every midnight:
 
 ```bash
-0 0 * * * cd /home/user/webapps/koel/ && /usr/local/bin/php artisan koel:scan >/dev/null 2>&1
+0 0 * * * cd /home/user/webapps/koel/rust && /home/user/webapps/koel/rust/koel koel:scan >/dev/null 2>&1
 ```
 
 A better approach is to use Laravel’s built-in scheduler. See [Command Scheduling](../cli-commands#command-scheduling)
@@ -137,9 +138,9 @@ Dropped the wrong folder? Click **Stop All** to stop the remaining uploads and c
 
 Koel automatically detects duplicate uploads by comparing file hashes (not song metadata). If a file you upload matches a song already in your library, it will be flagged and held in a duplicate uploads panel on the Upload screen. You can then choose to discard the upload or continue and keep the duplicate.
 
-Depending on how big your files are, you may want to set `upload_max_filesize` and `post_max_size` in your `php.ini`
-correspondingly, or uploading may fail with a `Payload too large` error.
-This applies even if you’re using a cloud storage, as the files will be uploaded to your server first before being sent
+Depending on how big your files are, you may want to raise the request size limit of any proxy sitting in front of
+Koel, or uploading may fail with a `Payload too large` error. Koel's own server does not impose one.
+This applies even if you're using a cloud storage, as the files will be uploaded to your server first before being sent
 to the cloud.
 
 A proxy in front of Koel can limit upload sizes too. Cloudflare’s free plan, for example, rejects requests larger than
@@ -163,17 +164,17 @@ sudo apt-get install inotify-tools
 
 ### 2. Set Up a Watcher Script
 
-Now you need to set up a watcher script to run `inotifywait` and send the output to `koel:scan` artisan command. For
+Now you need to set up a watcher script to run `inotifywait` and send the output to the `koel:scan` command. For
 example, you can create a sample `watch` file in Koel’s root directory with this content:
 
 ``` bash
 #!/bin/bash
 
 MEDIA_PATH=/var/www/media/
-PHP_BIN=/usr/local/bin/php
+KOEL_BIN=/path-to-koel/rust/koel
 
 inotifywait -rme move,close_write,delete --format "%e %w%f" $MEDIA_PATH | while read file; do
-  $PHP_BIN artisan koel:scan "${file}"
+  $KOEL_BIN koel:scan "${file}"
 done
 ```
 
@@ -189,7 +190,8 @@ bg
 disown -h
 ```
 
-You can now verify that it works by `tail -f storage/logs/laravel.log` while making changes to your media directory, for
+You can now verify that it works by checking Koel's log output (see [Troubleshooting](../troubleshooting)) while making
+changes to your media directory, for
 example by adding or removing applicable files via FTP.
 
 ## Integration with AWS Lambda

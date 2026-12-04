@@ -10,12 +10,14 @@ Don't panic! This page will guide you through the process of troubleshooting you
 
 ## First Steps
 
-When a wild error appears, the very first step you should take is to check `storage/logs/laravel.log`.
-More often than not, this file will provide you with a lot of details and hints on what went wrong.
+When a wild error appears, the very first step you should take is to check Koel's logs.
+The server writes its log to standard error, so the log lives wherever your process manager sends it:
+with systemd, that's `journalctl -u koel`; under Docker, it's `docker logs <container>`.
+More often than not, the log will provide you with a lot of details and hints on what went wrong.
 This is so important that it is worth repeating:
 
 :::danger Always check the log
-If you receive an error, the first step is to take a look at `storage/logs/laravel.log`.
+If you receive an error, the first step is to take a look at Koel's log output.
 :::
 
 Next, look at the browser console for any JavaScript errors.
@@ -25,17 +27,14 @@ Also, try clearing the cache, reinstalling dependencies, and recompiling the fro
 Below are a couple of commands that might help in this area:
 
 ```bash
-# Remove Composer vendor/ directory and reinstall the packages
-rm -rf vendor && composer install
-
 # Clear node_modules, re-install, and re-build the front-end assets
 rm -rf node_modules && pnpm install && pnpm run build
 
-# Clear the Laravel cache. This command is automatically run after `composer install`.
-php artisan cache:clear
+# Clear the application cache
+./koel cache:clear
 
-# Clear the Laravel config cache
-php artisan config:clear
+# After changing the .env file, restart the server so it picks the new values up
+sudo systemctl restart koel
 ```
 
 ### Run Koel Doctor
@@ -44,7 +43,7 @@ For Linux and macOS systems, Koel comes with a `doctor` command that checks your
 You can run it by executing the following **as your web server user**:
 
 ```bash
-php artisan koel:doctor
+./koel koel:doctor
 ```
 
 This command will check your environment and configuration for common issues (file/folder permissions, storage setup,
@@ -63,25 +62,25 @@ Try clearing your browser's cache. A neat trick is to open the DevTools panel, g
 "Disable cache" checkbox, and refresh Koel with DevTools open.
 
 ::: details You run into a permission issue
-Make sure your web server has the necessary permissions to _recursively_ read/write to critical folders like `storage`,
-`bootstrap/cache`, and `public`.
-Also, remember to run artisan commands as your web server user (e.g. `www-data` or `nginx`), **never** as `root`, as
+Make sure your web server has the necessary permissions to _recursively_ read/write to critical folders like `storage`
+and `public`.
+Also, remember to run Koel's commands as your web server user (e.g. `www-data` or `nginx`), **never** as `root`, as
 these commands might create files that your web server user must have access to.
 If you use the Docker installation, for example, run the scan command as the `www-data` user as follows:
 
 ```bash
-docker exec --user www-data <container_name_for_koel> php artisan koel:scan
+docker exec --user www-data <container_name_for_koel> <path-to-koel> koel:scan
 ```
 
 :::
 
 ::: details You receive a `Class 'Pusher' not found` error
-Add or set `BROADCAST_CONNECTION=log` in your `.env` file. This will instruct Laravel to use `log` as the default
+Add or set `BROADCAST_CONNECTION=log` in your `.env` file. This will instruct Koel to use `log` as the default
 broadcast driver instead.
 :::
 
 ::: details You receive an "Unknown error" when scanning using the web interface
-Try scanning from the command line with `php artisan koel:scan`. Most of the time, you should receive a more detailed,
+Try scanning from the command line with `./koel koel:scan`. Most of the time, you should receive a more detailed,
 easier to debug, message.
 See also: [Music Discovery](usage/music-discovery).
 :::
@@ -96,7 +95,7 @@ This most likely has little to do with Koel but more with your node/npm/pnpm env
 :::
 
 ::: details Song stops playing, and you receive a `Failed to load resource: net::ERR_CONTENT_LENGTH_MISMATCH` error
-This may sometimes happen with the native PHP streaming method. Check [Streaming Music](usage/streaming) for
+This may sometimes happen with the default streaming method. Check [Streaming Music](usage/streaming) for
 alternatives.
 :::
 
@@ -113,8 +112,8 @@ you can either disable the current activation via the Lemon Squeezy dashboard or
 
 ::: details Passkeys fail with "can't be added from this address" or "can't be used from this address"
 Passkeys are tied to the domain in your `APP_URL`. They work at that domain and its subdomains, on any port. Set
-`APP_URL` to the domain people open Koel at (e.g. `APP_URL=https://music.example.com`), then run
-`php artisan config:clear`. Behind a reverse proxy, make sure [`TRUSTED_PROXIES`](environment-variables.md) covers the proxy.
+`APP_URL` to the domain people open Koel at (e.g. `APP_URL=https://music.example.com`), then restart Koel so it picks
+up the new value. Behind a reverse proxy, make sure [`TRUSTED_PROXIES`](environment-variables.md) covers the proxy.
 Passkeys also don't work when Koel is opened by IP address (like `192.168.1.10`). Use a host name instead.
 :::
 

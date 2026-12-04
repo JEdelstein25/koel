@@ -1,24 +1,26 @@
 ---
 outline: [2, 3]
-description: Reference for all Koel artisan CLI commands including scanning, syncing, pruning, search indexing, and storage setup.
+description: Reference for all Koel CLI commands including scanning, syncing, pruning, search indexing, storage setup, the scheduler, and the queue worker.
 ---
 
 # CLI Commands
 
 Koel comes with a set of handy CLI commands to help you manage your installation.
-These commands are available via Laravel’s `artisan` command line interface.
+These commands are available via the Koel server binary itself, so there is no separate command line
+tool to install.
 
-::: tip Standalone Binary users
-If you installed Koel via the [Standalone Binary](/guide/standalone-binary), replace `php artisan` with
-`./artisan` (run from the bundle directory) in every command below. `./artisan` is a thin shortcut for
-`./koel php-cli artisan` that re-execs the launcher so the bundle's PHP runtime stays in scope.
-Otherwise the commands below are identical.
+:::tip Where the binary lives
+In a [pre-compiled archive](/guide/getting-started#using-a-pre-compiled-archive) installation, the
+binary is `rust/koel` inside the extracted archive, and the commands below are run from that
+`rust/` directory. In a [source](/guide/getting-started#building-from-source) installation, it's
+`rust/target/release/koel`. Below, `./koel` stands for that binary, run from the directory that
+holds it.
 :::
 
-You can run `php artisan list` from your Koel installation directory and pipe the output to `grep` to filter out those under the `koel` namespace:
+You can run `./koel list` from your Koel installation directory and pipe the output to `grep` to filter out those under the `koel` namespace:
 
 ```bash
-php artisan list | grep koel
+./koel list | grep koel
  koel
   koel:admin:change-password  Change a user's password
   koel:doctor                 Check Koel setup
@@ -31,7 +33,7 @@ php artisan list | grep koel
   ...
 ```
 
-In order to get help on a specific command, run `php artisan <command> -h`.
+In order to get help on a specific command, run `./koel <command> -h`.
 
 ## Available Commands
 
@@ -42,7 +44,7 @@ Otherwise, Koel might encounter issues with file permissions (e.g. with cache an
 With the Docker installation, for example, run the command as the `www-data` user:
 
 ```bash
-docker exec --user www-data <container_name_for_koel> php artisan <command>
+docker exec --user www-data <container_name_for_koel> <path-to-koel> <command>
 ```
 :::
 
@@ -53,7 +55,7 @@ Change a user's password.
 #### Usage
 
 ```bash
-php artisan koel:admin:change-password [<email>]
+./koel koel:admin:change-password [<email>]
 ```
 
 #### Arguments
@@ -68,7 +70,7 @@ Set a user's role.
 #### Usage
 
 ```bash
-php artisan koel:admin:set-user-role <email>
+./koel koel:admin:set-user-role <email>
 ```
 
 #### Arguments
@@ -83,8 +85,26 @@ Let open Koel tabs know that a new version has been deployed. `koel:init` runs i
 #### Usage
 
 ```bash
-php artisan koel:announce-update
+./koel koel:announce-update
 ```
+
+### `koel:clean-up-duplicate-uploads`
+
+Remove stale duplicate upload entries and their associated files. Koel holds an upload back as a
+"duplicate" when its file matches a song the uploader already has, until you either keep or discard
+it — see [Music Discovery](usage/music-discovery.md#upload-via-the-web-interface). Entries you never
+answer stay in the database; this command discards the stale ones.
+
+#### Usage
+
+```bash
+./koel koel:clean-up-duplicate-uploads [--days=<days>]
+```
+
+#### Options
+| Name      | Description                                        |
+|-----------|----------------------------------------------------|
+| `--days=` | Remove entries older than this many days. Defaults to 7. |
 
 ### `koel:clean-up-temp-files`
 
@@ -94,7 +114,7 @@ transcoded files, and so on.
 #### Usage
 
 ```bash
-php artisan koel:clean-up-temp-files
+./koel koel:clean-up-temp-files
 ```
 
 #### Options
@@ -110,7 +130,7 @@ Requires [FFmpeg](./usage/ffmpeg).
 #### Usage
 
 ```bash
-php artisan koel:create-song-previews
+./koel koel:create-song-previews
 ```
 
 ### `koel:doctor`
@@ -120,7 +140,7 @@ Check Koel setup.
 #### Usage
 
 ```bash
-php artisan koel:doctor
+./koel koel:doctor
 ```
 
 ### `koel:extract-folders`
@@ -131,7 +151,7 @@ This command needs to be run only once. Subsequent scans will take care of this 
 #### Usage
 
 ```bash
-php artisan koel:extract-folders
+./koel koel:extract-folders
 ```
 
 ### `koel:fetch-artwork`
@@ -150,9 +170,9 @@ with the `--delay` option.
 #### Usage
 
 ```bash
-php artisan koel:fetch-artwork
+./koel koel:fetch-artwork
 # Or with a custom delay (in seconds) between requests:
-php artisan koel:fetch-artwork --delay=2
+./koel koel:fetch-artwork --delay=2
 ```
 
 ### `koel:fetch-mbids`
@@ -173,7 +193,7 @@ identifier your files already supplied.
 #### Usage
 
 ```bash
-php artisan koel:fetch-mbids
+./koel koel:fetch-mbids
 ```
 
 ### `koel:fill-file-sizes`
@@ -183,7 +203,7 @@ Fill in missing song file sizes so **Storage used** on the Statistics screen is 
 #### Usage
 
 ```bash
-php artisan koel:fill-file-sizes
+./koel koel:fill-file-sizes
 ```
 
 ### `koel:generate-small-covers`
@@ -195,31 +215,25 @@ have. Until then, Koel shows the full covers, so nothing looks broken.
 #### Usage
 
 ```bash
-php artisan koel:generate-small-covers
+./koel koel:generate-small-covers
 ```
 
 ### `koel:init`
 
-Install or upgrade Koel.
+Install or upgrade Koel: write the `.env` file, run the database migrations, create the default admin
+user and seed data, and install the scheduler.
 
-Usage
+#### Usage
 
 ```bash
-php artisan koel:init [options]
+./koel koel:init [options]
 ```
-
 
 #### Options
 | Name             | Description                     |
 |------------------|---------------------------------|
 | `--no-assets`    | Do not compile front-end assets |
 | `--no-scheduler` | Do not install scheduler        |
-
-:::tip
-Instead of running `php artisan koel:init` directly, you should run `composer koel:init`, which calls this command
-under the hood after installing dependencies. To pass options to `php artisan koel:init`, use argument forwarding, e.g.,
-`composer koel:init -- --no-assets`.
-:::
 
 ### `koel:license:activate`
 
@@ -228,7 +242,7 @@ Activate a Koel Plus license.
 #### Usage
 
 ```bash
-php artisan koel:license:activate <key>
+./koel koel:license:activate <key>
 ```
 
 #### Arguments
@@ -244,7 +258,7 @@ Deactivate the currently active Koel Plus license.
 #### Usage
 
 ```bash
-php artisan koel:license:deactivate
+./koel koel:license:deactivate
 ```
 
 ### `koel:license:status`
@@ -254,7 +268,7 @@ Check the current Koel Plus license status.
 #### Usage
 
 ```bash
-php artisan koel:license:status
+./koel koel:license:status
 ```
 
 ### `koel:podcasts:sync`
@@ -264,7 +278,7 @@ Synchronize podcasts.
 #### Usage
 
 ```bash
-php artisan koel:podcasts:sync
+./koel koel:podcasts:sync
 ```
 
 ### `koel:prune`
@@ -274,18 +288,31 @@ Remove empty artists, albums, and genres.
 #### Usage
 
 ```bash
-php artisan koel:prune
+./koel koel:prune
 ```
 
-### `koel:scan`
+### `koel:release`
 
-Scan for songs in the configured directory.
+Tag and release a new version of Koel. This is a development command for Koel's own maintainers, not
+something a running installation needs.
 
 #### Usage
 
 ```bash
-php artisan koel:scan [options]
-php artisan koel:sync [options] # Alias, deprecated
+./koel koel:release
+```
+
+### `koel:scan`
+
+Scan for songs in the configured directory. Optionally, pass a single watch record (as
+[`inotifywait`](https://linux.die.net/man/1/inotifywait) prints it) to scan only the file that record
+names — see [Music Discovery](usage/music-discovery.md#watch-the-media-directory).
+
+#### Usage
+
+```bash
+./koel koel:scan [options] [<watch record>]
+./koel koel:sync [options] # Alias, deprecated
 ```
 
 #### Options:
@@ -297,6 +324,7 @@ php artisan koel:sync [options] # Alias, deprecated
 | `I`, `--ignore=` | The comma-separated tags to ignore (exclude) from scanning. Valid tags are `title`, `title_sort`, `album`,`artist`, `albumartist`, `track`, `disc`, `year`, `genre`, `lyrics`, and `cover`. |
 | `--only=`       | The comma-separated tags to scan, ignoring all others. Takes the same tags as `--ignore`. Can't be used with `--ignore`. Add `--force` to also rescan unchanged files. |
 | `F`, `--force`   | Force re-scanning even unchanged files.                                                                                                                                       |
+| `J`, `--jobs=`   | The number of files to read in parallel. Defaults to the `SCAN_JOBS` setting (4). Set to `1` to disable parallel scanning.                                                     |
 
 ### `koel:scheduler:install`
 
@@ -304,22 +332,24 @@ Install the command scheduler. Refer to [Command Scheduling](#command-scheduling
 
 ### `koel:search:import`
 
-Import all searchable entities with Scout. Refer to [Instant Search](./usage/search) for more information.
+Import all searchable entities into the search engine. Koel keeps the search index up to date by itself
+on every write, so you normally never need this — run it once to backfill the index after importing a
+library or restoring a database. Refer to [Instant Search](./usage/search) for more information.
 
 #### Usage
 
 ```bash
-php artisan koel:search:import
+./koel koel:search:import
 ```
 
 ### `koel:storage`
 
-Set up and configure Koel’s storage.
+Set up and configure Koel's storage.
 
 #### Usage
 
 ```bash
-php artisan koel:storage
+./koel koel:storage
 ```
 
 ### `koel:storage:dropbox` <PlusBadge />
@@ -329,7 +359,7 @@ Set up Dropbox as the storage driver for Koel.
 #### Usage
 
 ```bash
-php artisan koel:storage:dropbox
+./koel koel:storage:dropbox
 ```
 
 ### `koel:storage:local`
@@ -339,7 +369,7 @@ Set up the local storage for Koel. A "local storage" is simply a directory on th
 #### Usage
 
 ```bash
-php artisan koel:storage:local
+./koel koel:storage:local
 ```
 
 ### `koel:storage:s3` <PlusBadge />
@@ -349,7 +379,7 @@ Set up Amazon S3 or a compatible service (DigitalOcean Spaces, Cloudflare R2, et
 #### Usage
 
 ```bash
-php artisan koel:storage:s3
+./koel koel:storage:s3
 ```
 
 ### `koel:storage:webdav` <PlusBadge />
@@ -359,12 +389,28 @@ Set up WebDAV (NextCloud, ownCloud, or a plain WebDAV server) as the storage dri
 #### Usage
 
 ```bash
-php artisan koel:storage:webdav
+./koel koel:storage:webdav
 ```
 
 :::tip
 To set up the storage driver for Koel, simply use `koel:storage`. Internally, it calls `koel:storage:local`, `koel:storage:s3`, `koel:storage:dropbox`, or `koel:storage:webdav` based on your input.
 :::
+
+### `koel:subsonic:apikey`
+
+Show a user's Subsonic API key, the one their Subsonic clients authenticate with. Refer to
+[Subsonic](usage/subsonic.md) for more information.
+
+#### Usage
+
+```bash
+./koel koel:subsonic:apikey <email>
+```
+
+#### Arguments
+| Name    | Description           |
+|---------|-----------------------|
+| `email` | The user's email address. |
 
 ### `koel:tags:collect`
 
@@ -373,27 +419,147 @@ Collect additional tags from existing songs. This is a legacy command and is no 
 #### Usage
 
 ```bash
-php artisan koel:tags:collect
+./koel koel:tags:collect
 ```
+
+## Server and Deployment Commands
+
+Besides the commands above, the binary ships the commands that keep a Koel installation running.
+These are the ones a deployment script or process manager calls directly:
+
+| Command | Description |
+|---|---|
+| `serve` | Serve the application: the web interface, the APIs, and media streaming, all on one port. |
+| `migrate` | Run the pending database migrations. Pass `--force` in production. `koel:init` runs it for you. |
+| `schedule:run` | Run the due scheduled tasks. The cron entry calls this every minute — see [Command Scheduling](#command-scheduling). |
+| `schedule:list` | List the scheduled tasks. |
+| `queue:work` | Process jobs on the queue — see [Background Processes](#background-processes). |
+| `queue:restart` | Signal the running queue workers to restart themselves after they finish their current jobs. Run it after replacing the binary with a new version, so the workers pick it up. |
+| `reverb:start` | Start the [Reverb](https://reverb.laravel.com) WebSocket server for live updates — see [Remote Controller](usage/remote-controller.md#using-your-own-server). |
+| `cache:clear` | Clear the application cache. |
+| `key:generate` | Generate an application key and print it. `koel:init` writes one into `.env` for you. |
 
 ## Command Scheduling
 
 Some commands, such as `koel:scan`, `koel:prune`, and `koel:clean-up-temp-files` can be scheduled to run at regular intervals.
-Instead of setting up individual cron jobs, you can use Koel’s built-in scheduler to handle them automatically.
+Instead of setting up individual cron jobs, you can use Koel's built-in scheduler to handle them automatically.
 
-Every install method sets the scheduler up for you, so most users have nothing more to do. `koel:init` runs `koel:scheduler:install` for the pre-compiled archive and build-from-source paths; the [Standalone Binary](/guide/standalone-binary) launcher writes its own cron entry on every `./koel php-server` start.
+Every install method sets the scheduler up for you, so most users have nothing more to do. `koel:init`
+runs `koel:scheduler:install` for both the pre-compiled archive and build-from-source paths.
 
 If you ran `koel:init` with `--no-scheduler` and want to install it on its own, run as the web server user (e.g. `www-data` or `nginx`):
 
 ```bash
-php artisan koel:scheduler:install
+./koel koel:scheduler:install
 ```
 
 If you'd rather edit the crontab directly (for example, with `sudo crontab -u www-data -e`), add this line:
 
 ```bash
-* * * * * cd /path-to-koel-installation && php artisan schedule:run >> /dev/null 2>&1
+* * * * * cd /path-to-koel/rust && /path-to-koel/rust/koel schedule:run >> /dev/null 2>&1
 ```
 
 Either way, the scheduler runs every minute and executes any scheduled commands as needed.
 By default, `koel:scan`, `koel:prune`, and `koel:podcasts:sync` run every day at midnight.
+You can check the schedule with `./koel schedule:list`.
+
+## Background Processes
+
+Besides the web server, a Koel installation runs background processes depending on its configuration:
+
+### The queue worker
+
+As soon as `QUEUE_CONNECTION` is anything other than `sync`, Koel queues work — transcoding scanned
+songs, sending emails, processing uploads in the background, and more. Queued jobs only run when a
+worker is running, so **a deployment must run at least one queue worker next to the web server**:
+
+```bash
+./koel queue:work
+```
+
+Without a worker, nothing crashes — but the work quietly never happens. For example, with a queue
+configured, the songs an added playlist collaborator uploaded stay invisible to the playlist's owner
+until a worker processes the job that makes them public.
+
+If you configured a separate [audio analysis queue](environment-variables.md#audio-analysis-queue), let
+the worker take that queue too, after the default one:
+
+```bash
+./koel queue:work --queue=default,analysis
+```
+
+After replacing the binary with a new version, run `./koel queue:restart` so the workers exit and
+restart on the new version once their current jobs finish.
+
+:::warning Upgrading from PHP
+If your previous Koel release ran a `php artisan queue:work` worker, it must be replaced by one
+running `./koel queue:work`. A worker from the PHP application can't run Koel's jobs, and Koel's
+worker can't run the old PHP jobs — drain or discard the old queue before switching.
+:::
+
+#### systemd unit (Ubuntu)
+
+Create `/etc/systemd/system/koel-worker.service`:
+
+```ini
+[Unit]
+Description=Koel queue worker
+After=network.target
+Requires=koel.service
+
+[Service]
+Type=simple
+User=koel
+WorkingDirectory=/opt/koel/rust
+ExecStart=/opt/koel/rust/koel queue:work
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Then enable and start it:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now koel-worker
+sudo journalctl -u koel-worker -f
+```
+
+#### Supervisor program
+
+With [Supervisor](http://supervisord.org) instead, add this program to your configuration (for example
+in `/etc/supervisor/conf.d/koel-worker.conf`):
+
+```ini
+[program:koel-worker]
+command=/opt/koel/rust/koel queue:work
+directory=/opt/koel/rust
+user=koel
+autostart=true
+autorestart=true
+stopasgroup=true
+killasgroup=true
+redirect_stderr=true
+stdout_logfile=/var/log/koel-worker.log
+stopwaitsecs=3600
+```
+
+Then load it:
+
+```bash
+sudo supervisorctl reread
+sudo supervisorctl update
+sudo supervisorctl start koel-worker
+```
+
+Adjust the paths and the `user` to match your host, and remember to run the worker as the same user as
+the web server — never as `root`.
+
+### The scheduler
+
+The daily tasks — `koel:scan`, `koel:prune`, `koel:podcasts:sync`, `koel:clean-up-temp-files`,
+`koel:clean-up-duplicate-uploads`, and database pruning — run through the scheduler's single cron
+entry, described in [Command Scheduling](#command-scheduling). `koel:init` installs it for you; a
+deployment that manages its own crontabs should ship the `schedule:run` entry above.

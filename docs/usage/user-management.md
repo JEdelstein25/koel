@@ -34,7 +34,7 @@ Make sure to change these credentials immediately after logging in for the first
 If you forgot the default admin’s password and are unable to log in, you can change it via the command line:
 
 ```bash
-php artisan koel:admin:change-password
+./koel koel:admin:change-password
 ```
 
 ## Adding More Users

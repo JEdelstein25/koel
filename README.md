@@ -24,6 +24,20 @@ anyone else.
 For system requirements, installation/upgrade guides, troubleshooting etc., head over to
 the [Official Documentation](https://docs.koel.dev).
 
+In short: Koel is a single server binary that serves the whole application — the web interface, the
+APIs, and media streaming — on one port. Download a release archive from the
+[Releases page](https://github.com/koel/koel/releases), extract it, and run:
+
+```bash
+cd koel/rust
+./koel koel:init    # follow the wizard: database, first admin user, scheduler
+./koel serve        # serves the app on http://localhost:8000
+```
+
+The server needs FFmpeg and two small system libraries (`dav1d` and `libmagic`) at runtime; see the
+[requirements](https://docs.koel.dev/guide/getting-started#server) for the package names on your
+platform.
+
 ## Development
 
 See the [Development Guide](https://docs.koel.dev/development).
