@@ -4,8 +4,8 @@
 //!
 //! Rust takes the API over one endpoint at a time. Every request is read and authenticated here,
 //! as PHP's `NormalizeSubsonicArrayParams` and `AuthenticateSubsonicRequests` do for every
-//! endpoint; an endpoint [`serve`] doesn't list yet then goes on to PHP through the front door
-//! (`app::http::proxy`) with its body as it came. Every Subsonic error
+//! endpoint; [`serve`] lists every endpoint koel routes, and a multipart body goes on to PHP
+//! through the front door (`app::http::proxy`) with its body as it came. Every Subsonic error
 //! answers HTTP 200 with its code (`error`), including an endpoint koel doesn't have.
 //!
 //! Handlers receive the authenticated user and pass it to every library query they run; nothing
@@ -110,9 +110,9 @@ pub fn routes(route: &mut Router) {
         });
 }
 
-/// The endpoints Rust serves; `None` for the ones PHP still serves. `parts` are the request's,
-/// for the endpoints that answer with a file, which read its method and headers (`Range`,
-/// `If-None-Match`).
+/// The endpoints Rust serves; `None` only for a multipart body, which goes on to PHP. `parts` are
+/// the request's, for the endpoints that answer with a file, which read its method and headers
+/// (`Range`, `If-None-Match`).
 async fn serve(
     endpoint: &str,
     request: &SubsonicRequest,
@@ -138,6 +138,11 @@ async fn serve(
         "getArtistInfo" => handlers::get_artist_info(request, user, "artistInfo").await,
         "getArtistInfo2" => handlers::get_artist_info(request, user, "artistInfo2").await,
         "getAlbumInfo" | "getAlbumInfo2" => handlers::get_album_info(request, user).await,
+        "star" => handlers::star(request, user).await,
+        "unstar" => handlers::unstar(request, user).await,
+        "setRating" => handlers::set_rating(request, user).await,
+        "getStarred" => handlers::get_starred(request, user).await,
+        "getStarred2" => handlers::get_starred2(request, user).await,
         "getGenres" => handlers::get_genres(request, user).await,
         "getAlbumList" => handlers::get_album_list(request, user).await,
         "getAlbumList2" => handlers::get_album_list2(request, user).await,

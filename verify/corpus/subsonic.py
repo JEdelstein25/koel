@@ -124,6 +124,12 @@ def write(endpoint, params, rows, name, **kwargs):
     return subsonic(endpoint, params, name=f"{endpoint}/{name}", rows=rows, write=True, **kwargs)
 
 
+def post_json(endpoint, params, rows, name, **kwargs):
+    """A write as a POST with a JSON body, the auth, v, c and f staying in the query."""
+    case = write(endpoint, {}, rows, name, **kwargs)
+    return dataclasses.replace(case, method="POST", json=params)
+
+
 def binary(endpoint, params, name, compare="bytes", **kwargs):
     """Audio, images and downloads: status, byte headers (incl. ETag, Content-Range), length and SHA-256."""
     return subsonic(endpoint, params, f=None, compare=compare, name=f"{endpoint}/{name}", **kwargs)
@@ -533,8 +539,8 @@ CASES = [
          json={"query": "Sigur", "songCount": 501}, ignore_headers=RUST_FRAMEWORK_HEADERS),
 
     # ----------------------------------------------------------------------------------- starred
-    *formats("getStarred"),
-    *formats("getStarred2"),
+    *formats("getStarred", fs=("json", None, "jsonp")),
+    *formats("getStarred2", fs=("json", None, "jsonp")),
     subsonic("getStarred2", user="alice", name="getStarred2/as alice"),
 
     # ------------------------------------------------------------------------------------ lyrics
@@ -608,6 +614,35 @@ CASES = [
     write("setRating", {"id": "{{song.sigur}}", "rating": 0}, {"ratings": ["id"]}, "remove"),
     write("setRating", {"id": "{{song.sigur}}", "rating": 6}, {"ratings": ["id"]}, "out of range"),
     write("setRating", {"id": "does-not-exist", "rating": 3}, {"ratings": ["id"]}, "unknown id"),
+
+    # star's odd inputs: an empty call and id, the raw values of repeated keys (an empty one is
+    # kept and ignored), a bracket item turned to null (code 10), and a nested array whose
+    # values are the items.
+    write("star", {}, {}, "empty call"),
+    write("star", {"id": ""}, {}, "empty id"),
+    write("star", {"id": ["{{song.motor}}", ""]}, {"favorites": ["id"]}, "repeated id with an empty one"),
+    write("star", {"id[]": ["{{song.sigur}}", ""]}, {}, "bracket item null"),
+    write("star", {"id[a]": "{{song.motor}}"}, {"favorites": ["id"]}, "nested id"),
+    post_json("star", {"id": {"a": "{{song.motor}}"}}, {"favorites": ["id"]}, "object id"),
+    post_json("star", {"id": 123}, {}, "number id"),
+    post_json("star", {"id": ["{{song.sigur}}", None]}, {}, "null item"),
+    post_json("star", {"id": True}, {}, "boolean id"),
+
+    # setRating's rating, as the form request's `numeric->integer->between(0,5)` sees each form:
+    # `+4` passes, `04`, `5.0` and `1e2` don't (Laravel's integer is FILTER_VALIDATE_INT), a
+    # whole JSON float passes, a fractional one, a boolean and a list don't.
+    write("setRating", {"id": "{{song.motor}}", "rating": "4"}, {"ratings": ["id"]}, "text rating"),
+    write("setRating", {"id": "{{song.motor}}", "rating": "+4"}, {"ratings": ["id"]}, "plus rating"),
+    write("setRating", {"id": "{{song.motor}}", "rating": "04"}, {}, "leading zero rating"),
+    write("setRating", {"id": "{{song.motor}}", "rating": "5.0"}, {}, "decimal rating"),
+    write("setRating", {"id": "{{song.motor}}", "rating": "1e2"}, {}, "exponent rating"),
+    write("setRating", {"id": "{{song.motor}}", "rating": -1}, {}, "negative rating"),
+    post_json("setRating", {"id": "{{song.motor}}", "rating": 4.0}, {"ratings": ["id"]}, "whole float rating"),
+    post_json("setRating", {"id": "{{song.motor}}", "rating": 4.5}, {}, "fractional rating"),
+    post_json("setRating", {"id": "{{song.motor}}", "rating": True}, {}, "boolean rating"),
+    post_json("setRating", {"id": "{{song.motor}}", "rating": [4]}, {}, "list rating"),
+    write("setRating", {"id": "{{song.motor}}"}, {}, "missing rating"),
+    write("setRating", {"rating": 4}, {}, "missing id"),
     write("scrobble", {"id": ["{{song.sigur}}", "{{song.bob_public}}"]}, SCROBBLE_ROWS,
           "submission"),
     write("scrobble", {"id": "{{song.motor}}", "submission": "false"}, SCROBBLE_ROWS,

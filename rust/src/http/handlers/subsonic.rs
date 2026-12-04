@@ -4,31 +4,32 @@
 use laravel::db::{self, col};
 use laravel::http::header::HeaderValue;
 use laravel::http::{Method, Redirect, Request, Response, StatusCode, header};
-use laravel::model::ModelList;
+use laravel::model::{ModelList, ModelNotFound};
 use laravel::prelude::*;
 use laravel::time::tz::Offset;
 use laravel::validation::{Validate, ValidationError};
 use serde_json::{Map, Value, json};
 
 use crate::config::koel::Koel;
+use crate::enums::PlayableType;
 use crate::events::PlaybackStarted;
 use crate::helpers::{php, php_date, resource_path};
 use crate::http::handlers::hidden_songs::php_text;
 use crate::http::subsonic::{Input, SubsonicError, SubsonicRequest, resources, response};
 use crate::jobs::Scrobble;
 use crate::media::image::ImageStorage;
-use crate::models::{Album, Artist, Playlist, Podcast, RadioStation, Role, Song, User, UuidKey};
+use crate::models::{Album, Artist, Favoriteable, Playlist, Podcast, RadioStation, Role, Song, User, UuidKey};
 use crate::policies::{PlaylistPolicy, RadioStationPolicy, SongPolicy, UserPolicy};
 use crate::queries::{InUserContext, Viewer};
 use crate::repositories::{albums, artists, genres, playlists, podcasts, radio_stations, songs, users};
 use crate::rules::{HasAudioContentType, SafeUrl, is_int_text, is_numeric, is_url};
 use crate::services::streamer::{RequestedStreamingConfig, Streamer, local};
 use crate::services::{
-    download_service, integrations::encyclopedia_service, interaction_service, library_summary_service, license,
-    playlist_service, podcast_service, queue_service, radio_service, scrobble_service,
+    download_service, favorite_service, integrations::encyclopedia_service, interaction_service,
+    library_summary_service, license, playlist_service, podcast_service, queue_service, radio_service, rating_service,
+    scrobble_service,
 };
 use crate::values::ParsedLyrics;
-
 /// `PingController`.
 pub async fn ping(request: &SubsonicRequest) -> laravel::Result<Response> {
     Ok(response::ok(&request.format(), json!({})))
@@ -654,6 +655,219 @@ fn structured_lyrics_resource(song: &Song, lyrics: &ParsedLyrics) -> Value {
             None => json!({ "value": line.value }),
         }).collect::<Vec<Value>>(),
     })
+}
+
+/// `StarController`.
+pub async fn star(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    set_favorites(request, user, true).await
+}
+
+/// `UnstarController`.
+pub async fn unstar(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    set_favorites(request, user, false).await
+}
+
+/// `StarController` and `UnstarController`: `FavoriteTargetResolver` resolves `id`, `albumId` and
+/// `artistId` to the songs, albums and artists the user may see, and `FavoriteService` batch
+/// favorites or unfavorites them.
+async fn set_favorites(request: &SubsonicRequest, user: &User, favorite: bool) -> laravel::Result<Response> {
+    let (song_ids, album_ids, artist_ids) = favorite_request(request)?;
+
+    if !(song_ids.is_empty() && album_ids.is_empty() && artist_ids.is_empty()) {
+        let viewer = viewer(user).await?;
+        let songs: Vec<Song> = songs::get_many(&song_ids, true, &viewer)
+            .await?
+            .into_iter()
+            .map(|row| row.model)
+            .collect();
+        let albums: Vec<Album> = albums::get_many(&album_ids, true, &viewer)
+            .await?
+            .into_iter()
+            .map(|row| row.model)
+            .collect();
+        let artists: Vec<Artist> = artists::get_many(&artist_ids, true, &viewer)
+            .await?
+            .into_iter()
+            .map(|row| row.model)
+            .collect();
+
+        // The resolver pushes songs first, then albums, then artists, each in request order.
+        let mut targets: Vec<&dyn Favoriteable> = Vec::new();
+        targets.extend(songs.iter().map(|song| song as &dyn Favoriteable));
+        targets.extend(albums.iter().map(|album| album as &dyn Favoriteable));
+        targets.extend(artists.iter().map(|artist| artist as &dyn Favoriteable));
+
+        if !targets.is_empty() {
+            if favorite {
+                favorite_service::batch_favorite(&targets, user).await?;
+            } else {
+                favorite_service::batch_undo_favorite(&targets, user).await?;
+            }
+        }
+    }
+
+    Ok(response::ok(&request.format(), json!({})))
+}
+
+/// `SetRatingController`: rates the song, or the album, or the artist the id names; 0 clears.
+pub async fn set_rating(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    let id = validate_id(request)?;
+    let rating = validate_rating(request)?;
+    let viewer = viewer(user).await?;
+
+    enum RateableEntity {
+        Song(Box<Song>),
+        Album(Album),
+        Artist(Artist),
+    }
+
+    let Some(entity) = (match (
+        songs::find_one(id, &viewer).await?,
+        albums::find_one(id, &viewer).await?,
+        artists::find_one(id, &viewer).await?,
+    ) {
+        (Some(song), _, _) => Some(RateableEntity::Song(Box::new(song.model))),
+        (_, Some(album), _) => Some(RateableEntity::Album(album.model)),
+        (_, _, Some(artist)) => Some(RateableEntity::Artist(artist.model)),
+        _ => None,
+    }) else {
+        return Err(laravel::Error::from(ModelNotFound {
+            model: "Subsonic",
+            key: Some(id.to_owned()),
+        }));
+    };
+
+    match entity {
+        RateableEntity::Song(song) => rating_service::set_rating(&*song, user, rating).await?,
+        RateableEntity::Album(album) => rating_service::set_rating(&album, user, rating).await?,
+        RateableEntity::Artist(artist) => rating_service::set_rating(&artist, user, rating).await?,
+    }
+
+    Ok(response::ok(&request.format(), json!({})))
+}
+
+/// `GetStarredController`: `GetStarred2Controller`'s body under `starred`.
+pub async fn get_starred(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    starred(request, user, "starred").await
+}
+
+/// `GetStarred2Controller`: the user's favorited artists (with their album counts), albums (with
+/// their song counts and durations) and songs (only of type song), in the order they arranged
+/// them.
+pub async fn get_starred2(request: &SubsonicRequest, user: &User) -> laravel::Result<Response> {
+    starred(request, user, "starred2").await
+}
+
+async fn starred(request: &SubsonicRequest, user: &User, key: &str) -> laravel::Result<Response> {
+    let viewer = viewer(user).await?;
+
+    let mut artists = artists::get_favorites(None, 0, &viewer).await?;
+    // `loadCount('albums')` counts every album, whatever the viewer may see, over the context
+    // query's count of the albums the artist has or appears on.
+    let artist_ids: Vec<String> = artists.iter().map(|row| row.id.to_string()).collect();
+    let album_counts = artists::get_album_counts(&artist_ids).await?;
+    for row in &mut artists {
+        row.albums_count = album_counts.get(row.model.id.as_str()).copied().unwrap_or(0);
+    }
+
+    let albums = albums_with_artists(albums::get_favorites(None, 0, &viewer).await?).await?;
+    let album_ids: Vec<String> = albums.iter().map(|row| row.model.id.to_string()).collect();
+    let totals = albums::get_song_counts_and_lengths(&album_ids).await?;
+
+    let songs = songs::get_favorites(&viewer, Some(PlayableType::Song)).await?;
+
+    Ok(response::ok(
+        &request.format(),
+        json!({
+            key: {
+                "artist": artists.iter().map(resources::artist).collect::<Vec<_>>(),
+                "album": albums
+                    .iter()
+                    .map(|row| {
+                        let (count, length) = totals
+                            .get(row.model.id.as_str())
+                            .copied()
+                            .unwrap_or_default();
+                        resources::album(row, count, length)
+                    })
+                    .collect::<Vec<_>>(),
+                "song": songs.iter().map(resources::song).collect::<Vec<_>>(),
+            },
+        }),
+    ))
+}
+
+/// `FavoriteRequest`: each of `id`, `albumId` and `artistId` is `Arr::wrap`ped into an array of
+/// strings first, so a single value is a list of one and a missing or empty one an empty list.
+/// Every item must then be a string; an empty item is skipped, so it passes, and a number,
+/// boolean, null or nested array fails with code 10. An object's values are the items, as
+/// Laravel's `id.*` walks the array's values whatever its keys.
+fn favorite_request(request: &SubsonicRequest) -> laravel::Result<(Vec<String>, Vec<String>, Vec<String>)> {
+    let strings = |name: &str| -> laravel::Result<Vec<String>> {
+        let of = |item: &Input| -> Result<String, SubsonicError> {
+            match item {
+                Input::Text(text) => Ok(text.clone()),
+                _ => Err(SubsonicError::required_parameter_missing(None)),
+            }
+        };
+
+        match request.input(name) {
+            None | Some(Input::Null) => Ok(Vec::new()),
+            Some(Input::Text(text)) => Ok(vec![text.clone()]),
+            Some(Input::List(items)) => items
+                .iter()
+                .map(|item| {
+                    item.clone()
+                        .ok_or_else(|| SubsonicError::required_parameter_missing(None))
+                })
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(laravel::Error::from),
+            Some(Input::Other) => Err(SubsonicError::required_parameter_missing(None).into()),
+            Some(Input::Items(items)) => items
+                .iter()
+                .map(of)
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(laravel::Error::from),
+            // An object's values are the items, as Laravel's `id.*` walks the array's values
+            // whatever its keys; a nested one inside fails with code 10.
+            Some(Input::Object(fields)) => fields
+                .iter()
+                .map(|(_, value)| of(value))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(laravel::Error::from),
+            Some(Input::Number(_) | Input::Bool(_)) => Err(SubsonicError::required_parameter_missing(None).into()),
+        }
+    };
+
+    Ok((strings("id")?, strings("albumId")?, strings("artistId")?))
+}
+
+/// `SetRatingRequest`'s `rating`: a required whole number between 0 and 5, cast to an int after
+/// the rules. A text must be Laravel's `integer` (`FILTER_VALIDATE_INT`, which takes `+4` but
+/// not `04` or `1e2`), and a JSON number must be whole (`4.0` passes, `4.5` doesn't); a boolean,
+/// list, nested array, null or missing value fails, as code 10.
+fn validate_rating(request: &SubsonicRequest) -> laravel::Result<i64> {
+    let missing = || SubsonicError::required_parameter_missing(None);
+
+    let rating = match request.input("rating") {
+        Some(Input::Text(text)) if is_numeric(text) && is_int_text(text) => {
+            text.parse::<i64>().map_err(|_| missing())?
+        }
+        Some(Input::Number(number)) => {
+            let value = number.as_f64().unwrap_or_default();
+            if value.fract() != 0.0 {
+                return Err(missing().into());
+            }
+            value as i64
+        }
+        _ => return Err(missing().into()),
+    };
+
+    if !(0..=5).contains(&rating) {
+        return Err(missing().into());
+    }
+
+    Ok(rating)
 }
 
 /// `GetGenresController`: the user's genres with their song and album counts.

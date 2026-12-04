@@ -179,6 +179,7 @@ fn json_input(value: Value) -> Input {
         {
             Input::Items(items.into_iter().map(json_input).collect())
         }
+        // Any other array or object keeps its children as PHP's array has them.
         _ => Input::Other,
     }
 }

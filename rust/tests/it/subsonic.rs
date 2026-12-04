@@ -352,31 +352,26 @@ fn with_php_down() -> Application {
         .create()
 }
 
-/// An endpoint Rust doesn't serve yet goes on to PHP once Rust has checked the credentials, which
-/// it does for every endpoint, as PHP's middleware does before any controller.
+/// Every endpoint koel routes is served by Rust, so no /rest request goes on to PHP. An endpoint
+/// koel doesn't route answers code 70 itself, before any authentication, as PHP's router 404ing
+/// behind the front door did, and a bad credential on a routed one is still code 40.
 #[laravel::test(app = with_php_down)]
-async fn an_endpoint_rust_does_not_serve_reaches_php_once_signed_in(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
-
-    // getPlayQueue is served now; getStarred is still routed in PHP only.
-    app.get(format!("/rest/getStarred.view?apiKey={}", api_key(&user)))
+async fn every_routed_endpoint_is_served_and_unrouted_ones_answer_code_70(app: Application) -> laravel::Result<()> {
+    // getTopSongs is one of the endpoints koel doesn't route.
+    app.get("/rest/getTopSongs.view?apiKey=anything&f=json")
         .await
-        .assert_status(502);
-    app.get(format!(
-        "/rest/getStarred.view?u={}&p={}",
-        user.email,
-        api_key(&user)
-    ))
-    .await
-    .assert_status(502);
-    app.get("/rest/getStarred.view?apiKey=wrong&f=json")
+        .assert_ok()
+        .assert_json_path("subsonic-response.status", "failed")
+        .assert_json_path("subsonic-response.error.code", 70);
+    app.get("/rest/getTopSongs?apiKey=anything")
+        .await
+        .assert_ok()
+        .assert_header("content-type", "application/xml")
+        .assert_see("<error code=\"70\"");
+    app.get("/rest/ping?apiKey=wrong&f=json")
         .await
         .assert_ok()
         .assert_json_path("subsonic-response.error.code", 40);
-    app.get("/rest/stream.view")
-        .await
-        .assert_ok()
-        .assert_header("content-type", "application/xml");
     Ok(())
 }
 
