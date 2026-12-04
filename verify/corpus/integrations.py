@@ -355,6 +355,29 @@ CASES += [
     information("artist", "guest", "{{artist.sigur}}", auth=None),
 ]
 
+# The AI assistant endpoint (#145): Plus only, `throttle:10,1`, and 404 unless the organization's AI
+# settings are usable. The seed stores no AI settings, so an authenticated Plus request 404s after
+# validation and a Community one 404s at `RequiresPlus`; both bodies carry the debug trace, which
+# NO_DEBUG leaves out. The success path calls the real provider, so it isn't a corpus case:
+# rust/tests/it/ai_prompt.rs covers it, the provider's key included, with the fake gateway.
+CASES += [
+    Case("/api/ai/prompt", auth=None, name="ai/prompt/guest"),
+    Case("/api/ai/prompt", auth="admin", name="ai/prompt/unusable settings", env=NO_DEBUG,
+         json={"prompt": "Play some jazz"}),
+    Case("/api/ai/prompt", auth="admin", name="ai/prompt/missing prompt", json={}),
+    Case("/api/ai/prompt", auth="admin", name="ai/prompt/prompt too long", json={"prompt": "a" * 501}),
+    Case("/api/ai/prompt", auth="admin", name="ai/prompt/prompt not a string", json={"prompt": ["x"]}),
+    Case("/api/ai/prompt", auth="admin", name="ai/prompt/current song not a string",
+         json={"prompt": "Play some jazz", "current_song_id": 1}),
+    Case("/api/ai/prompt", auth="admin", name="ai/prompt/current song array",
+         json={"prompt": "Play some jazz", "current_song_id": ["1"]}),
+    Case("/api/ai/prompt", auth="admin", name="ai/prompt/radio station not a string",
+         json={"prompt": "Play some jazz", "current_radio_station_id": True}),
+    Case("/api/ai/prompt", auth="admin", name="ai/prompt/conversation not a string",
+         json={"prompt": "Play some jazz", "conversation_id": 1.5}),
+    Case("/api/ai/prompt", auth="admin", name="ai/prompt/prompt is a boolean", json={"prompt": True}),
+]
+
 # PHP keeps answering the methods Rust doesn't serve on the paths Rust serves (rust/src/http/proxy.rs's
 # SERVED_BY_RUST): a GET of a path PHP has only other routes on (its 404), other methods (its 405) and CORS
 # preflights (its 204), for the routes of #128, #129, #136, #137, #138 and #142, and broadcasting auth (#67).
@@ -369,6 +392,7 @@ for path, name, served in [
     ("/itunes/song/{{album.sigur}}", "itunes/song", {"GET"}),
     ("/api/settings/youtube", "youtube/settings", {"PUT"}),
     ("/api/settings/ai", "ai/settings", {"PUT"}),
+    ("/api/ai/prompt", "ai/prompt", {"POST"}),
     ("/api/youtube/search/song/{{song.sigur}}", "youtube/search", {"GET"}),
     ("/api/broadcasting/auth", "broadcasting/auth", {"POST"}),
     ("/api/artists/{{artist.sigur}}/events", "artist-events", {"GET"}),

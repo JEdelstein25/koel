@@ -1,5 +1,6 @@
 //! The handlers of the routes Rust serves, one module per PHP controller group.
 
+pub mod ai;
 pub mod ai_settings;
 pub mod albums;
 pub mod app_shell;

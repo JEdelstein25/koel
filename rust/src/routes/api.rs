@@ -5,7 +5,7 @@ use laravel::prelude::*;
 use crate::config::koel::Koel;
 use crate::http::auth::ApiToken;
 use crate::http::handlers::{
-    ai_settings, albums, artist_events, artists, auth, broadcasting, demo, duplicate_uploads, email_change, embed,
+    ai, ai_settings, albums, artist_events, artists, auth, broadcasting, demo, duplicate_uploads, email_change, embed,
     encyclopedia_information, equalizer_presets, favorites, genres, hidden_songs, initial_data, interactions,
     invitations, lastfm, library_statistics, licenses, listenbrainz, listening_statistics, media_browser,
     object_storage, overview, passkeys, playlist_collaboration, playlist_folders, playlist_songs, playlists, podcasts,
@@ -35,6 +35,15 @@ pub fn routes(route: &mut Router, config: &Config) {
         route.get("/invitations", invitations::show);
         route.post("/invitations/accept", invitations::accept);
     });
+    // PHP's priority sorts `auth` before the route's `throttle` (routes/api.base.php has the
+    // throttle on the route inside the big `auth` group), so a guest's 401 is rendered before the
+    // throttle ever runs and carries no rate-limit headers, and an authenticated request's
+    // throttle wraps the rest: the `#[RequiresPlus]` 404 and the controller's answers carry them.
+    route.post("/ai/prompt", ai::prompt).middleware((
+        Authenticate::via::<ApiToken>(),
+        strict_throttle(),
+        requires_plus(404),
+    ));
     route.middleware(Authenticate::via::<ApiToken>()).group(|route| {
         route.post("/broadcasting/auth", broadcasting::auth);
         route.get("/lastfm/authorization-url", lastfm::authorization_url);

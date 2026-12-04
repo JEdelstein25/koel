@@ -134,7 +134,8 @@ OVERRIDES: dict[str, dict] = {
                      "POST api/songs/unhide", "PUT api/settings/ai", "PUT api/songs/publicize",
                      "PUT api/songs/privatize", "POST api/playlists/{playlist}/collaborators/invite",
                      "POST api/playlists/collaborators/accept", "GET api/playlists/{playlist}/collaborators",
-                     "DELETE api/playlists/{playlist}/collaborators"]},
+                     "DELETE api/playlists/{playlist}/collaborators",
+                     "POST api/ai/prompt"]},
     # Rust serves them (#198): without a path PHP fails with a TypeError, and without Plus branding is a 404, whose
     # traces debug mode adds.
     **{f"PUT api/settings/{route}/admin": {"env": {"APP_DEBUG": "false"}} for route in ["media-path", "branding"]},
@@ -171,6 +172,8 @@ OVERRIDES: dict[str, dict] = {
 for route in ["GET api/lastfm/authorization-url", "POST api/lastfm/session-key", "DELETE api/lastfm/disconnect",
               "GET lastfm/callback", "GET itunes/song/{album}", "POST api/broadcasting/auth",
               "PUT api/settings/youtube", "PUT api/settings/ai", "GET api/youtube/search/song/{song}", "GET api/me",
+              # #145: the AI assistant endpoint.
+              "POST api/ai/prompt",
               # #198: the media path and branding settings.
               "PUT api/settings/media-path", "PUT api/settings/branding",
               "GET api/me/library-statistics", "GET api/data", "GET api/browse/folders", "GET api/browse/songs",

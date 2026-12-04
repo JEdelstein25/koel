@@ -19,6 +19,7 @@
 //! `AiController` returns as JSON, and other errors (failed HTTP exchanges, unsupported provider
 //! tools, failing tools) for what PHP lets through as a plain 500.
 
+pub mod agents;
 pub mod anthropic;
 pub mod chat_completions;
 pub mod context;

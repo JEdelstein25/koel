@@ -19,6 +19,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
+use crate::ai::Tool;
 use crate::helpers::php;
 
 use super::result::AiAssistantResult;
@@ -117,4 +118,52 @@ pub(crate) mod request {
 /// `(bool)` of the value at `key`, `false` when it is missing or null (`?? false` then the cast).
 pub(crate) fn boolean(arguments: &Value, key: &str) -> bool {
     request::isset(arguments, key).is_some_and(php::truthy_value)
+}
+
+/// Every tool `KoelAssistant` may offer, in PHP's `Finder` order (the files of app/Ai/Tools by
+/// name), each built with the request's [`AiRequestContext`] and the shared [`AiAssistantResult`]
+/// the way the container builds them. The assistant filters the ones a disabled feature owns
+/// (`agents::RADIO_TOOLS`, `agents::PODCAST_TOOLS`) by name, as PHP's `collectDisabledFeatureTools`
+/// does by class, so a tool added here is offered and filtered on its own.
+pub fn all(
+    context: &Arc<super::context::AiRequestContext>,
+    result: &Arc<super::result::AiAssistantResult>,
+) -> Vec<Arc<dyn Tool>> {
+    // PHP's container builds each tool its own `PlaybackService`, over the shared result.
+    let parts = || Parts::new(result.clone());
+
+    #[rustfmt::skip]
+    let tools: Vec<Arc<dyn Tool>> = vec![
+        // #143's tools. Issue #144's tools (AddToFavorites, RemoveFromFavorites, AddToPlaylist,
+        // RemoveFromPlaylist, PlayPlaylist, CreateSmartPlaylist, DeletePlaylist, RenamePlaylist,
+        // AddRadioStation, PlayRadioStation, SubscribeToPodcast, PlayLatestPodcastEpisode and
+        // ResumePodcast) belong here once they exist, in PHP's alphabetical order.
+        Arc::new(library::FindInLibrary::new(context.clone(), parts())),
+        Arc::new(info::GetAlbumInfo::new(context.clone(), parts())),
+        Arc::new(info::GetArtistInfo::new(context.clone(), parts())),
+        Arc::new(info::GetCurrentSong::new(context.clone(), parts())),
+        Arc::new(info::GetLibraryStats::new(context.clone(), parts())),
+        Arc::new(info::GetListeningStats::new(context.clone(), parts())),
+        Arc::new(lyrics::GetLyrics::new(context.clone(), parts())),
+        Arc::new(playback::PlayAlbum::new(context.clone(), parts())),
+        Arc::new(playback::PlayArtist::new(context.clone(), parts())),
+        Arc::new(playback::PlayFavorites::new(context.clone(), parts())),
+        Arc::new(playback::PlayLeastPlayed::new(context.clone(), parts())),
+        Arc::new(playback::PlayMostPlayed::new(context.clone(), parts())),
+        Arc::new(playback::PlayMostPlayedAlbum::new(context.clone(), parts())),
+        Arc::new(playback::PlayMostPlayedArtist::new(context.clone(), parts())),
+        Arc::new(playback::PlayRecentlyAdded::new(context.clone(), parts())),
+        Arc::new(playback::PlayRecentlyAddedAlbum::new(context.clone(), parts())),
+        Arc::new(playback::PlayRecentlyAddedArtist::new(context.clone(), parts())),
+        Arc::new(playback::PlayRecentlyPlayed::new(context.clone(), parts())),
+        Arc::new(playback::PlaySimilarSongs::new(context.clone(), parts())),
+        Arc::new(playback::PlaySongs::new(context.clone(), parts())),
+        Arc::new(playback::PlaySongsByGenre::new(context.clone(), parts())),
+        Arc::new(playback::PlaySongsByLyrics::new(context.clone(), parts())),
+        Arc::new(editing::UpdateAlbumDetails::new(context.clone(), parts())),
+        Arc::new(editing::UpdateArtistDetails::new(context.clone(), parts())),
+        Arc::new(lyrics::UpdateSongLyrics::new(context.clone(), parts())),
+    ];
+
+    tools
 }

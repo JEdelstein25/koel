@@ -11,13 +11,17 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 
 use crate::helpers::php;
-use crate::models::{Album, Artist};
+use crate::models::{Album, Artist, Organization};
 use crate::queries::Viewer;
 use crate::repositories::{self, songs::SongRow};
+use crate::services::setting_service::AiSettings;
 
-use super::context::AiRequestContext;
-use super::result::{AiAssistantResult, Outcome};
-use super::tools::request;
+use super::{
+    Provider,
+    context::AiRequestContext,
+    result::{AiAssistantResult, Outcome},
+    tools::request,
+};
 
 /// PHP's `PlaybackService`.
 pub struct PlaybackService {
@@ -118,6 +122,19 @@ impl PlaybackService {
 
         Ok(format!("{verb} {count} song(s) by {}{suffix}.", artist.name()))
     }
+}
+
+/// `AiProviderRegistrar::registerOrganizationProvider`: the provider to prompt the assistant
+/// with, named `organization-<id>` like PHP's registration, carrying the lab and the
+/// organization's decrypted key. PHP extends laravel/ai's manager with the driver's configured
+/// options merged in; the gateways here read the rest of the lab's configuration (the base URLs,
+/// the models) from config/ai themselves, so the registration only carries what it overrides.
+pub fn register_organization_provider(organization: &Organization, settings: &AiSettings) -> Provider {
+    Provider::new(
+        settings.provider.expect("usable AI settings"),
+        format!("organization-{}", organization.id),
+        settings.api_key.clone().expect("usable AI settings"),
+    )
 }
 
 /// PHP's `SongRequestResolver`: the song a tool acts on, from the request's query or what plays.
